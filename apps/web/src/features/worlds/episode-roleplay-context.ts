@@ -36,9 +36,19 @@ export async function readRoleplayWorkContext(work: string, chapter: string, epi
       if (item.episode === undefined || !Number.isSafeInteger(item.episode) || item.episode < 1 || item.episode >= episode || !roleplaySlug(item.slug)) continue
       if (item.href === roleplayChapterHref(work, item.slug)) earlier.set(item.episode, { episode: item.episode, href: item.href })
     }
-    const hero = overview.work.hero_asset_key
-    const poster = hero && !/(?:^|\/)(?:episode[-_]|episode-scenes\/|episodes\/|scenes\/)/i.test(hero) ? imageUrl(hero) : undefined
-    const chapterImage = imageUrl(chapters.find(item => item.slug === chapter)?.image)
+    // A public work can reuse a chapter still under a resized URL or a cast
+    // record. Compare the underlying image paths before showing the watch gate.
+    const chapterImages = new Set<string>()
+    for (const item of chapters) {
+      const src = typeof item.image === 'string' && imageUrl(item.image)
+      if (src) chapterImages.add(new URL(src).pathname)
+    }
+    function publicArt(reference: unknown) {
+      if (typeof reference !== 'string' || /(?:^|\/)(?:episode[-_]|episode-scenes\/|episodes\/|scenes\/)/i.test(reference)) return
+      const src = imageUrl(reference)
+      if (src && !chapterImages.has(new URL(src).pathname)) return src
+    }
+    const poster = publicArt(overview.work.hero_asset_key)
     const edition = typeof overview.work.edition_label === 'string' && overview.work.edition_label.trim()
       ? overview.work.edition_label.trim()
       : undefined
@@ -47,19 +57,20 @@ export async function readRoleplayWorkContext(work: string, chapter: string, epi
     const seenPortraits = new Set<string>()
     for (const person of overview.characters ?? []) {
       if (!person || typeof person.slug !== 'string' || typeof person.name !== 'string') continue
-      const portrait = person.portrait ?? undefined
+      const resolved = publicArt(person.portrait)
+      const portrait = resolved ? person.portrait : undefined
       cast.push(portrait ? { slug: person.slug, name: person.name, portrait } : { slug: person.slug, name: person.name })
-      if (portrait && castPortraits.length < 4) {
-        const resolved = imageUrl(portrait)
-        if (resolved && !seenPortraits.has(resolved)) {
-          seenPortraits.add(resolved)
+      if (portrait && resolved && castPortraits.length < 4) {
+        const path = new URL(resolved).pathname
+        if (!seenPortraits.has(path)) {
+          seenPortraits.add(path)
           castPortraits.push(portrait)
         }
       }
     }
     const result: RoleplayWorkContext = {
       title: overview.work.title,
-      cover: poster && poster !== chapterImage ? imageVariant(poster, 240) : undefined,
+      cover: poster ? imageVariant(poster, 240) : undefined,
       earlier: [...earlier.values()].sort((a, b) => b.episode - a.episode).slice(0, 5),
     }
     if (edition) result.edition = edition

@@ -21,6 +21,7 @@ import { cachedGuestId, ensureGuestSession, isGuestTrialError, isCreditError, Re
 import { ChatCompanion } from './companion/ChatCompanion'
 import { CompanionConversationTracker } from './companion/controller'
 import { matchCompanionTurn } from './companion/turn-adapter'
+import { ViewportImage } from '../../lib/viewport-image'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import './episode-roleplay.css'
 
@@ -946,15 +947,6 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
     return () => controller.abort()
   }, [path, accountId, accountReady, scope, loadAttempt])
 
-  const contextEpisode = isolated && !invitation && !reading ? available?.episode : undefined
-  useEffect(() => {
-    if (contextEpisode === undefined) return
-    const controller = new AbortController()
-    void readRoleplayWorkContext(work, chapter, contextEpisode, controller.signal).then(context => {
-      if (!controller.signal.aborted) setWorkContext(context)
-    })
-    return () => controller.abort()
-  }, [work, chapter, contextEpisode])
 
   const report = placement?.onCatalog
   const chapterSlug = placement?.chapter
@@ -1072,6 +1064,15 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   const invited = invitation && currentEntries.length === 1 ? currentEntries[0] : undefined
   const defaultScene = !choosing && (isolated || placement?.character) && currentEntries.length === 1 ? currentEntries[0] : undefined
   const staged = currentEntries.find(item => item.id === selectedScene) ?? defaultScene
+  const contextEpisode = isolated && !invitation && !reading && !active && !staged ? available?.episode : undefined
+  useEffect(() => {
+    if (contextEpisode === undefined) return
+    const controller = new AbortController()
+    void readRoleplayWorkContext(work, chapter, contextEpisode, controller.signal).then(context => {
+      if (!controller.signal.aborted) setWorkContext(context)
+    })
+    return () => controller.abort()
+  }, [work, chapter, contextEpisode])
   const standaloneEntries = scoped || invitation ? currentEntries : currentEntries.filter(entry => !data?.editorial?.commentary?.some(comment => comment.sceneId === entry.id))
   const history = data?.watched && !invitation && new URLSearchParams(location.search).get('continue') === '1'
     ? sessions.filter(item => currentEntries.some(entry => entry.id === item.scene)) : undefined
@@ -1362,7 +1363,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
           <header className="episode-roleplay-entry-context">
             {workContext?.cover ? (
               <div className="episode-roleplay-cover-wrap">
-                <img alt="" width={88} height={124} src={workContext.cover} />
+                <ViewportImage alt="" width={88} height={124} src={workContext.cover} loading="eager" />
               </div>
             ) : gatePortraits?.length ? (
               <div className="episode-roleplay-gate-cast" aria-hidden="true">

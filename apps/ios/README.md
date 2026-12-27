@@ -116,6 +116,7 @@ xcodebuild -xctestrun "$folio_test_run" -destination "id=$FOLIO_SIMULATOR_ID" \
   -only-testing:ReadingUITests/ReadingTests/testChatFromDiscoveryProtectsDraftAndRequestsNextLineOnDemand \
   -only-testing:ReadingUITests/ReadingTests/testEditorialRoleplayOpeningPrompt \
   -only-testing:ReadingUITests/ReadingTests/testRoleplayRerollRetriesWithoutReplacingUntilSuccess \
+  -only-testing:ReadingUITests/ReadingTests/testHomeCompanionSkipsUnrelatedWorkHistory \
   -only-testing:ReadingUITests/ReadingTests/testRoleplayEpisodeCompanionKeepsRoomAndDraft \
   -only-testing:ReadingUITests/ReadingTests/testRoleplayRecommendationRecoversSameEpisode \
   -only-testing:ReadingUITests/ReadingTests/testExactRoleplayInviteAndExpiredRecovery \
@@ -181,6 +182,8 @@ App Store Connect 的同一个订阅组提供 Plus 和 Pro 月度自动续期商
 正式站目录里有剧集，不代表沙盒账户服务能打开这一幕。沙盒 Compose 须单独配置以下值，凭证仅存于部署环境。
 
 - `IOS_SANDBOX_ROLEPLAY_CONTENT_API_URL` 指向获准只读的内容服务源站，不带路径和查询参数。也可由 `IOS_SANDBOX_CONTENT_API_URL` 提供默认源站。配置专用的 `IOS_SANDBOX_CONTENT_ROLEPLAY_TOKEN`。若设置了 `IOS_SANDBOX_ROLEPLAY_PILOT_EPISODES`，核对目标作品和章节在名单里。
+- 「问 Folio」还依赖沙盒读者库的作品目录。先在沙盒核对 `published_worlds` 有目标作品，再核对 `companion_published_members` 有目录章节。对独立发布的分集，设置 `IOS_SANDBOX_OPS_CHAPTER_CONTENT_URL` 指向能读取公开导读的源站，确认 `/api/v1/knowledge/worlds/{work}/chapters/{chapter}` 返回同一集的 `editorial_guide`。仅同步公开内容，账户、会话、额度和支付记录保持隔离。
+- 用沙盒测试身份验证整部作品的 `GET /ios-account/exploration/{work}`，以及本集的 `POST /ios-account/exploration/{work}/sessions`。后者传入新的 UUIDv4 作为 `id`，指定 `chapter`、空 `scene` 和 `contextKind=chapter`，确认返回同一会话及章节。两项检查均无需发送问题。若角色状态返回 503，同时检查私有中继是否仍连到当前网络命名空间。
 - `IOS_SANDBOX_EXPLORATION_MODEL_BASE_URL` 与 `IOS_SANDBOX_EXPLORATION_MODEL_MODEL` 指定沙盒模型服务与模型。按网关要求配置 `IOS_SANDBOX_EXPLORATION_MODEL_API`、`IOS_SANDBOX_EXPLORATION_MODEL_PROTOCOL`、`IOS_SANDBOX_EXPLORATION_MODEL_API_KEY` 和 `IOS_SANDBOX_EXPLORATION_MODEL_ACCOUNT`。勿复用正式读者数据库、登录凭证或支付环境。
 
 验收时从正式站 `/ios-data/v1/latest-updates` 取样，在沙盒域名匿名 GET `/ios-account/roleplay/{work}/{chapter}/status`。应返回 200、aired、相同集号和当前修订。带 `?character={slug}` 时仅额外返回角色是否可用，不能泄露场景。404 时检查内容源、读取凭证、开关、试点名单和地区播出状态。禁止将账户请求切到正式站绕过故障。

@@ -118,6 +118,21 @@ test('work context preserves spoiler-safe edition and public work cast portraits
   assert.equal(ctx.cast.length, 3)
 })
 
+test('the watch gate rejects stills, variant aliases and malformed portraits without losing safe context', async t => {
+  const still = '/i/' + '7'.repeat(64)
+  const portrait = '/i/' + '8'.repeat(64)
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    work: { slug: 'serial', title: '站台纪事', hero_asset_key: still + '?w=320' },
+    chapters: [{ slug: 'four', episode: 4, image: still }],
+    characters: [still, still + '?w=240', '/art/episode-scenes/' + '9'.repeat(64) + '.jpg',
+      123, portrait, portrait + '?w=480'].map((ref, i) => ({ slug: String(i), name: '角色' + i, portrait: ref })),
+  }))
+  const ctx = await readRoleplayWorkContext('serial', 'four', 4)
+  assert.equal(ctx.cover, undefined)
+  assert.deepEqual(ctx.castPortraits, [portrait])
+  assert.ok(ctx.cast.slice(0, 4).every(person => !person.portrait))
+})
+
 test('character SSR only links aired episodes with a public availability match', async t => {
   const work = { slug: 'serial', href: '/work/serial', title: '候车厅' }
   const character = { slug: 'yuki', href: work.href + '/character/yuki', name: '小雪', role: '乘客' }

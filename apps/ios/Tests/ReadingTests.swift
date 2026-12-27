@@ -867,7 +867,36 @@ final class ReadingTests: XCTestCase {
     }
 
     @MainActor
-    private func openRoleplayActionFixture() async throws -> XCUIApplication {
+    func testHomeCompanionSkipsUnrelatedWorkHistory() async throws {
+        let app = try await openRoleplayActionFixture(home: true)
+        let site = try roleplayEntryFixture("reroll")
+        func setOutage(_ enabled: Bool) async throws {
+            var request = URLRequest(url: site.appending(path: "ios-account/fixture-companion-outage"))
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(["enabled": enabled])
+            let (_, response) = try await URLSession.shared.data(for: request)
+            XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        }
+        let companion = app.buttons["episode-companion"]
+        XCTAssertTrue(companion.waitForExistence(timeout: 10))
+        reveal(companion, app)
+        try await setOutage(true)
+        companion.tap()
+        let retry = app.buttons["重试查看本集"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["发送"].isEnabled)
+        XCTAssertTrue(app.staticTexts["暂时无法确认本集的观看状态。"].exists)
+        try await setOutage(false)
+        retry.tap()
+        let suggestion = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "chat-suggestion-")).firstMatch
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "后续剧情不应出现在这里。")).firstMatch.exists)
+        XCTAssertFalse(app.buttons["exploration-confirm-episode"].exists)
+        capture("首页问 Folio 只显示本集", app)
+    }
+
+    @MainActor
+    private func openRoleplayActionFixture(home: Bool = false) async throws -> XCUIApplication {
         let env = ProcessInfo.processInfo.environment
         guard env["FOLIO_ACTIVITY_TEST"] == "1", let site = env["FOLIO_SITE_URL"],
               let server = URL(string: site), server.scheme == "http", server.host == "127.0.0.1" else {
@@ -888,6 +917,10 @@ final class ReadingTests: XCTestCase {
         XCTAssertTrue(app.buttons["邮箱验证码登录"].waitForExistence(timeout: 10))
         try await signIn(app, email: "ios-reroll@example.invalid", mailpit: site)
         XCTAssertTrue(logout.waitForExistence(timeout: 10))
+        if home {
+            tabs.buttons["发现"].tap()
+            return app
+        }
         tabs.buttons["对话"].tap()
         let role = app.buttons["activity-conversation-roleplay/lighthouse-signal/empty-beacon/17ef9383-5753-4e06-a79c-50cd72f39101"]
         XCTAssertTrue(role.waitForExistence(timeout: 10))

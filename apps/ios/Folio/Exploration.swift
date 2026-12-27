@@ -488,11 +488,12 @@ private struct ExplorationConversation: View {
   }
 
   private var running: ExplorationTurn? { history?.turns.last { $0.status == .running } }
+  private var needsHistory: Bool {
+    history == nil && (context.episodeCompanionOnly ? chosenSession != nil : !firstGuestQuestion)
+  }
   private var blocked: Bool {
-    let missingHistory = history == nil && !firstGuestQuestion && !context.episodeCompanionOnly
-    let waitingForChapter = context.episodeCompanionOnly
-      && (gated || !checkedCompanionSession || (chosenSession != nil && history == nil))
-    return busy || attempt != nil || missingHistory || waitingForChapter || trialNotice?.requiresLogin == true
+    let waitingForChapter = context.episodeCompanionOnly && (gated || !checkedCompanionSession)
+    return busy || attempt != nil || needsHistory || waitingForChapter || trialNotice?.requiresLogin == true
   }
   private var last: ExplorationTurn? { history?.turns.last }
   private var companionSessionKey: String {
@@ -583,8 +584,17 @@ private struct ExplorationConversation: View {
         NavigationLink("查看作品", value: Page.world(context.work)).frame(minHeight: 44)
         Button("返回书库", action: openLibrary).frame(minHeight: 44)
       }.foregroundStyle(sky)
-    } else if history == nil && !firstGuestQuestion && !context.episodeCompanionOnly && attempt == nil && issue == nil {
-      ProgressView("正在加载对话…")
+    } else if needsHistory && attempt == nil {
+      if let issue {
+        Text(issue).foregroundStyle(editorialMuted)
+        Button("重试") { self.issue = nil; refresh += 1 }.frame(minHeight: 44)
+        if !context.chapter.isEmpty {
+          NavigationLink("查看本集", value: Page.chapter(context.work, context.chapter)).frame(minHeight: 44)
+        }
+        NavigationLink("查看作品", value: Page.world(context.work)).frame(minHeight: 44)
+      } else {
+        ProgressView("正在加载对话…")
+      }
     }
     if gated && !context.earlierOnly {
       if let watchScope {
@@ -593,12 +603,15 @@ private struct ExplorationConversation: View {
           .disabled(busy || attempt != nil || running != nil)
           .accessibilityIdentifier("exploration-confirm-episode")
       } else if watchFailure {
+        Text("暂时无法确认本集的观看状态。").foregroundStyle(editorialMuted)
         Button("重试查看本集") { refresh += 1 }
           .font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+        NavigationLink("查看本集", value: Page.chapter(context.work, context.chapter)).frame(minHeight: 44)
+      } else if context.episodeCompanionOnly {
+        ProgressView("正在核对本集…")
       }
     }
-    if (firstGuestQuestion || history?.turns.isEmpty == true || (context.episodeCompanionOnly && history == nil))
-      && attempt == nil {
+    if !needsHistory && (history?.turns.isEmpty ?? true) && attempt == nil {
       VStack(alignment: .leading, spacing: 14) {
         HStack(spacing: 12) {
           Artwork(path: context.portrait ?? work?.image, monogram: context.person).frame(width: 52, height: 64).clipShape(.rect(cornerRadius: 8))
@@ -754,7 +767,7 @@ private struct ExplorationConversation: View {
 
   @ViewBuilder private var composer: some View {
     if let trialNotice { TrialPrompt(notice: trialNotice, signIn: $signIn) }
-    if let issue, attempt == nil {
+    if let issue, attempt == nil, !needsHistory {
       HStack {
         Text(issue).font(.footnote).foregroundStyle(coralDanger)
         Button("重试") { self.issue = nil; refresh += 1 }.frame(minHeight: 44)
@@ -789,16 +802,14 @@ private struct ExplorationConversation: View {
       let status = try await shelf.roleplayStatus(work: context.work, chapter: context.chapter)
       guard owner == shelf.readerGeneration, !Task.isCancelled else { return }
       guard status.episode == context.recommendedEpisode else { throw RoleplayEntryIssue.outOfSync }
-      if let scope = EpisodeWatchScope(work: context.work, chapter: context.chapter, status: status) {
-        let current = try await shelf.watchedEpisode(scope, status: status)
-        guard owner == shelf.readerGeneration, !Task.isCancelled else { return }
-        watchScope = scope
-        confirmed = current != nil
-      }
+      guard let scope = EpisodeWatchScope(work: context.work, chapter: context.chapter, status: status)
+      else { throw RoleplayEntryIssue.outOfSync }
+      let current = try await shelf.watchedEpisode(scope, status: status)
+      guard owner == shelf.readerGeneration, !Task.isCancelled else { return }
+      watchScope = scope
+      confirmed = current != nil
       checkedEpisode = true
       watchFailure = false
-    } catch AccountError.response(404, _, _) {
-      if owner == shelf.readerGeneration { checkedEpisode = true; watchFailure = false }
     } catch {
       if owner == shelf.readerGeneration && !Task.isCancelled && !(error is CancellationError) {
         watchFailure = true
@@ -897,7 +908,7 @@ private struct ExplorationConversation: View {
           return
         }
         if case AccountError.response(let status, let code, _) = error, (400..<500).contains(status) {
-          if context.episodeCompanionOnly {
+          if context.episodeCompanionOnly && status == 404 && code == "session_unavailable" {
             clearCompanionSession()
           } else if context.strictSession {
             history = nil

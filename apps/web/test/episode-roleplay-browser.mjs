@@ -536,6 +536,11 @@ try {
   await interrupted.page.close()
 
   const original = await mock()
+  const covers = []
+  await original.page.route('**/i/' + 'a'.repeat(64) + '*', route => {
+    covers.push(route.request().url())
+    return route.fulfill({ status: 503 })
+  })
   await original.go(episode + query.replace('#', '&watched=1#'))
   await watch(original.page).waitFor()
   const workLink = original.page.getByRole('link', { name: '查看作品 · 站台纪事' })
@@ -546,7 +551,9 @@ try {
   assert.deepEqual(await prior.locator('strong').allTextContents(), ['第 3 集', '第 2 集', '第 1 集'])
   assert.ok((await prior.getByRole('link').first().boundingBox()).height >= 44)
   assert.equal(await original.page.locator('#episode-roleplay').evaluate(node => getComputedStyle(node).borderTopWidth), '0px')
-  assert.match(await original.page.locator('.episode-roleplay-entry-context img').getAttribute('src'), /aaaaaaaa/)
+  await original.page.locator('.episode-roleplay-entry-context img[data-artwork-state="placeholder"]').waitFor()
+  assert.equal(covers.length, 1)
+  assert.match(covers[0], /aaaaaaaa/)
   assert.doesNotMatch(await original.page.locator('#episode-roleplay').innerText(), /不应显示|小雪|等末班车/)
   assert.deepEqual(original.writes, [])
   await watch(original.page).click()

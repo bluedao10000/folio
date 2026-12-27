@@ -449,7 +449,7 @@ final class DiscoveryCatalogTests: XCTestCase {
         let entry = HomeAgentEntry(recommendation: release.items.first, catalog: catalog)
         XCTAssertEqual(entry.page, .episodeRoleplay("classic", "chapter-12", "旧城纪事", expectedRevision: 41))
         XCTAssertEqual(entry.episodeCompanion,
-            .exploration(.init(work: "classic", title: "旧城纪事", edition: "", chapter: "chapter-12", recommendedEpisode: 12)))
+            .exploration(.episodeCompanion(work: "classic", title: "旧城纪事", edition: "", chapter: "chapter-12", episode: 12)))
         XCTAssertNil(HomeAgentEntry(recommendation: nil, catalog: catalog).episodeCompanion)
         XCTAssertEqual(HomeAgentEntry(recommendation: nil, catalog: catalog).page,
             .exploration(.init(work: "lead", title: "信号灯", edition: "2026 TV")))

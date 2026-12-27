@@ -112,6 +112,7 @@ class ActivityServer(ThreadingHTTPServer):
     companion_turn = None
     activity_confirmations = 0
     companion_confirmations = 0
+    fail_home_status = False
     entry_states = None
 
 
@@ -198,7 +199,7 @@ class Handler(BaseHTTPRequestHandler):
             secondary = {"work": CHAT_WORK, "chapter": "first-voyage", "workName": "夜航地图",
                          "episode": 1, "revision": 5, "status": "aired"}
             return self.reply({"items": [leading, secondary] if mode == "entry-oneshot" else [leading]})
-        if path in ("/ios-data/v1/latest-updates", "/ios-data/v1/weekly-updates") and mode == "entry-ordinary":
+        if path in ("/ios-data/v1/latest-updates", "/ios-data/v1/weekly-updates") and (mode == "entry-ordinary" or reroll):
             return self.reply({"items": [{**WEEKLY[0], "chapter": FIRST, "episode": 1, "revision": 7}]})
         if path in ("/ios-data/v1/latest-updates", "/ios-data/v1/weekly-updates"):
             return self.reply({"items": WEEKLY})
@@ -211,6 +212,9 @@ class Handler(BaseHTTPRequestHandler):
         self.account(path.removeprefix("/ios-account/"), query, body, opening=opening, reroll=reroll, mode=mode)
 
     def account(self, path, query, body, opening=False, reroll=False, mode=""):
+        if reroll and path == "fixture-companion-outage" and body is not None:
+            self.server.fail_home_status = body["enabled"]
+            return self.reply({})
         if path == "fixture-watch-count":
             count = self.server.companion_confirmations if reroll else self.server.activity_confirmations
             return self.reply({"confirmations": count})
@@ -243,6 +247,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.opening_watched = False
                 self.server.opening_rooms = {}
             elif reroll:
+                self.server.fail_home_status = False
                 self.server.reroll_id = None
                 self.server.rerolled = False
                 self.server.role_room_opened = False
@@ -262,6 +267,8 @@ class Handler(BaseHTTPRequestHandler):
             token = OTHER_GRANT if mode == "entry-guest" and body["email"] == "ios-change@example.invalid" else TEST_GRANT
             return self.reply({"token": token})
         if path == f"{ROLE_PATH}/status" and body is None:
+            if reroll and self.server.fail_home_status and not query:
+                return self.reply({"code": "unavailable", "error": "Episode temporarily unavailable"}, 404)
             return self.reply({"status": "aired", "episode": 1, "revision": 7})
         if path == f"{TARGET_PATH}/status" and body is None:
             return self.reply({"status": "aired", "episode": 2, "revision": 8})

@@ -156,8 +156,8 @@ struct HomeAgentEntry {
 
   var episodeCompanion: Page? {
     guard let episode = recommendation?.episode else { return nil }
-    return .exploration(.init(work: episode.work, title: episode.workName, edition: "",
-      chapter: episode.chapter, recommendedEpisode: episode.episode))
+    return .exploration(.episodeCompanion(work: episode.work, title: episode.workName, edition: "",
+      chapter: episode.chapter, episode: episode.episode))
   }
 
   var page: Page? {
