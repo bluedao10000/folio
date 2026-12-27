@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%230b413b%22%2F%3E%3Cpath%20d%3D%22M16%205Q17%2015%2027%2016Q17%2017%2016%2027Q15%2017%205%2016Q15%2015%2016%205Z%22%20fill%3D%22%23ffd995%22%2F%3E%3C%2Fsvg%3E">
+  <title>潮汐书局 · 星月书厅</title>
+  <link rel="stylesheet" href="adventure.css">
+  <script defer src="adventure.js"></script>
+</head>
+<body>
+  <main id="world" aria-label="潮汐书局，方向键或 WASD 走动，E 互动"></main>
+  <section id="court" hidden></section>
+  <div id="hall">
+  <div id="targets"></div>
+  <header>
+    <div id="location">
+      <div class="place"><span id="crest" aria-hidden="true">✧</span><span><strong id="title">潮汐书局</strong><small id="area">星月书厅</small></span></div>
+      <button id="guide" title="自动走到当前目标并互动"><i>◆</i><span id="task"></span><b>›</b></button>
+    </div>
+    <div class="tools">
+      <button id="bag" aria-label="冒险手记" title="冒险手记 (J)">
+        <svg viewBox="0 0 24 24"><path d="M12 7C9 4 6 3 2 4v14c4-1 7 0 10 3 3-3 6-4 10-3V4c-4-1-7 0-10 3v14M6 8l3 1M15 9l3-1"/></svg>
+        <span id="count">0 / 3</span>
+      </button>
+      <button id="sound" aria-label="开启声音" aria-pressed="false" title="开启声音">
+        <svg viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/><path class="off" d="m17 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+      </button>
+      <button id="help" aria-label="玩法与菜单" title="玩法与菜单 (Esc)"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+    </div>
+  </header>
+  <div id="stick" hidden><span></span></div>
+  <div id="bubble" hidden></div>
+  <footer>
+    <button id="fly" title="放飞纸鸟 (F)">
+      <svg viewBox="0 0 24 24"><path d="M2 8l20-5-6 18-6-7-5 2 1-5Z M6 11l16-8-12 11"/></svg>
+      <span id="flytext">放飞点灯</span><span id="stars"></span>
+    </button>
+    <div id="hint"><span class="keys"><kbd>WASD</kbd> 移动　<kbd>E</kbd> 互动　·　点击地面寻路</span><span class="touch">点地走动 · 点角色对话</span></div>
+    <button id="use" hidden><kbd>E</kbd><span></span></button>
+  </footer>
+  <div id="toast" hidden role="status"></div>
+  <dialog id="talk" aria-label="角色对话">
+    <div class="speech">
+      <img id="portrait" alt="">
+      <div><h2 id="speaker"></h2><p id="line"></p><strong id="reward"></strong></div>
+    </div>
+    <div class="actions"><a id="archive" href="archive.html" hidden>翻开旧账本</a><button id="dismiss">继续　▸</button></div>
+  </dialog>
+  <dialog id="book"><button class="x" aria-label="关闭">×</button><h2>冒险手记</h2><div id="notes"></div></dialog>
+  <dialog id="menu">
+    <button class="x" aria-label="关闭">×</button><h2>冒险指南</h2>
+    <p>你是红围巾还书人。走到发光的书架，进入不同作品，第一站是月窗下的绿皮书。帮猫猫找回金籽，带月露花笺回书局交给汐。</p>
+    <p>点击地面走动，点人物或物品自动走近互动。按住屏幕拖动可以连续行走。点左上角的目标可以自动寻路。</p>
+    <p>按住纸鸟，拖向浮灯后松手。也可点「放飞点灯」或按 F。在书里放飞，纸鸟会去探查隐藏物品。</p>
+    <p class="keys">WASD 或方向键走动，Shift 快跑，E 或空格互动，J 打开手记，Esc 关闭窗口。</p>
+    <p id="saving">进度保存在本机。三个世界都可以随时返回，药院会记住查过的线索。</p>
+    <div class="actions"><a href="archive.html">自由阅读与试营业</a><button id="continue">继续冒险</button></div>
+  </dialog>
+  </div>
+  <div id="passage" hidden><span></span><strong></strong></div>
+  <div id="load">正在打开书局…</div>
+</body>
+</html>

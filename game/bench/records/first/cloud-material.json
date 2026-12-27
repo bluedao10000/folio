@@ -1,0 +1,28 @@
+{
+  "key": "cloud-material",
+  "started": "2026-12-27T11:09:02.832Z",
+  "content": "只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n为道具底板选材质。brass=暖金拉丝黄铜，pearl=冷白珠光，jade=深青玉石，ember=珊瑚红漆。匹配底板，不是道具本色。\nblade | 背衬做成海贝内侧，月白泛蓝\nbow | 木弓下方要一层碧绿半透的矿石纹理\nkey | 旧怀表机芯那种金黄带磨丝的金属面\nbell | 虽是金铃，底座应像新年朱砂亮漆\nvial | 选海蓝发白、有蚌壳变彩的底\nlamp | 温暖琥珀色金属拉纹\nhourglass | 石英玻璃后用青碧色玉髓\ncompass | 冷色，银白螺钿反光\nseal | 印泥红的漆器质感，不要金属",
+  "model": "gemini-4-neon-low",
+  "response": "{\n  \"blade\": \"pearl\",\n  \"bow\": \"jade\",\n  \"key\": \"brass\",\n  \"bell\": \"ember\",\n  \"vial\": \"pearl\",\n  \"lamp\": \"brass\",\n  \"hourglass\": \"jade\",\n  \"compass\": \"pearl\",\n  \"seal\": \"ember\"\n}\n",
+  "usage": {
+    "input_tokens": 25881,
+    "output_tokens": 429,
+    "thinking_tokens": 352,
+    "cache_read_tokens": 0,
+    "total_tokens": 26310
+  },
+  "duration_seconds": 6.305694,
+  "num_turns": 1,
+  "ms": 9330,
+  "parsed": {
+    "blade": "pearl",
+    "bow": "jade",
+    "key": "brass",
+    "bell": "ember",
+    "vial": "pearl",
+    "lamp": "brass",
+    "hourglass": "jade",
+    "compass": "pearl",
+    "seal": "ember"
+  }
+}

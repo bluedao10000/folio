@@ -1,0 +1,414 @@
+{
+  "stats": [
+    {
+      "k": "texture",
+      "script": 3,
+      "matched": 0,
+      "cloudHits": 9,
+      "allHits": 9,
+      "recovered": 9,
+      "cloudMs": 9366,
+      "localMs": 11463,
+      "fallbackMs": 8947,
+      "cloudTokens": 26316,
+      "fallbackTokens": 26230,
+      "localOut": 40,
+      "localIn": 210
+    },
+    {
+      "k": "material",
+      "script": 3,
+      "matched": 0,
+      "cloudHits": 9,
+      "allHits": 9,
+      "recovered": 9,
+      "cloudMs": 9330,
+      "localMs": 3909,
+      "fallbackMs": 7415,
+      "cloudTokens": 26310,
+      "fallbackTokens": 26280,
+      "localOut": 57,
+      "localIn": 206
+    },
+    {
+      "k": "gear",
+      "script": 3,
+      "matched": 3,
+      "cloudHits": 9,
+      "allHits": 9,
+      "recovered": 6,
+      "cloudMs": 10360,
+      "localMs": 5303,
+      "fallbackMs": 9382,
+      "cloudTokens": 26745,
+      "fallbackTokens": 26423,
+      "localOut": 78,
+      "localIn": 226
+    },
+    {
+      "k": "ui",
+      "script": 3,
+      "matched": 3,
+      "cloudHits": 9,
+      "allHits": 9,
+      "recovered": 6,
+      "cloudMs": 12294,
+      "localMs": 4517,
+      "fallbackMs": 9584,
+      "cloudTokens": 26578,
+      "fallbackTokens": 26301,
+      "localOut": 58,
+      "localIn": 211
+    }
+  ],
+  "totals": {
+    "script": 12,
+    "matched": 6,
+    "cloudHits": 36,
+    "allHits": 36,
+    "recovered": 30,
+    "cloudMs": 41350,
+    "localMs": 25192,
+    "fallbackMs": 35328,
+    "cloudTokens": 105949,
+    "fallbackTokens": 105234,
+    "localOut": 233,
+    "localIn": 853
+  },
+  "oneRequest": {
+    "ms": 21389,
+    "input_tokens": 26599,
+    "output_tokens": 1546,
+    "thinking_tokens": 1192,
+    "cache_read_tokens": 0,
+    "total_tokens": 28145
+  },
+  "failures": [
+    {
+      "k": "texture",
+      "id": "quill",
+      "expected": "fine",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "blade",
+      "expected": "fine",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "key",
+      "expected": "solid",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "bell",
+      "expected": "fine",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "fan",
+      "expected": "fine",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "vial",
+      "expected": "glow",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "shell",
+      "expected": "solid",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "hourglass",
+      "expected": "fine",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "texture",
+      "id": "compass",
+      "expected": "fine",
+      "got": null,
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "blade",
+      "expected": "pearl",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "bow",
+      "expected": "jade",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "key",
+      "expected": "brass",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "bell",
+      "expected": "ember",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "vial",
+      "expected": "pearl",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "lamp",
+      "expected": "brass",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "hourglass",
+      "expected": "jade",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "compass",
+      "expected": "pearl",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "material",
+      "id": "seal",
+      "expected": "ember",
+      "got": "",
+      "source": "Neon"
+    },
+    {
+      "k": "gear",
+      "id": "quill",
+      "expected": "420",
+      "got": "320",
+      "source": "Neon"
+    },
+    {
+      "k": "gear",
+      "id": "key",
+      "expected": "340",
+      "got": "430",
+      "source": "Neon"
+    },
+    {
+      "k": "gear",
+      "id": "vial",
+      "expected": "105",
+      "got": "510",
+      "source": "Neon"
+    },
+    {
+      "k": "gear",
+      "id": "shell",
+      "expected": "260",
+      "got": "060",
+      "source": "Neon"
+    },
+    {
+      "k": "gear",
+      "id": "compass",
+      "expected": "222",
+      "got": "220",
+      "source": "Neon"
+    },
+    {
+      "k": "gear",
+      "id": "seal",
+      "expected": "800",
+      "got": "440",
+      "source": "Neon"
+    },
+    {
+      "k": "ui",
+      "id": "quill",
+      "expected": "wg",
+      "got": "wi",
+      "source": "Neon"
+    },
+    {
+      "k": "ui",
+      "id": "blade",
+      "expected": "wa",
+      "got": "wg",
+      "source": "Neon"
+    },
+    {
+      "k": "ui",
+      "id": "lamp",
+      "expected": "ih",
+      "got": "wi",
+      "source": "Neon"
+    },
+    {
+      "k": "ui",
+      "id": "shell",
+      "expected": "ig",
+      "got": "wg",
+      "source": "Neon"
+    },
+    {
+      "k": "ui",
+      "id": "hourglass",
+      "expected": "ig",
+      "got": "wo",
+      "source": "Neon"
+    },
+    {
+      "k": "ui",
+      "id": "compass",
+      "expected": "ih",
+      "got": "wi",
+      "source": "Neon"
+    }
+  ],
+  "origin": {
+    "texture": {
+      "quill": "Neon",
+      "blade": "Neon",
+      "bow": "rule",
+      "key": "Neon",
+      "bell": "Neon",
+      "fan": "Neon",
+      "vial": "Neon",
+      "lamp": "rule",
+      "shell": "Neon",
+      "hourglass": "Neon",
+      "compass": "Neon",
+      "seal": "rule"
+    },
+    "material": {
+      "quill": "rule",
+      "blade": "Neon",
+      "bow": "Neon",
+      "key": "Neon",
+      "bell": "Neon",
+      "fan": "rule",
+      "vial": "Neon",
+      "lamp": "Neon",
+      "shell": "rule",
+      "hourglass": "Neon",
+      "compass": "Neon",
+      "seal": "Neon"
+    },
+    "gear": {
+      "quill": "Neon",
+      "blade": "rule",
+      "bow": "Ornith",
+      "key": "Neon",
+      "bell": "Ornith",
+      "fan": "rule",
+      "vial": "Neon",
+      "lamp": "Ornith",
+      "shell": "Neon",
+      "hourglass": "rule",
+      "compass": "Neon",
+      "seal": "Neon"
+    },
+    "ui": {
+      "quill": "Neon",
+      "blade": "Neon",
+      "bow": "rule",
+      "key": "Ornith",
+      "bell": "Ornith",
+      "fan": "Ornith",
+      "vial": "rule",
+      "lamp": "Neon",
+      "shell": "Neon",
+      "hourglass": "Neon",
+      "compass": "Neon",
+      "seal": "rule"
+    }
+  },
+  "delivery": {
+    "texture": {
+      "quill": "fine",
+      "blade": "fine",
+      "bow": "fine",
+      "key": "solid",
+      "bell": "fine",
+      "fan": "fine",
+      "vial": "glow",
+      "lamp": "glow",
+      "shell": "solid",
+      "hourglass": "fine",
+      "compass": "fine",
+      "seal": "solid"
+    },
+    "material": {
+      "quill": "brass",
+      "blade": "pearl",
+      "bow": "jade",
+      "key": "brass",
+      "bell": "ember",
+      "fan": "jade",
+      "vial": "pearl",
+      "lamp": "brass",
+      "shell": "ember",
+      "hourglass": "jade",
+      "compass": "pearl",
+      "seal": "ember"
+    },
+    "gear": {
+      "quill": "420",
+      "blade": "700",
+      "bow": "600",
+      "key": "340",
+      "bell": "402",
+      "fan": "530",
+      "vial": "105",
+      "lamp": "303",
+      "shell": "260",
+      "hourglass": "440",
+      "compass": "222",
+      "seal": "800"
+    },
+    "ui": {
+      "quill": "wg",
+      "blade": "wa",
+      "bow": "wa",
+      "key": "wg",
+      "bell": "wh",
+      "fan": "wg",
+      "vial": "ih",
+      "lamp": "ih",
+      "shell": "ig",
+      "hourglass": "ig",
+      "compass": "ih",
+      "seal": "ia"
+    }
+  }
+}

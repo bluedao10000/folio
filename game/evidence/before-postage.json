@@ -1,0 +1,542 @@
+{
+  "interpretation": "Complete action histories, not people or probabilities. Optional branches count separately.",
+  "base": {
+    "paths": 4096,
+    "wins": 104,
+    "allThree": 64,
+    "allThreeWins": 40,
+    "samePairWins": 0,
+    "lostFirstThenWon": 48,
+    "alwaysLendWins": 0,
+    "alwaysStayWins": 0,
+    "bestCash": 6,
+    "bestCashFriends": [
+      0
+    ],
+    "serviceWins": {
+      "LSL": 32,
+      "LLS": 8,
+      "LSS": 4,
+      "SSL": 32,
+      "SLL": 16,
+      "SLS": 12
+    },
+    "perfectSSL": 8,
+    "perfectSSLWins": 8
+  },
+  "full": {
+    "paths": 4302,
+    "wins": 138,
+    "allThree": 114,
+    "allThreeWins": 70,
+    "samePairWins": 0,
+    "lostFirstThenWon": 48,
+    "alwaysLendWins": 0,
+    "alwaysStayWins": 0,
+    "bestCash": 6,
+    "bestCashFriends": [
+      0
+    ],
+    "serviceWins": {
+      "LSL": 36,
+      "LLS": 8,
+      "LSS": 6,
+      "SSL": 42,
+      "SLL": 28,
+      "SLS": 18
+    },
+    "perfectSSL": 8,
+    "perfectSSLWins": 8
+  },
+  "nextIssue": {
+    "paths": 5696,
+    "wins": 216,
+    "allThree": 176,
+    "allThreeWins": 104,
+    "samePairWins": 0,
+    "lostFirstThenWon": 48,
+    "alwaysLendWins": 0,
+    "alwaysStayWins": 0,
+    "bestCash": 7,
+    "bestCashFriends": [
+      2
+    ],
+    "serviceWins": {
+      "LSL": 72,
+      "LLS": 12,
+      "LSS": 44,
+      "SLL": 28,
+      "SSL": 52,
+      "SLS": 8
+    },
+    "perfectSSL": 8,
+    "perfectSSLWins": 8
+  },
+  "thirdIssue": {
+    "paths": 4240,
+    "wins": 174,
+    "allThree": 100,
+    "allThreeWins": 46,
+    "samePairWins": 0,
+    "lostFirstThenWon": 48,
+    "alwaysLendWins": 0,
+    "alwaysStayWins": 0,
+    "bestCash": 7,
+    "bestCashFriends": [
+      3
+    ],
+    "serviceWins": {
+      "LSL": 32,
+      "LLS": 8,
+      "LSS": 8,
+      "SLL": 48,
+      "SLS": 14,
+      "SSL": 64
+    },
+    "perfectSSL": 8,
+    "perfectSSLWins": 8
+  },
+  "comparisons": {
+    "blind": {
+      "won": true,
+      "balance": 2,
+      "archive": [
+        "spike",
+        "mio"
+      ],
+      "nights": [
+        {
+          "order": "stay",
+          "sent": [
+            "captain",
+            "spike"
+          ],
+          "bound": [
+            "captain",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 1
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "spike",
+            "mio"
+          ],
+          "bound": [
+            "spike",
+            "mio"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 0
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "captain",
+            "spike"
+          ],
+          "bound": [
+            "captain",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 2
+        }
+      ]
+    },
+    "finalReversed": {
+      "won": true,
+      "balance": 2,
+      "archive": [
+        "spike",
+        "mio"
+      ],
+      "nights": [
+        {
+          "order": "stay",
+          "sent": [
+            "captain",
+            "spike"
+          ],
+          "bound": [
+            "captain",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 1
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "spike",
+            "mio"
+          ],
+          "bound": [
+            "spike",
+            "mio"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 0
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "spike",
+            "captain"
+          ],
+          "bound": [
+            "spike",
+            "captain"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 2
+        }
+      ]
+    },
+    "front": {
+      "won": false,
+      "balance": 0,
+      "archive": [
+        "spike",
+        "mio"
+      ],
+      "nights": [
+        {
+          "order": "lend",
+          "sent": [
+            "mio",
+            "ein"
+          ],
+          "bound": [
+            "mio",
+            "ein"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 4
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "mio",
+            "spike"
+          ],
+          "bound": [
+            "mio",
+            "spike"
+          ],
+          "fee": 2,
+          "help": null,
+          "ok": true,
+          "balance": 1
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "ein",
+            "mio"
+          ],
+          "bound": [
+            "ein",
+            "mio"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 0
+        }
+      ]
+    },
+    "reverse": {
+      "won": true,
+      "balance": 1,
+      "archive": [
+        "spike",
+        "mio"
+      ],
+      "nights": [
+        {
+          "order": "lend",
+          "sent": [
+            "ein",
+            "mio"
+          ],
+          "bound": [
+            "ein",
+            "mio"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 4
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "mio",
+            "spike"
+          ],
+          "bound": [
+            "mio",
+            "spike"
+          ],
+          "fee": 1,
+          "help": null,
+          "ok": true,
+          "balance": 2
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "ein",
+            "mio"
+          ],
+          "bound": [
+            "ein",
+            "mio"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 1
+        }
+      ]
+    },
+    "recovery": {
+      "won": true,
+      "balance": 1,
+      "archive": [
+        "spike"
+      ],
+      "nights": [
+        {
+          "order": "lend",
+          "sent": [
+            "captain",
+            "spike"
+          ],
+          "bound": [
+            "captain",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": false,
+          "balance": 0
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "mio",
+            "spike"
+          ],
+          "bound": [
+            "mio",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": -1
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "spike",
+            "captain"
+          ],
+          "bound": [
+            "spike",
+            "captain"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 1
+        }
+      ]
+    },
+    "withFriend": {
+      "won": true,
+      "balance": 5,
+      "archive": [
+        "spike",
+        "mio",
+        "ein"
+      ],
+      "nights": [
+        {
+          "order": "stay",
+          "sent": [
+            "mio",
+            "spike"
+          ],
+          "bound": [
+            "mio",
+            "ein"
+          ],
+          "fee": 0,
+          "help": "edit",
+          "ok": true,
+          "balance": 1
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "spike",
+            "captain"
+          ],
+          "bound": [
+            "spike",
+            "captain"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 3
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "mio",
+            "ein"
+          ],
+          "bound": [
+            "mio",
+            "ein"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 5
+        }
+      ]
+    },
+    "withoutFriend": {
+      "won": false,
+      "balance": 4,
+      "archive": [
+        "spike",
+        "mio"
+      ],
+      "nights": [
+        {
+          "order": "stay",
+          "sent": [
+            "mio",
+            "spike"
+          ],
+          "bound": [
+            "mio",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": false,
+          "balance": 0
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "spike",
+            "captain"
+          ],
+          "bound": [
+            "spike",
+            "captain"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 2
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "mio",
+            "ein"
+          ],
+          "bound": [
+            "mio",
+            "ein"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 4
+        }
+      ]
+    },
+    "discount": {
+      "won": false,
+      "balance": 0,
+      "archive": [
+        "spike",
+        "mio",
+        "captain"
+      ],
+      "nights": [
+        {
+          "order": "stay",
+          "sent": [
+            "mio",
+            "spike"
+          ],
+          "bound": [
+            "mio",
+            "spike"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": false,
+          "balance": 0
+        },
+        {
+          "order": "lend",
+          "sent": [
+            "spike",
+            "captain"
+          ],
+          "bound": [
+            "spike",
+            "captain"
+          ],
+          "fee": 0,
+          "help": null,
+          "ok": true,
+          "balance": 2
+        },
+        {
+          "order": "stay",
+          "sent": [
+            "spike",
+            "captain"
+          ],
+          "bound": [
+            "spike",
+            "captain"
+          ],
+          "fee": 1,
+          "help": "copy",
+          "ok": true,
+          "balance": 0
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,153 @@
+{
+  "started": "2026-12-27T11:11:25.319Z",
+  "text": "示例（仅参考，不要包含在答案中）武器配攻击 -> wa，背包配盾 -> ig。第一位选择 w 或 i，第二位选择 a 或 g 或 h。\n只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n从批准的显示规范中为每个缩略卡选版式与角标。版式 w=兵器、i=随身品。角标 a=强攻、g=防护、h=回复。返回两个小写字母，先版式再角标，例如 wh。以美术备注优先，不要按名称重新分类。\nquill | 兵器栏，主标记用小盾\nblade | 前线装备页，突出破坏力\nkey | 虽然像道具但在武器架上，标格挡\nbell | 长柄武器，角上画一颗补血心形\nfan | 作战兵器，强调抵挡反击\nlamp | 放入旅行背包，展示治疗标\nshell | 口袋道具，强调守护效果\nhourglass | 随身物件，标记减伤\ncompass | 背包用品，按治疗类展示",
+  "key": "local-ui",
+  "response": "{\n  \"quill\": \"wa\",\n  \"blade\": \"ia\",\n  \"key\": \"ig\",\n  \"bell\": \"wg\",\n  \"fan\": \"wa\",\n  \"lamp\": \"ih\",\n  \"shell\": \"ig\",\n  \"hourglass\": \"ih\"\n  \t\t,\n  \"compass\": \"wh\"\n}\n\n \t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t",
+  "eval_count": 105,
+  "prompt_eval_count": 252,
+  "load_duration": 208891708,
+  "eval_duration": 7101433000,
+  "done_reason": "stop",
+  "req": {
+    "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+    "format": {
+      "type": "object",
+      "properties": {
+        "quill": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "blade": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "bell": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "fan": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "lamp": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "shell": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "hourglass": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        },
+        "compass": {
+          "type": "string",
+          "enum": [
+            "wa",
+            "wg",
+            "wh",
+            "ia",
+            "ig",
+            "ih"
+          ]
+        }
+      },
+      "required": [
+        "quill",
+        "blade",
+        "key",
+        "bell",
+        "fan",
+        "lamp",
+        "shell",
+        "hourglass",
+        "compass"
+      ],
+      "additionalProperties": false
+    },
+    "prompt": "示例（仅参考，不要包含在答案中）武器配攻击 -> wa，背包配盾 -> ig。第一位选择 w 或 i，第二位选择 a 或 g 或 h。\n只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n从批准的显示规范中为每个缩略卡选版式与角标。版式 w=兵器、i=随身品。角标 a=强攻、g=防护、h=回复。返回两个小写字母，先版式再角标，例如 wh。以美术备注优先，不要按名称重新分类。\nquill | 兵器栏，主标记用小盾\nblade | 前线装备页，突出破坏力\nkey | 虽然像道具但在武器架上，标格挡\nbell | 长柄武器，角上画一颗补血心形\nfan | 作战兵器，强调抵挡反击\nlamp | 放入旅行背包，展示治疗标\nshell | 口袋道具，强调守护效果\nhourglass | 随身物件，标记减伤\ncompass | 背包用品，按治疗类展示",
+    "think": false,
+    "stream": false,
+    "keep_alive": "3m",
+    "options": {
+      "num_ctx": 4096,
+      "num_predict": 500,
+      "temperature": 0,
+      "seed": 57
+    }
+  },
+  "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+  "ms": 8017,
+  "parsed": {
+    "quill": "wa",
+    "blade": "ia",
+    "key": "ig",
+    "bell": "wg",
+    "fan": "wa",
+    "lamp": "ih",
+    "shell": "ig",
+    "hourglass": "ih",
+    "compass": "wh"
+  }
+}

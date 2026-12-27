@@ -1,0 +1,52 @@
+[
+  {
+    "work": "tidepost",
+    "chapter": "last-ferry",
+    "scene": "ferry-register",
+    "revision": 1,
+    "backdrop": "night-post.webp",
+    "actors": [
+      {
+        "slug": "mio",
+        "portrait": "mio.webp",
+        "moment": "阿澪正蹲在舷梯边。她手里有一双小鞋，只剩一根鞋带。",
+        "action": "把书签上的丝带递给她",
+        "echo": "她用丝带系了一只蝴蝶结。小小的脚印一路跑上甲板，留在你手里的书签也多了一对翅膀。",
+        "token": "蝴蝶结"
+      },
+      {
+        "slug": "captain",
+        "portrait": "captain.webp",
+        "moment": "船长把空着一格的点名册转向你。风把那一页吹得直响。",
+        "action": "请他再点一次名",
+        "echo": "最后一声「到」从水面传来。船长在名册上打了一个钩，顺手把同样的记号画在你的书签上。",
+        "token": "迟到的对号"
+      }
+    ]
+  },
+  {
+    "work": "cowboy-bebop-tv",
+    "chapter": "stray-dog-strut",
+    "scene": "chinatown-chase",
+    "revision": 1,
+    "backdrop": "bebop/chinatown.webp",
+    "actors": [
+      {
+        "slug": "spike",
+        "portrait": "bebop/spike.webp",
+        "moment": "斯派克追到岔路口，忽然停了下来。你看见橱窗里闪过一截短尾巴。",
+        "action": "指给他看玻璃里的倒影",
+        "echo": "他顺着倒影往反方向跑去。你捡起被风吹落的书签，上面的箭头也反了过来。",
+        "token": "反向路标"
+      },
+      {
+        "slug": "ein",
+        "portrait": "bebop/ein.webp",
+        "moment": "爱因绕开人群，在你脚边坐下。它一直盯着书签上那条画了一半的小路。",
+        "action": "把书签平铺在地上",
+        "echo": "爱因用湿漉漉的爪子踩过纸面。你把书签举到灯下，四枚爪印恰好标出一条近路。",
+        "token": "雨巷爪印"
+      }
+    ]
+  }
+]

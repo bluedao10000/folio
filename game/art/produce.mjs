@@ -1,0 +1,10 @@
+import {buildMaterials} from './materials.mjs';
+import {buildTextures} from './textures.mjs';
+import fs from 'node:fs';
+import {fileURLToPath} from 'node:url';
+process.chdir(fileURLToPath(new URL('..',import.meta.url)));
+const {delivery}=JSON.parse(fs.readFileSync('evidence/results.json'));
+const texture=await buildTextures(delivery.texture,'build/textures');
+const material=await buildMaterials(delivery.material,'build/materials');
+fs.writeFileSync('evidence/assets.json',JSON.stringify({texture,material},null,2)+'\n');
+for(const list of [texture,material])console.log(['srcBytes','outBytes','srcRGBA','outRGBA','ms','optimizeMs'].map(key=>[key,list.reduce((n,x)=>n+x[key],0)]));

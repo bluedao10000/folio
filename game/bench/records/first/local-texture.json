@@ -1,0 +1,32 @@
+{
+  "key": "local-texture",
+  "started": "2026-12-27T11:09:56.208Z",
+  "content": "只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n按交付备注选择透明图标的导出配方。fine=保留极细轮廓的高精度版，glow=半透明发光边缘版，solid=紧实不透明主体常规版。以交付要求为准，不按名称猜。\nquill | 羽毛末梢有单根细丝，缩小别糊成块\nblade | 边线细如发丝，需保留锐度\nkey | 整把实心剪影，无细线或外发光\nbell | 铃下有两条很细的悬线\nfan | 保住扇面上密集的细长骨架\nvial | 玻璃边一圈淡淡的晕光需要渐隐\nshell | 主体厚实，没有渐变透明区，普通规格\nhourglass | 细沙中段窄至一线，优先细节\ncompass | 保留刻度盘微细的短划线",
+  "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+  "response": "{ \"fine\": \"0.3px stroke, no glow\", \"glow\": \"semi-transparent glowing edges, soft blur\", \"solid\": \"opaque solid silhouette, no thin lines\"}",
+  "eval_count": 40,
+  "eval_duration": 2401109000,
+  "prompt_eval_count": 210,
+  "load_duration": 8387272458,
+  "done_reason": "stop",
+  "body": {
+    "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+    "prompt": "只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n按交付备注选择透明图标的导出配方。fine=保留极细轮廓的高精度版，glow=半透明发光边缘版，solid=紧实不透明主体常规版。以交付要求为准，不按名称猜。\nquill | 羽毛末梢有单根细丝，缩小别糊成块\nblade | 边线细如发丝，需保留锐度\nkey | 整把实心剪影，无细线或外发光\nbell | 铃下有两条很细的悬线\nfan | 保住扇面上密集的细长骨架\nvial | 玻璃边一圈淡淡的晕光需要渐隐\nshell | 主体厚实，没有渐变透明区，普通规格\nhourglass | 细沙中段窄至一线，优先细节\ncompass | 保留刻度盘微细的短划线",
+    "stream": false,
+    "format": "json",
+    "think": false,
+    "keep_alive": "3m",
+    "options": {
+      "num_ctx": 4096,
+      "num_predict": 600,
+      "temperature": 0,
+      "seed": 57
+    }
+  },
+  "ms": 11463,
+  "parsed": {
+    "fine": "0.3px stroke, no glow",
+    "glow": "semi-transparent glowing edges, soft blur",
+    "solid": "opaque solid silhouette, no thin lines"
+  }
+}

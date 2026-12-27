@@ -1,0 +1,126 @@
+{
+  "started": "2026-12-27T11:10:59.732Z",
+  "text": "示例（仅参考，不要包含在答案中）发光魔杖外有半透明光圈 -> glow。主体剪影厚实 -> solid。极细丝线 -> fine。\n只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n按交付备注选择透明图标的导出配方。fine=保留极细轮廓的高精度版，glow=半透明发光边缘版，solid=紧实不透明主体常规版。以交付要求为准，不按名称猜。\nquill | 羽毛末梢有单根细丝，缩小别糊成块\nblade | 边线细如发丝，需保留锐度\nkey | 整把实心剪影，无细线或外发光\nbell | 铃下有两条很细的悬线\nfan | 保住扇面上密集的细长骨架\nvial | 玻璃边一圈淡淡的晕光需要渐隐\nshell | 主体厚实，没有渐变透明区，普通规格\nhourglass | 细沙中段窄至一线，优先细节\ncompass | 保留刻度盘微细的短划线",
+  "key": "local-texture",
+  "response": "{\n  \"quill\": \"glow\",\n  \"blade\": \"fine\",\n  \"key\": \"solid\",\n  \"bell\": \"fine\",\n  \"fan\": \"fine\",\n  \"vial\": \"glow\",\n  \"shell\": \"solid\",\n  \"hourglass\": \"fine\"\n  ,\n  \"compass\": \"fine\"\n}\n\n    ",
+  "eval_count": 87,
+  "prompt_eval_count": 247,
+  "load_duration": 7211777083,
+  "eval_duration": 5803362000,
+  "done_reason": "stop",
+  "req": {
+    "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+    "format": {
+      "type": "object",
+      "properties": {
+        "quill": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "blade": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "key": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "bell": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "fan": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "vial": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "shell": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "hourglass": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        },
+        "compass": {
+          "type": "string",
+          "enum": [
+            "fine",
+            "glow",
+            "solid"
+          ]
+        }
+      },
+      "required": [
+        "quill",
+        "blade",
+        "key",
+        "bell",
+        "fan",
+        "vial",
+        "shell",
+        "hourglass",
+        "compass"
+      ],
+      "additionalProperties": false
+    },
+    "prompt": "示例（仅参考，不要包含在答案中）发光魔杖外有半透明光圈 -> glow。主体剪影厚实 -> solid。极细丝线 -> fine。\n只做批量数据录入。不要调用工具或访问文件。返回严格 JSON 对象，用每一行的英文ID为键，值必须是一个字符串代码，不要注释。\n按交付备注选择透明图标的导出配方。fine=保留极细轮廓的高精度版，glow=半透明发光边缘版，solid=紧实不透明主体常规版。以交付要求为准，不按名称猜。\nquill | 羽毛末梢有单根细丝，缩小别糊成块\nblade | 边线细如发丝，需保留锐度\nkey | 整把实心剪影，无细线或外发光\nbell | 铃下有两条很细的悬线\nfan | 保住扇面上密集的细长骨架\nvial | 玻璃边一圈淡淡的晕光需要渐隐\nshell | 主体厚实，没有渐变透明区，普通规格\nhourglass | 细沙中段窄至一线，优先细节\ncompass | 保留刻度盘微细的短划线",
+    "think": false,
+    "stream": false,
+    "keep_alive": "3m",
+    "options": {
+      "num_ctx": 4096,
+      "num_predict": 500,
+      "temperature": 0,
+      "seed": 57
+    }
+  },
+  "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+  "ms": 13945,
+  "parsed": {
+    "quill": "glow",
+    "blade": "fine",
+    "key": "solid",
+    "bell": "fine",
+    "fan": "fine",
+    "vial": "glow",
+    "shell": "solid",
+    "hourglass": "fine",
+    "compass": "fine"
+  }
+}

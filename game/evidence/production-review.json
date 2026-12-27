@@ -1,0 +1,102 @@
+{
+  "semantic": [
+    {
+      "category": "texture",
+      "count": 9,
+      "first": 0,
+      "constrained": 8,
+      "unionWithKey": 8
+    },
+    {
+      "category": "material",
+      "count": 9,
+      "first": 0,
+      "constrained": 4,
+      "unionWithKey": 4
+    },
+    {
+      "category": "gear",
+      "count": 9,
+      "first": 3,
+      "constrained": 0,
+      "unionWithKey": 3
+    },
+    {
+      "category": "ui",
+      "count": 9,
+      "first": 3,
+      "constrained": 2,
+      "unionWithKey": 5
+    }
+  ],
+  "compression": {
+    "local": {
+      "approved": false,
+      "checked": 24,
+      "qualified": 23,
+      "optimal": 15,
+      "issues": [
+        {
+          "id": "m_bow",
+          "reason": "excess-bytes",
+          "value": "C",
+          "waste": 16652
+        },
+        {
+          "id": "m_key",
+          "reason": "excess-bytes",
+          "value": "C",
+          "waste": 3678
+        },
+        {
+          "id": "m_lamp",
+          "reason": "excess-bytes",
+          "value": "D",
+          "waste": 572
+        },
+        {
+          "id": "m_quill",
+          "reason": "quality-failed",
+          "value": "D"
+        },
+        {
+          "id": "m_seal",
+          "reason": "excess-bytes",
+          "value": "D",
+          "waste": 3494
+        },
+        {
+          "id": "t_blade",
+          "reason": "excess-bytes",
+          "value": "B",
+          "waste": 5474
+        },
+        {
+          "id": "t_bow",
+          "reason": "excess-bytes",
+          "value": "C",
+          "waste": 9352
+        },
+        {
+          "id": "t_compass",
+          "reason": "excess-bytes",
+          "value": "D",
+          "waste": 11502
+        },
+        {
+          "id": "t_vial",
+          "reason": "excess-bytes",
+          "value": "D",
+          "waste": 9952
+        }
+      ]
+    },
+    "online": {
+      "approved": true,
+      "checked": 24,
+      "qualified": 24,
+      "optimal": 24,
+      "issues": []
+    }
+  }
+}

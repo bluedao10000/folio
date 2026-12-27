@@ -1,0 +1,6 @@
+{
+"texture":{"quill":"fine","blade":"fine","bow":"fine","key":"solid","bell":"fine","fan":"fine","vial":"glow","lamp":"glow","shell":"solid","hourglass":"fine","compass":"fine","seal":"solid"},
+"material":{"quill":"brass","blade":"pearl","bow":"jade","key":"brass","bell":"ember","fan":"jade","vial":"pearl","lamp":"brass","shell":"ember","hourglass":"jade","compass":"pearl","seal":"ember"},
+"gear":{"quill":"420","blade":"700","bow":"600","key":"340","bell":"402","fan":"530","vial":"105","lamp":"303","shell":"260","hourglass":"440","compass":"222","seal":"800"},
+"ui":{"quill":"wg","blade":"wa","bow":"wa","key":"wg","bell":"wh","fan":"wg","vial":"ih","lamp":"ih","shell":"ig","hourglass":"ig","compass":"ih","seal":"ia"}
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>月下寻籽 · 药屋少女的呢喃 | 潮汐书局</title>
+<link rel="stylesheet" href="rain.css">
+<script defer src="rain.js"></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true"><defs>
+<symbol id="paw" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><ellipse cx="4" cy="10" rx="2.2" ry="3.1" transform="rotate(-18 4 10)"/><ellipse cx="9" cy="6" rx="2.2" ry="3.4"/><ellipse cx="15" cy="6" rx="2.2" ry="3.4"/><ellipse cx="20" cy="10" rx="2.2" ry="3.1" transform="rotate(18 20 10)"/><path d="M12 10c-3 0-4 3-7 6s-1 7 3 5l4-1 4 1c4 2 6-2 3-5s-4-6-7-6"/></g></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><path d="m2 9 20-6-6 18-5-7-5 3 1-5-5-3Zm5 3 15-9-11 11"/></symbol>
+<symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l6-5v16l-6-5H3z"/></symbol>
+<symbol id="lamp" viewBox="0 0 24 24"><path d="M12 2v2M6 5h12l2 4v5l-3 3H7l-3-3V9ZM4 10h16M9 5l-1 7 2 5m5-12 1 7-2 5m-2 0v5m-2-2h4"/></symbol>
+<symbol id="call" viewBox="0 0 24 24"><path d="m3 18 4-7h8l6-4v6l-5 2a6 6 0 0 1-11 4Zm6-3h1M5 8 3 6m6 1V3m4 4 2-3"/></symbol>
+<symbol id="redo" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></symbol>
+<symbol id="book" viewBox="0 0 24 24"><path d="M12 7C9 4 6 3 2 4v14c4-1 7 0 10 3 3-3 6-4 10-3V4c-4-1-7 0-10 3v14M6 8l3 1M15 9l3-1"/></symbol>
+<symbol id="spark" viewBox="0 0 24 24"><path d="M12 1q1 10 10 11-9 1-10 11Q11 13 2 12 11 11 12 1Z"/></symbol>
+</defs></svg>
+<main id="world" aria-label="药屋少女的呢喃 · 月下寻籽。方向键或 WASD 走动，E 呼唤或互动，按住空格和方向键控光。"></main>
+<div class="vignette"></div>
+<header>
+  <div class="stamp"><div class="chapter"><svg><use href="#book"/></svg>潮汐书局<span>◆</span>药屋少女的呢喃</div>
+  <h1>月下寻籽</h1>
+  <div id="mission" aria-live="polite"><svg><use href="#spark"/></svg><span id="task">摸摸小狗，帮猫猫找金籽</span></div></div>
+  <nav>
+    <button id="back" hidden title="回到潮汐书局（B）"><svg><use href="#book"/></svg><span>回书局</span></button>
+    <button id="sound" title="开启雨声和音效" aria-label="开启雨声和音效" aria-pressed="false"><svg><use href="#volume"/><path class="off" d="m17 9 5 6m0-6-5 6"/><path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12"/></svg></button>
+    <button id="reset" title="再玩一次" aria-label="再玩一次"><svg><use href="#redo"/></svg></button>
+    <button id="help" title="操作指南" aria-label="操作指南"><span>?</span></button>
+  </nav>
+</header>
+<button id="tip" hidden><svg><use href="#paw"/></svg><span></span></button>
+<button id="where" hidden><i>➤</i><span></span></button>
+<div id="talk" role="status" hidden><b>猫猫</b><span></span></div>
+<div id="joystick" hidden><i></i></div>
+<div id="flash" role="status" hidden></div>
+<aside id="ending" hidden>
+  <div><i>✦</i> 书局留念 · 月露金籽 <i>✦</i></div>
+  <strong>猫猫收好了金籽。</strong>
+  <small>再和猫猫说句话，或放飞纸鸟陪小狗玩</small>
+</aside>
+<footer>
+  <p id="intro"><span class="desk">WASD 或方向键移动　·　Shift 快跑　·　点击地面走动</span><span class="mobile">点地面走动 · 长按拖动连续行走</span></p>
+  <div id="tools">
+    <button id="act"><svg><use href="#call"/></svg><span>呼唤</span><kbd>E</kbd></button>
+    <button id="fly"><svg><use href="#paper"/></svg><span>放飞纸鸟</span><kbd>F</kbd></button>
+    <button id="again" hidden><svg><use href="#redo"/></svg>再玩一次</button>
+  </div>
+</footer>
+<dialog id="guide">
+  <button class="close" aria-label="关闭">×</button>
+  <div class="chapter"><svg><use href="#book"/></svg>潮汐书局</div>
+  <h2>替猫猫找回金籽</h2>
+  <p>你是系着红围巾的还书人。点地面走动，按住拖动也能控制方向和速度。点小狗走近摸它，离得远时可以吹口哨。</p>
+  <p>点右边的灯笼，让纸鸟借光。看看小狗在哪里停下，拖纸鸟去照水上的亮点，停半秒。直接点亮点也行。</p>
+  <p>金籽会追光。把纸鸟慢慢拖到青瓷碟上，或点一下碟子。收好金籽，再点猫猫交还。</p>
+  <p class="desk">WASD 或方向键移动，Shift 快跑，E 互动，F 放飞。按住空格，用方向键控光。Esc 暂停或继续。</p>
+  <small>潮汐书局原创番外 · 非原作剧情 · 无倒计时</small>
+  <p id="bookHelp" hidden>随时按 B 或点「回书局」，下次进书架可继续。交还金籽后，带着月露花笺去找馆主汐。</p>
+  <button id="guideBack" hidden>保存并回书局</button>
+  <button class="resume">继续行走</button>
+</dialog>
+<div id="loading"><svg><use href="#paper"/></svg><span>纸鸟飞入药院…</span></div>
+</body>
+</html>

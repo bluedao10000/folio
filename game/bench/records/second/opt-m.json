@@ -1,0 +1,168 @@
+{
+  "started": "2026-12-27T11:11:33.351Z",
+  "text": "不要用工具。每行是一件素材，列出了四种压缩选项和文件字节数，X代表质量不合格禁止使用。选每行合格中最小字节数。只返回严格 JSON 对象，键为行ID，值为一个大写字母，如 {\"example\":\"B\"}。\nm_bell A=4982 B=19254 C=1948 D=1444\nm_blade A=X B=21560 C=X D=5620\nm_bow A=6004 B=X C=22656 D=X\nm_compass A=X B=5804 C=X D=22154\nm_fan A=5656 B=X C=21386 D=X\nm_hourglass A=X B=X C=6130 D=22930\nm_key A=1968 B=18210 C=5106 D=1428\nm_lamp A=19178 B=5208 C=1550 D=2122\nm_quill A=2212 B=5660 C=19650 D=X\nm_seal A=19274 B=1958 C=1454 D=4948\nm_shell A=1946 B=1412 C=18728 D=4810\nm_vial A=21856 B=X C=X D=5696",
+  "key": "opt-m",
+  "response": "{\n\"m_bell\":\"D\", \"m_blade\":\"D\", \"m_bow\":\"C\", \"m_compass\":\"B\", \"m_fan\":\"A\", \"m_hourglass\":\"C\", \"m_key\":\"C\", \"m_lamp\":\"D\", \"m_quill\":\"D\", \"m_seal\":\"D\", \"m_shell\":\"B\", \"m_vial\":\"D\"\n}\n\n  ",
+  "eval_count": 90,
+  "prompt_eval_count": 352,
+  "load_duration": 283185750,
+  "eval_duration": 5463622000,
+  "done_reason": "stop",
+  "req": {
+    "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+    "format": {
+      "type": "object",
+      "properties": {
+        "m_bell": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_blade": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_bow": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_compass": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_fan": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_hourglass": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_key": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_lamp": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_quill": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_seal": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_shell": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "m_vial": {
+          "type": "string",
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        }
+      },
+      "required": [
+        "m_bell",
+        "m_blade",
+        "m_bow",
+        "m_compass",
+        "m_fan",
+        "m_hourglass",
+        "m_key",
+        "m_lamp",
+        "m_quill",
+        "m_seal",
+        "m_shell",
+        "m_vial"
+      ],
+      "additionalProperties": false
+    },
+    "prompt": "不要用工具。每行是一件素材，列出了四种压缩选项和文件字节数，X代表质量不合格禁止使用。选每行合格中最小字节数。只返回严格 JSON 对象，键为行ID，值为一个大写字母，如 {\"example\":\"B\"}。\nm_bell A=4982 B=19254 C=1948 D=1444\nm_blade A=X B=21560 C=X D=5620\nm_bow A=6004 B=X C=22656 D=X\nm_compass A=X B=5804 C=X D=22154\nm_fan A=5656 B=X C=21386 D=X\nm_hourglass A=X B=X C=6130 D=22930\nm_key A=1968 B=18210 C=5106 D=1428\nm_lamp A=19178 B=5208 C=1550 D=2122\nm_quill A=2212 B=5660 C=19650 D=X\nm_seal A=19274 B=1958 C=1454 D=4948\nm_shell A=1946 B=1412 C=18728 D=4810\nm_vial A=21856 B=X C=X D=5696",
+    "think": false,
+    "stream": false,
+    "keep_alive": "3m",
+    "options": {
+      "num_ctx": 4096,
+      "num_predict": 500,
+      "temperature": 0,
+      "seed": 57
+    }
+  },
+  "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+  "ms": 6805,
+  "parsed": {
+    "m_bell": "D",
+    "m_blade": "D",
+    "m_bow": "C",
+    "m_compass": "B",
+    "m_fan": "A",
+    "m_hourglass": "C",
+    "m_key": "C",
+    "m_lamp": "D",
+    "m_quill": "D",
+    "m_seal": "D",
+    "m_shell": "B",
+    "m_vial": "D"
+  }
+}

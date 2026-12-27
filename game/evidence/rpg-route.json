@@ -1,0 +1,175 @@
+{
+  "date": "2026-12-27T12:17:51.050Z",
+  "target": "standalone file, offline headless Chrome, fresh contexts",
+  "route": [
+    "harbor",
+    "mio",
+    "ticket",
+    "captain",
+    "library",
+    "alley",
+    "dog",
+    "lamp",
+    "traveler",
+    "library",
+    "keeper"
+  ],
+  "rounds": [
+    {
+      "run": 1,
+      "width": 1366,
+      "height": 850,
+      "observedReadyMs": 425,
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "guide": 11,
+      "dialogs": 7,
+      "elapsedMs": 24805,
+      "all": {
+        "n": 1487,
+        "p50Ms": 16.7,
+        "p95Ms": 18.5,
+        "p99Ms": 20.7,
+        "over50": 0
+      },
+      "movement": {
+        "n": 1274,
+        "p50Ms": 16.7,
+        "p95Ms": 18.6,
+        "p99Ms": 21.2,
+        "over50": 0
+      },
+      "completed": true,
+      "stars": 0
+    },
+    {
+      "run": 1,
+      "width": 390,
+      "height": 844,
+      "observedReadyMs": 406,
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "guide": 11,
+      "dialogs": 7,
+      "elapsedMs": 25518,
+      "all": {
+        "n": 1530,
+        "p50Ms": 16.7,
+        "p95Ms": 18.3,
+        "p99Ms": 19.3,
+        "over50": 0
+      },
+      "movement": {
+        "n": 1274,
+        "p50Ms": 16.7,
+        "p95Ms": 18.3,
+        "p99Ms": 19.6,
+        "over50": 0
+      },
+      "completed": true,
+      "stars": 0
+    },
+    {
+      "run": 2,
+      "width": 1366,
+      "height": 850,
+      "observedReadyMs": 268,
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "guide": 11,
+      "dialogs": 7,
+      "elapsedMs": 24802,
+      "all": {
+        "n": 1486,
+        "p50Ms": 16.6,
+        "p95Ms": 18.5,
+        "p99Ms": 20.7,
+        "over50": 0
+      },
+      "movement": {
+        "n": 1274,
+        "p50Ms": 16.7,
+        "p95Ms": 18.7,
+        "p99Ms": 21,
+        "over50": 0
+      },
+      "completed": true,
+      "stars": 0
+    },
+    {
+      "run": 2,
+      "width": 390,
+      "height": 844,
+      "observedReadyMs": 273,
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "guide": 11,
+      "dialogs": 7,
+      "elapsedMs": 25452,
+      "all": {
+        "n": 1525,
+        "p50Ms": 16.7,
+        "p95Ms": 18.4,
+        "p99Ms": 19.5,
+        "over50": 0
+      },
+      "movement": {
+        "n": 1274,
+        "p50Ms": 16.7,
+        "p95Ms": 18.4,
+        "p99Ms": 19.6,
+        "over50": 0
+      },
+      "completed": true,
+      "stars": 0
+    },
+    {
+      "run": 3,
+      "width": 1366,
+      "height": 850,
+      "observedReadyMs": 265,
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "guide": 11,
+      "dialogs": 7,
+      "elapsedMs": 24810,
+      "all": {
+        "n": 1488,
+        "p50Ms": 16.7,
+        "p95Ms": 18.6,
+        "p99Ms": 20.5,
+        "over50": 0
+      },
+      "movement": {
+        "n": 1274,
+        "p50Ms": 16.7,
+        "p95Ms": 18.6,
+        "p99Ms": 20.6,
+        "over50": 0
+      },
+      "completed": true,
+      "stars": 0
+    },
+    {
+      "run": 3,
+      "width": 390,
+      "height": 844,
+      "observedReadyMs": 258,
+      "agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+      "guide": 11,
+      "dialogs": 7,
+      "elapsedMs": 25417,
+      "all": {
+        "n": 1525,
+        "p50Ms": 16.7,
+        "p95Ms": 18.2,
+        "p99Ms": 19.3,
+        "over50": 0
+      },
+      "movement": {
+        "n": 1274,
+        "p50Ms": 16.7,
+        "p95Ms": 18.3,
+        "p99Ms": 19.3,
+        "over50": 0
+      },
+      "completed": true,
+      "stars": 0
+    }
+  ]
+}

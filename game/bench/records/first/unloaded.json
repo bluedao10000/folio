@@ -1,0 +1,22 @@
+{
+  "info": {
+    "name": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+    "model": "hf.co/ressl/Ornith-1.5-9B-uncensored-GGUF:Q4_K_M",
+    "size": 5749027634,
+    "digest": "a48bdb8a40ce78872941665afaf2790d8d8197052e200503fa78482b8e688765",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen35",
+      "families": [
+        "qwen35"
+      ],
+      "parameter_size": "9.2B",
+      "quantization_level": "unknown"
+    },
+    "expires_at": "2026-12-27T19:13:21.407298+08:00",
+    "size_vram": 5749027634,
+    "context_length": 4096
+  },
+  "swap": "total = 20480.00M  used = 19216.19M  free = 1263.81M  (encrypted)"
+}
