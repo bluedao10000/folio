@@ -127,6 +127,19 @@ for private, payload, expected in (
     status, headers, body = https(site, "/reader-auth" + private, "POST", json.dumps(payload), progress_headers)
     assert status == 200 and headers["cache-control"] == "private, no-store" and json.loads(body) == expected
 
+# A non-streaming roleplay response must survive the edge's default 30s cutoff.
+turn_route = f"/reader-auth/roleplay/harbor-frequency/episode-1/sessions/{event_session}"
+assert https(site, turn_route)[0] == 401
+with closing(LocalTLS(site, https_port, context=context)) as conn:
+    conn.connect()
+    conn.sock.settimeout(50)
+    start = time.monotonic()
+    payload = {"id": event_turn, "action": "speak", "text": "slow reply"}
+    status, headers, body = fetch(conn, turn_route, "POST", json.dumps(payload), progress_headers)
+    assert status == 200 and headers["cache-control"] == "private, no-store", (status, headers)
+    assert time.monotonic() - start > 30
+    assert json.loads(body)["state"]["turns"] == [{**payload, "answer": "fixture reply"}]
+
 # A private digest is unresolvable even when its UUID has a signed URL.
 status, _, body = admin("/v1/assets/upload?name=scene.png", "POST", sample, "image/png")
 assert status == 201, (status, body)

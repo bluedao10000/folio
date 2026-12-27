@@ -1,3 +1,4 @@
+import { silentAnswer } from "./campaign-copy";
 import type { RoleplayTurn } from "./knowledge";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -229,7 +230,7 @@ export async function renderChat(hooks: Hooks, question: string, turn: RoleplayT
   const plane = await readFile(join(appRoot(), "public/brand/folio-plane.svg"), "utf8");
   const { answer, mood } = turn;
   const cue = shortText(turn.cue, 60);
-  const tone = mood && Object.hasOwn(moodLabels, mood) ? moodLabels[mood] : "当面回应";
+  const tone = silentAnswer(answer) ? "沉默片刻" : mood && Object.hasOwn(moodLabels, mood) ? moodLabels[mood] : "当面回应";
   const length = Array.from(answer).length;
   const qLength = Array.from(question).length;
   const compact = qLength > 45 || length + Array.from(cue).length > 110;
@@ -248,18 +249,17 @@ export async function renderChat(hooks: Hooks, question: string, turn: RoleplayT
         <p class="reply">${displayText(answer, 210)}</p>
       </section>
       <footer>
-        ${followUp ? `<small>接着聊</small><p class="next">${displayText(followUp, 40)}</p>` : ""}
-        <div class="composer">想对${displayText(name, 12)}说什么？<strong>↑</strong></div>
-        <aside>AI 角色试聊<span>${readerDomain()}</span></aside>
+        ${followUp ? `<small>读者可以这样接</small><p class="next">${displayText(followUp, 40)}</p>` : ""}
+        <aside>AI 角色试聊 · 静态节选<span>${readerDomain()}</span></aside>
       </footer>
     </main>`, `
     main{height:100%;padding:0 60px 40px;background:#0b0e1a;color:#f4f6ff;display:flex;flex-direction:column}
-    header,.speaker,.composer,aside{display:flex;align-items:center;gap:20px}
+    header,.speaker,aside{display:flex;align-items:center;gap:20px}
     header{flex:none;height:144px;font-size:46px;font-weight:700;border-bottom:2px solid #262d43}
     svg{width:68px;height:68px;flex:none}
     small,aside,.context{font-size:31px;color:#b3bfda;font-weight:400}
-    small,span,strong{margin-left:auto}
-    section{padding-top:32px;min-height:0;overflow:hidden}
+    small,span{margin-left:auto}
+    section{margin:auto 0;padding:32px 0;min-height:0;overflow:hidden}
     .context{line-height:42px;color:#b3bfda;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     p{margin:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
     .reader{text-wrap:balance;width:fit-content;max-width:88%;margin:28px 0 30px auto;background:#20334c;border-radius:48px 48px 10px 48px;padding:22px 40px;font-size:${compact ? 32 : 44}px;line-height:${compact ? 46 : 64}px;-webkit-line-clamp:${compact ? 5 : 3}}
@@ -270,11 +270,9 @@ export async function renderChat(hooks: Hooks, question: string, turn: RoleplayT
     em{font-size:28px;color:#ff94bf;font-style:normal}
     .cue{margin-top:12px;border-left:4px solid #ff94bf99;padding-left:16px;font-size:30px;line-height:42px;color:#c4cce4;display:block;white-space:nowrap;text-overflow:ellipsis}
     .reply{margin-top:16px;font-size:${compact ? 34 : length > 76 ? 40 : 48}px;line-height:1.5;-webkit-line-clamp:${!compact && length <= 76 ? 4 : 5}}
-    footer{flex:none;margin-top:auto;padding-top:22px;line-height:1.4}
+    footer{flex:none;padding-top:22px;line-height:1.4}
     .next{color:#8dd1ff;font-size:36px;margin:12px 0 30px;line-height:1.45;-webkit-line-clamp:2}
-    .composer{background:#151b2f;border:2px solid #303b57;color:#a8b5d2;border-radius:62px;padding:15px 18px 15px 42px;font-size:38px}
-    strong{background:#ff8fb8;border-radius:50%;text-align:center;color:#151427;width:90px;line-height:90px;font-size:55px}
-    aside{margin-top:24px;font-size:28px}
+    aside{margin-top:24px;padding-top:24px;border-top:2px solid #303b57;font-size:30px}
   `, signal);
 }
 

@@ -96,12 +96,13 @@ async function check() {
     }
     await checkImages(page, [800, 480, 360, 360, 800])
     const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true })
-    await checkImages(desktop, [1200, 480, 240, 240, 640])
+    // With companions the desktop lead is capped at 620 CSS px (first fitting variant: 800).
+    await checkImages(desktop, [800, 480, 240, 240, 640])
     await desktop.close()
     const coldVariant = url => url.hostname === 'img.example.org' && url.search === '?format=webp&w=480'
     await page.route(coldVariant, route => route.fulfill({ status: 503 }))
     await page.reload()
-    const fallback = page.locator('.folio-companions a > img').first()
+    const fallback = page.locator('.folio-companions .folio-companion-media > img').first()
     await fallback.scrollIntoViewIfNeeded()
     await page.locator('.folio-companions img[data-artwork-state="original"]').first().waitFor({ timeout: 5000 })
     await fallback.evaluate(img => img.decode())

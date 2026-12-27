@@ -261,7 +261,7 @@ export async function runChat(raw: ChatRequest, emit: Emit, incomingSignal: Abor
     turn.finish();
     signal.throwIfAborted();
   } catch (error) {
-    failure = signal.aborted ? "本轮处理超时，请重试"
+    failure = signal.aborted ? "本轮等待超时，请先核对画廊与用量，避免重复生成"
       : error instanceof DatabaseError && error.status < 500 ? error.message
         : publicError(error, "运营会话暂不可用，请稍后重试");
   } finally {

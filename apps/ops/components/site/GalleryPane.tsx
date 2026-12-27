@@ -5,18 +5,15 @@ import { useState } from "react";
 import { styleLabels, type Channel, type Pack } from "@/src/contracts/ops-types";
 import { RecordsTable } from "@/components/primitives/RecordsTable";
 import { channelLabels, formatNumber, formatRate, imageAssets, mediaPath, packName, galleryModelLabel } from "./ops-data";
+import { PackImage } from "./PackImage";
 import { PackBadge } from "./PackActions";
 
 function PosterCard({ pack, selected, onSelect }: { pack: Pack; selected: boolean; onSelect(): void }) {
   const url = mediaPath(imageAssets(pack)[0]?.mediaUrl);
-  const [failed, setFailed] = useState<string>();
   return (
-    <button type="button" className="ops-poster-card" data-testid="gallery-card" aria-pressed={selected} onClick={onSelect}>
+    <article className="ops-poster-card" data-selected={selected}>
       <div className="ops-poster-image">
-        {url && failed !== url ? (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img src={url} alt="" loading="lazy" decoding="async" onError={() => setFailed(url)} />
-        ) : <MediaImage width={27} height={27} />}
+        {url ? <PackImage src={url} label={pack.title} lazy /> : <MediaImage width={27} height={27} />}
         <div className="ops-poster-badges">
           <span className="ops-poster-model" title={pack.selectedModel}><i className={`ops-model-dot ${pack.selectedProvider}`} />{galleryModelLabel(pack)}</span>
           <PackBadge status={pack.status} />
@@ -31,7 +28,9 @@ function PosterCard({ pack, selected, onSelect }: { pack: Pack; selected: boolea
           {pack.link.syncedAt && <small>{formatNumber(pack.link.clicks)} 次进站</small>}
         </span>
       </div>
-    </button>
+      <button className="ops-card-open" type="button" data-testid="gallery-card" aria-label={pack.title}
+        aria-pressed={selected} onClick={onSelect} />
+    </article>
   );
 }
 

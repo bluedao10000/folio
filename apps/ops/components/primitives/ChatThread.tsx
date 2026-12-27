@@ -52,6 +52,23 @@ function PackAction({ changes, packs, busy, onSave }: ActionProps & { changes: P
   );
 }
 
+export function imageWaitLabel(start: number, lastPing: number | undefined, now: number) {
+  const elapsed = Math.max(0, Math.floor((now - start) / 1000));
+  const time = `${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒`;
+  if (now - Math.max(lastPing ?? start, start) > 45_000) return `已等 ${time} · 暂未收到连接信号，结果未确认，请先查看画廊`;
+  if (elapsed >= 60) return `已等 ${time} · 连接正常，仍在等待图片结果，请勿重复生成`;
+  return `已等 ${time}`;
+}
+
+function ImageWait({ start, lastPing }: { start: number; lastPing?: number }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <small className="ops-image-wait">{imageWaitLabel(start, lastPing, now)}</small>;
+}
+
 function AgentReply({ turn, onOpen, ...actions }: ActionProps & { turn: Turn; onOpen(id: string): void }) {
   const thinking = !turn.ended && !turn.text && !turn.tools.length;
   return (
@@ -68,6 +85,9 @@ function AgentReply({ turn, onOpen, ...actions }: ActionProps & { turn: Turn; on
                   {step.phase === "end" ? <Check width={13} height={13} /> : step.phase === "error" || turn.ended ? <WarningCircle width={13} height={13} /> : <span className="ops-spinner" />}
                 </span>
                 <span>{step.label}</span>
+                {step.startedAt && !turn.ended && step.phase === "start" &&
+                  (step.tool === "generate_creative_meme" || step.tool === "edit_creative_meme" || step.tool === "render_slide2_chat") &&
+                  <ImageWait start={step.startedAt} lastPing={turn.lastPing} />}
                 {step.phase === "error" && step.detail && <small className="ops-trace-error" role="status">{step.detail}</small>}
               </li>
             ))}

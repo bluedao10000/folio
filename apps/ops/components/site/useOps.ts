@@ -96,7 +96,8 @@ export interface Turn {
   selection?: string;
   mode: Mode;
   text: string;
-  tools: ToolEvent[];
+  tools: (ToolEvent & { startedAt?: number })[];
+  lastPing?: number;
   hooks?: Hooks;
   result?: { packId: string; title: string };
   actions?: PackChange[][];
@@ -128,7 +129,7 @@ export interface SendOptions {
 
 const freshThread = (): Thread => ({ turns: [], channel: "xiaohongshu", visualStyle: "free" });
 
-export async function readChat(response: Response, emit: (event: OpsEvent) => void) {
+export async function readChat(response: Response, emit: (event: OpsEvent) => void, ping?: () => void) {
   if (!response.ok) throw new Error(await errorMessage(response, "连接 Pi 失败"));
   if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) {
     throw new Error("Pi 返回了无法读取的会话流");
@@ -141,7 +142,10 @@ export async function readChat(response: Response, emit: (event: OpsEvent) => vo
   function readFrame(frame: string) {
     const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:"))
       .map((line) => line.slice(5).replace(/^ /, "")).join("\n");
-    if (!data) return;
+    if (!data) {
+      if (frame.trim() === ": ping") ping?.();
+      return;
+    }
     const parsed = eventSchema.safeParse(JSON.parse(data));
     if (!parsed.success) throw new Error("Pi 返回了不兼容的会话事件");
     const event = parsed.data;
@@ -165,7 +169,7 @@ export async function readChat(response: Response, emit: (event: OpsEvent) => vo
         break;
       }
     }
-    if (!done) throw new Error("会话连接中断，可重新发送最后一条指令");
+    if (!done) throw new Error("会话连接中断，结果尚未确认。请先查看画廊，避免重复生成。");
   } finally {
     if (!done) await reader.cancel().catch(() => undefined);
     reader.releaseLock();
@@ -291,15 +295,17 @@ export function useWorkspace(
         case "text_delta":
           updateTurn(request, (turn) => ({ ...turn, text: turn.text + event.delta }));
           break;
-        case "tool":
+        case "tool": {
+          const startedAt = Date.now();
           updateTurn(request, (turn) => {
             const index = turn.tools.findLastIndex((step) => step.tool === event.tool && step.phase === "start");
             const tools = [...turn.tools];
-            if (event.phase === "start" || index === -1) tools.push(event);
+            if (event.phase === "start" || index === -1) tools.push({ ...event, startedAt });
             else tools[index] = event;
             return { ...turn, tools };
           });
           break;
+        }
         case "artifact": {
           const artifact = event.artifact;
           if (artifact.kind === "pack") {
@@ -341,12 +347,17 @@ export function useWorkspace(
         method: "POST", headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
         body: JSON.stringify(body), signal: request.controller.signal,
       });
-      await readChat(response, onEvent);
+      await readChat(response, onEvent, () => {
+        if (!current()) return;
+        const lastPing = Date.now();
+        updateTurn(request, turn => ({ ...turn, lastPing }));
+      });
     } catch (error) {
       if (current() && !request.controller.signal.aborted && !returnedError) {
         const description = error instanceof Error && !(error instanceof SyntaxError) && !(error instanceof TypeError)
-          ? error.message : "Pi 会话连接失败，请重试";
-        updateTurn(request, (turn) => ({ ...turn, error: description, ended: "error" }));
+          ? error.message : "Pi 会话连接中断，请先查看画廊确认结果，避免重复生成。";
+        updateTurn(request, (turn) => ({ ...turn, ended: "error",
+          error: turn.result ? "已收到双图草稿，后续连接中断。请先查看草稿，避免重复生成。" : description }));
       }
     } finally {
       if (current()) {

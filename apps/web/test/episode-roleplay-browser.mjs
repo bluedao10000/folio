@@ -134,10 +134,19 @@ try {
         const record = saved.get(id)
         if (!record) return json({}, 404)
         if (!input) {
+          if (state.mismatched) return json({ ...record, state: { mode: 'acting', turns: [
+            { id: state.mismatched, text: '其他内容', answer: '其他回复', mode: 'acting' },
+          ] } })
           if (state.resumeFailures-- > 0) return json({}, 503)
           if (state.restoreMode) record.state.mode = state.restoreMode
           return json(record)
         }
+        if (state.turnCode === 504) return json({ code: 'turn_timeout' }, 504)
+        if (state.turnCode === 409) return json({ code: 'turn_interrupted' }, 409)
+        if (state.stale) return json({ ...record, state: { mode: 'acting', turns: [
+          { id: crypto.randomUUID(), text: input.text, answer: '旧回复', mode: 'acting' },
+        ] } })
+        if (state.delay) await new Promise(resolve => setTimeout(resolve, state.delay))
         if (state.turnCode === 408) {
           await new Promise(resolve => setTimeout(resolve, 1500))
           return json({}, 408)
@@ -149,12 +158,14 @@ try {
         if (input.action === 'reroll') {
           assert.equal(input.targetId, record.state.turns.at(-1).id)
           record.state.turns.at(-1).answer = '还想等一个人。'
+          record.state.turns.at(-1).rerollId = input.id
           record.rerollAvailable = false
           return json(record)
         }
         assert.equal(input.action, 'speak')
         record.rerollAvailable = true
-        record.state.turns.push({ id: input.id, text: input.text, answer: '我来等一位朋友。', mode: 'acting' })
+        record.state.turns.push({ id: input.id, text: input.text, answer: state.answer ?? '我来等一位朋友。', mode: 'acting', cue: state.cue })
+        if (state.lost) return route.abort('connectionreset')
         return json(record)
       }
       if (path.endsWith('/guess')) return json({ guess: input ?? null })
@@ -408,6 +419,107 @@ try {
   assert.equal(await watch(archived.page).count(), 0)
   assert.deepEqual(archived.writes, [])
   await archived.page.close()
+
+  const slow = await mock({ actor, watched: true, delay: 8800, lost: true, answer: '...' })
+  await slow.go(episode + query)
+  await composer(slow.page).fill('不用说话，陪我一会儿。')
+  await send(slow.page).evaluate(button => { button.click(); button.click() })
+  await slow.page.getByText(/无需重复发送/).waitFor({ timeout: 12000 })
+  assert.equal(await send(slow.page).isDisabled(), true)
+  await slow.page.getByText('沉默片刻').waitFor()
+  assert.equal(await slow.page.locator('.wc-roleplay-text').textContent(), '...')
+  assert.equal(await composer(slow.page).inputValue(), '')
+  assert.equal(slow.writes.filter(w => w.input.action === 'speak').length, 1)
+  assert.equal(slow.reads.filter(path => path.includes('/sessions/')).length, 1)
+  slow.state.delay = 0
+  slow.state.lost = false
+  slow.state.cue = '目光柔和下来'
+  await composer(slow.page).fill('再坐一会儿。')
+  await send(slow.page).click()
+  await slow.page.getByText('目光柔和下来').waitFor()
+  assert.equal(await slow.page.getByText('沉默片刻').count(), 1)
+  await slow.page.close()
+
+  const timed = await mock({ actor, watched: true, turnCode: 504 })
+  const line = '那就先听。如果他一直绕弯，你会怎么问？'
+  await timed.go(episode + query)
+  await composer(timed.page).fill(line)
+  await send(timed.page).click()
+  await timed.page.getByText(/等待超时/).waitFor()
+  assert.equal(await composer(timed.page).inputValue(), line)
+  const firstPost = timed.writes.at(-1)
+  await timed.page.reload()
+  await composer(timed.page).waitFor()
+  assert.equal(await composer(timed.page).inputValue(), line)
+  timed.state.turnCode = 200
+  timed.state.mismatched = firstPost.input.id
+  const beforeRetry = timed.writes.length
+  await send(timed.page).click()
+  await timed.page.getByText(/没有核对到/).waitFor()
+  assert.equal(timed.writes.length, beforeRetry)
+  assert.equal(await composer(timed.page).inputValue(), line)
+  timed.state.mismatched = undefined
+  timed.state.stale = true
+  await send(timed.page).click()
+  await timed.page.getByText(/没有核对到/).waitFor()
+  assert.equal(await timed.page.getByText('旧回复').count(), 0)
+  assert.equal(await composer(timed.page).inputValue(), line)
+  assert.deepEqual(timed.writes.at(-1), firstPost)
+  timed.state.stale = false
+  timed.state.turnCode = 409
+  await timed.page.getByRole('alert').getByRole('button', { name: '重试' }).click()
+  await timed.page.getByText(/这次对话已中断/).waitFor()
+  assert.deepEqual(timed.writes.at(-1), firstPost)
+  timed.state.turnCode = 200
+  await timed.page.getByRole('alert').getByRole('button', { name: '重试' }).click()
+  await timed.page.getByText('我来等一位朋友。').waitFor()
+  assert.notEqual(timed.writes.at(-1).input.id, firstPost.input.id)
+  assert.equal(await timed.page.getByRole('log').getByText(line).count(), 1)
+  await timed.page.close()
+
+  // A committed write can lose both its response and the first reconciliation GET.
+  const lost = await mock({ actor, watched: true, lost: true, resumeFailures: 1 })
+  await lost.go(episode + query)
+  await composer(lost.page).fill(line)
+  await send(lost.page).click()
+  await lost.page.getByText(/网络连接中断/).waitFor()
+  assert.equal(await composer(lost.page).inputValue(), line)
+  await lost.page.getByRole('alert').getByRole('button', { name: '重试' }).click()
+  await lost.page.getByText('我来等一位朋友。').waitFor()
+  assert.equal(lost.writes.filter(w => w.input.action === 'speak').length, 1)
+  await lost.page.close()
+
+  const deadline = await mock({ actor, watched: true, delay: 600 })
+  await deadline.page.addInitScript(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal)
+    AbortSignal.timeout = ms => timeout(ms === 50000 ? 100 : ms)
+  })
+  // Browsers may reject the body with AbortError after headers have arrived.
+  await deadline.page.addInitScript(() => {
+    const fetch = window.fetch
+    window.fetch = async (url, init) => {
+      if (String(url).includes('/sessions/') && init?.method === 'POST') {
+        void fetch(url, init).catch(() => {})
+        return new Response(new ReadableStream({
+          start(controller) {
+            init.signal.addEventListener('abort', () => controller.error(new DOMException('', 'AbortError')))
+          },
+        }))
+      }
+      return fetch(url, init)
+    }
+  })
+  await deadline.go(episode + query)
+  await composer(deadline.page).fill(line)
+  await send(deadline.page).click()
+  await deadline.page.getByText(/等待超时/).waitFor()
+  assert.equal(await composer(deadline.page).inputValue(), line)
+  await new Promise(resolve => setTimeout(resolve, 700))
+  await deadline.page.reload()
+  await deadline.page.getByText('我来等一位朋友。').waitFor()
+  assert.equal(await composer(deadline.page).inputValue(), '')
+  assert.equal(deadline.writes.filter(w => w.input.action === 'speak').length, 1)
+  await deadline.page.close()
 
   const interrupted = await mock({ actor, watched: true, turnCode: 408 })
   await interrupted.go(episode + query)

@@ -403,3 +403,20 @@ func TestTurnOnlyDropsNormalizedCueRepeats(t *testing.T) {
 		}
 	}
 }
+
+func TestSilentCompanionship(t *testing.T) {
+	scene := Scene{CharacterName: "寿子", Interaction: Emotion}
+	model := ModelFunc(func(_ context.Context, instructions, _ string) (string, error) {
+		if !strings.Contains(instructions, "line 只写 …") || !strings.Contains(instructions, "无声微表情") {
+			t.Fatal("silence needs nonverbal guidance")
+		}
+		return `{"mood":"warm","cue":"目光柔和下来","line":"…"}`, nil
+	})
+	state, err := Turn(context.Background(), model, scene, State{}, Input{ID: "quiet", Action: Speak, Text: "寿子，不用说话，陪我一会儿。"}, "zh-CN")
+	if err != nil || len(state.Turns) != 1 || state.RerollTarget() != "" {
+		t.Fatalf("unexpected silent turn: %+v %v", state, err)
+	}
+	if got := state.Turns[0]; got.Answer != "…" || got.Cue != "目光柔和下来" || got.Mood != MoodWarm {
+		t.Fatalf("silent turn lost expression: %+v", got)
+	}
+}

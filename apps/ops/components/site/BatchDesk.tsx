@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { PackImage } from "./PackImage";
 import { channelLabels, mediaPath } from "./ops-data";
 import type { Brief, Channel, ChatRequest, Episode, Pack, PackChange } from "@/src/contracts/ops-types";
 import type { Task } from "@/src/contracts/discovery";
@@ -91,6 +92,10 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
   const [planning, setPlanning] = useState(false);
   const [checked, check] = useState<string[]>([]);
   const [images, setImages] = useState<Record<string, boolean>>({});
+  // Review images unmount on tab changes. Require a fresh decode on return.
+  useEffect(() => {
+    if (b.tab !== "review") setImages(old => Object.fromEntries(Object.entries(old).filter(([, ok]) => !ok)));
+  }, [b.tab]);
   const [preview, show] = useState<string>();
   const dialog = useRef<HTMLDialogElement>(null);
   const planner = useRef<AbortController | null>(null);
@@ -203,10 +208,11 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
       ? "质检未通过"
       : problem(
           p,
-          pictures(p).some((url) => !mediaPath(url) || (url && images[url] === false)),
+          pictures(p).some((url) => !mediaPath(url)),
         );
   const ready = (p: Pack) => !broken(p) && pictures(p).every((url) => url && images[url]);
   const issues = drafts.filter(broken);
+  const failedLoads = drafts.filter(p => !broken(p) && pictures(p).some(url => url && images[url] === false));
   const review = new Map<string, Pack[]>();
   for (const p of drafts) {
     if (broken(p)) continue;
@@ -265,21 +271,15 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
         </label>
         <div className="batch-images">
           {pictures(p).map((url, i) =>
-            url && mediaPath(url) && images[url] !== false ? (
-              <button
-                key={i}
-                onClick={() => {
-                  show(url);
-                  dialog.current?.showModal();
-                }}
-              >
-                <img
-                  src={url}
-                  alt={i ? "查看试聊图" : "查看封面"}
-                  onLoad={() => setImages((old) => ({ ...old, [url]: true }))}
-                  onError={() => setImages((old) => ({ ...old, [url]: false }))}
-                />
-              </button>
+            url && mediaPath(url) ? (
+              <div className="batch-image" key={url}>
+                <PackImage src={url} label={i ? "试聊图" : "封面"}
+                  onReady={() => setImages((old) => ({ ...old, [url]: true }))}
+                  onFailure={() => setImages((old) => ({ ...old, [url]: false }))}>
+                  <button type="button" className="ops-image-open" aria-label={i ? "查看试聊图" : "查看封面"}
+                    onClick={() => { show(url); dialog.current?.showModal(); }} />
+                </PackImage>
+              </div>
             ) : (
               <span key={i}>{i ? "缺少试聊图" : "缺少封面"}</span>
             ),
@@ -336,7 +336,7 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
       </article>
     );
   }
-  const totalIssues = issues.length + b.failures.length;
+  const totalIssues = issues.length + b.failures.length + failedLoads.length;
   return (
     <section className="batch-desk" aria-label="批量创作">
       <h2 ref={heading} tabIndex={-1}>批量创作</h2>
@@ -554,7 +554,6 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
       )}
       {b.tab === "issues" && (
         <>
-          {issues.some((p) => broken(p) === "缺图") && <button onClick={() => setImages({})}>重新加载图片</button>}
           {!totalIssues && <p>暂无异常。</p>}
           {["缺图", "明显错误", "质检未通过"].map((kind) => {
             const items = issues.filter((p) => broken(p) === kind);
@@ -567,6 +566,10 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
               </section>
             ) : null;
           })}
+          {!!failedLoads.length && <h3>图片加载失败 · {failedLoads.length}</h3>}
+          {failedLoads.map(p => <p key={p.id}>{p.title}　
+            <button onClick={() => b.setTab("review")}>返回审核重新加载图片</button>
+          </p>)}
           {!!b.failures.length && <h3>生成失败或已取消 · {b.failures.length}</h3>}
           {b.failures.map((f) => (
             <p key={f.id}>
@@ -580,7 +583,7 @@ export function BatchDesk({ batch: b, channel, onChannel, brief, packs, tasks, m
       )}
       <dialog ref={dialog} onClick={() => dialog.current?.close()} aria-label="图片预览">
         <button>关闭</button>
-        {preview && <img src={preview} alt="图文包大图" />}
+        {preview && <div className="batch-preview"><PackImage src={preview} label="图文包大图" /></div>}
       </dialog>
     </section>
   );

@@ -27,6 +27,46 @@ func roleplayRunCounts(t *testing.T, a explorationTestAPI, reader string, want [
 	}
 }
 
+func TestRoleplayTimeoutRetryAndReplay(t *testing.T) {
+	t.Setenv("FOLIO_READER_AI_QUOTA", "")
+	a := newExplorationTestAPI(t, true)
+	a.exec(t, fixture.SingleFreeCredit)
+	work, chapter, scene, _, _ := roleplayFixture(t)
+	var calls atomic.Int32
+	model := mockRoleplayReply(t, func(_, _ string) (string, int) {
+		if calls.Add(1) == 1 {
+			return "", 504
+		}
+		return "先听他说完。", 200
+	})
+	t.Setenv("EXPLORATION_MODEL_BASE_URL", model.URL)
+	path := "roleplay/" + work + "/" + chapter
+	if res := a.readerRequest("POST", path+"/confirm", map[string]bool{"watched": true}); res.Code != 200 {
+		t.Fatal(res.Body)
+	}
+	session := eventID()
+	roleplaySnapshot(t, a.readerRequest("POST", path+"/sessions", map[string]string{
+		"id": session, "scene": scene.ID, "readerIdentity": scene.ReaderIdentity,
+	}), 200)
+	room := path + "/sessions/" + session
+	input := roleplay.Input{ID: eventID(), Action: roleplay.Speak, Text: "那就先听。如果他一直绕弯，你会怎么问？"}
+	roleplayRerollCode(t, a.readerRequest("POST", room, input), 504, "turn_timeout")
+	roleplayRunCounts(t, a, a.reader, [4]int{})
+	if got := roleplaySnapshot(t, a.readerRequest("GET", room, nil), 200); len(got.State.Turns) != 0 {
+		t.Fatal("timeout committed a turn")
+	}
+	for range 2 {
+		got := roleplaySnapshot(t, a.readerRequest("POST", room, input), 200)
+		if len(got.State.Turns) != 1 || got.State.Turns[0].ID != input.ID || got.State.Turns[0].Answer != "先听他说完。" {
+			t.Fatalf("retry did not return the same turn: %+v", got.State)
+		}
+	}
+	roleplayRunCounts(t, a, a.reader, [4]int{0, 1, 0, 1})
+	if calls.Load() != 2 {
+		t.Fatalf("expected one timed out call and one successful call, got %d", calls.Load())
+	}
+}
+
 // A slow remote model must not hold any transaction, including during retries.
 func TestRoleplayConcurrentAdmissionAndCredit(t *testing.T) {
 	t.Setenv("FOLIO_READER_AI_QUOTA", "")

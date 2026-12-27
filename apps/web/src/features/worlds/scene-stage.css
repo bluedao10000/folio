@@ -794,6 +794,10 @@
 .episode-roleplay:has(.scene-stage) > [role="alert"] {
   position: sticky;
   bottom: 5.5rem;
+}
+
+.scene-compose > [role="alert"],
+.episode-roleplay:has(.scene-stage) > [role="alert"] {
   padding: 10px 14px;
   z-index: 4;
   border: 1px solid rgba(255, 117, 143, 0.35);

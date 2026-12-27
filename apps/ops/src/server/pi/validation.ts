@@ -26,7 +26,7 @@ const copyText = (max: number) => z.string().refine(isSingleLineCopy).trim().ref
   const length = Array.from(value).length;
   return length > 0 && length <= max;
 });
-export const copyTitle = copyText(20).describe("一行简体中文标题，最多 20 个字符。");
+export const copyTitle = copyText(20).describe("单行最多 20 字。写明资料中的角色名和具体事件或物件，脱离正文也能看懂，不能虚构。");
 export const copyBody = copyText(200).refine(value => {
   const prose = copyProse(value);
   if (!prose) return false;
@@ -72,7 +72,7 @@ export const toolInputs = {
   }),
   render_slide2_chat: episodeRef.extend({
     characterSlug: sceneSlug, hookPrompt: text(600), title: copyTitle, copyBody,
-    followUp: copyText(40).optional().describe("给读者的下一问，最多 40 字。顺着话茬或本集另一个细节当面递话，不替角色作答。"),
+    followUp: copyText(40).optional().describe("给读者的下一问，最多 40 字。对同一角色，沿用首问和本场资料共有的人名、物件或动作，追问一个细节。不要换话题、替角色作答或假定回复。没有合适的就省略。"),
   }),
   manage_packs: z.strictObject({
     action: z.enum(["query", "preview", "insights"]),

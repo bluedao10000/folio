@@ -127,6 +127,14 @@ class Service(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        if self.path == f"/api/v1/reader/roleplay/harbor-frequency/episode-1/sessions/{stream_session}":
+            if self.headers.get("Authorization") != "Bearer " + "a" * 64 or self.headers.get("X-Reader-ID") != stream_session:
+                return self.reply(401, b"")
+            turn = json.loads(body)
+            time.sleep(31)  # Whole-turn JSON arrives after the default edge read timeout.
+            return self.reply(200, json.dumps({
+                "id": stream_session, "state": {"turns": [{**turn, "answer": "fixture reply"}]},
+            }).encode(), {"Content-Type": "application/json"})
         if self.path in (progress_follows, progress_guess):
             return self.progress(self.path, body)
         if self.path == "/api/billing/alipay/notify":

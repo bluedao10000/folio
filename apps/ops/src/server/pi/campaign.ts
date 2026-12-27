@@ -8,6 +8,7 @@ import { canUpdatePackStatus, OpsError as DatabaseError } from "../db/validation
 import { externalPostUrl, selectedCopy, type Action } from "./actions";
 import { configuredUrl, OpsError } from "./config";
 import { baseFor, library, rememberBase, selectReferences } from "./references";
+import { hasTitleContext, sceneFollowUp } from "./campaign-copy";
 import { directCover } from "./delivery";
 import { getHooks, roleplayReply } from "./knowledge";
 import { creativePicture, renderChat, typeset } from "./media";
@@ -59,7 +60,7 @@ const composition: Record<VisualStyle, string> = {
   clue_board: "中心放一件关键道具，周围用边缘虚焦的人脸、纸张与细红线串联线索，留白处只放标题。",
 };
 
-function posterPrompt(description: string, style: VisualStyle, editing = false) {
+function posterPrompt(description: string, style: VisualStyle, editing = false, hooks?: Hooks) {
   if (usesBase(style)) return [
     composition[style], style === "original" && !editing ? "" : description,
     "竖版 3:4。保持脸部在中段，底部留出自然背景。只生成无字底图，禁止标题、字幕、标志和水印。",
@@ -67,6 +68,9 @@ function posterPrompt(description: string, style: VisualStyle, editing = false) 
   const headline = description.match(/“([^”\r\n]+)”|"([^"\r\n]+)"/u)?.slice(1).find(Boolean)?.trim();
   if (!headline || Array.from(headline).length > 18) {
     throw new OpsError("封面提示词须用双引号标出不超过 18 字的入图标题");
+  }
+  if (hooks && !hasTitleContext(hooks, headline)) {
+    throw new OpsError("入图标题请写出角色名或本集的具体事件，依据已读取的剧情改写");
   }
   return [
     description,
@@ -283,7 +287,7 @@ export class CampaignTurn {
     this.creativeAttempted = true;
     if (!this.hooks) throw new OpsError("制作双图包前请先读取选定剧集");
     if (this.ready || this.creative || ++this.mediaCalls > 2) throw new OpsError("这一轮已经生成封面");
-    const prompt = posterPrompt(input.prompt, this.visualStyle);
+    const prompt = posterPrompt(input.prompt, this.visualStyle, false, this.hooks);
     const signal = this.signal(toolSignal);
     const references = usesBase(this.visualStyle) ? await this.visualSources(this.hooks)
       : await this.referenceObjects(this.hooks.workSlug, input.referenceImages ?? [], signal);
@@ -327,6 +331,9 @@ export class CampaignTurn {
     if (input.workSlug !== hooks.workSlug || input.chapterSlug !== hooks.chapterSlug || input.characterSlug !== hooks.characterSlug) {
       throw new OpsError("角色试聊需要使用已读取的剧集场景");
     }
+    if (!hasTitleContext(hooks, input.title)) {
+      throw new OpsError("标题缺少本集线索。请在标题中点明角色本名或原文里的具体事物，只修改标题重试图 2，沿用图 1。");
+    }
     if (++this.renderCalls > 2) throw new OpsError("角色试演已达本轮尝试次数");
     const signal = this.signal(toolSignal);
     const { asset, bytes } = this.creative;
@@ -345,7 +352,7 @@ export class CampaignTurn {
       input.title, hookPrompt, true, [asset, chat, copy]);
     const turn = await roleplayReply(hooks, hookPrompt, signal);
     const cover = bytes ?? await objects.get(mediaObjectId(asset.mediaUrl));
-    const screenshot = await renderChat(hooks, hookPrompt, turn, signal, input.followUp);
+    const screenshot = await renderChat(hooks, hookPrompt, turn, signal, sceneFollowUp(hooks, hookPrompt, turn.answer, input.followUp));
     signal.throwIfAborted();
     if (usesBase(this.visualStyle)) {
       if (!asset.mediaUrl) asset.mediaUrl = await objects.put(asset.id, cover);

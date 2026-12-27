@@ -4,6 +4,7 @@ import { Expand, Link as LinkIcon, MediaImage, OpenNewWindow, RefreshDouble, Spa
 import { useEffect, useRef, useState } from "react";
 import { usesBase, styleLabels, type Asset, type Pack, type PackChange } from "@/src/contracts/ops-types";
 import { channelLabels, imageAssets, mediaPath, packName, safeLink } from "./ops-data";
+import { PackImage } from "./PackImage";
 import { PackActions, PackBadge } from "./PackActions";
 
 interface Picture { src: string; label: string }
@@ -58,9 +59,8 @@ function PosterLightbox({ picture, onClose }: { picture: Picture; onClose(): voi
         </header>
         <div ref={viewport} className="ops-lightbox-viewport" tabIndex={0} aria-label="原图">
           <div className="ops-lightbox-picture" style={{ width: `calc(var(--ops-fit-width) * ${zoom})` }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={picture.src} alt={picture.label} onLoad={(event) => {
-              const { naturalWidth: width, naturalHeight: height } = event.currentTarget;
+            <PackImage src={picture.src} label={picture.label} onReady={image => {
+              const { naturalWidth: width, naturalHeight: height } = image;
               setDimensions({ width, height });
             }} />
           </div>
@@ -72,19 +72,18 @@ function PosterLightbox({ picture, onClose }: { picture: Picture; onClose(): voi
 
 function Slide({ asset, position, onOpen }: { asset?: Asset; position: 1 | 2; onOpen(picture: Picture): void }) {
   const src = mediaPath(asset?.mediaUrl);
-  const [failed, setFailed] = useState<string>();
   const label = position === 1 ? "主视觉海报" : "角色试聊截图";
   return (
     <figure className="ops-slide">
       <figcaption><strong>{label}</strong><span>{position === 1 ? "3:4 · 高清" : "1080 × 1440"}</span></figcaption>
-      {src && failed !== src ? (
-        <button type="button" className="ops-slide-frame" data-testid={position === 1 ? "poster-primary" : "poster-alternate"}
-          aria-label={`查看${label}原图`} title={`查看${label}原图`} onClick={() => onOpen({ src, label })}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={src} alt={label} data-testid={`slide-${position}`} onError={() => setFailed(src)} />
-          <span className="ops-slide-zoom" aria-hidden="true"><Expand width={16} height={16} /></span>
-        </button>
-      ) : <div className="ops-slide-frame ops-slide-placeholder"><MediaImage width={26} height={26} /><span>{failed ? "图片暂不可用" : "待生成"}</span></div>}
+      {src ? <div className="ops-slide-frame">
+        <PackImage src={src} label={label} testId={`slide-${position}`}>
+          <button type="button" className="ops-image-open" data-testid={position === 1 ? "poster-primary" : "poster-alternate"}
+            aria-label={`查看${label}原图`} title={`查看${label}原图`} onClick={() => onOpen({ src, label })}>
+            <span className="ops-slide-zoom" aria-hidden="true"><Expand width={16} height={16} /></span>
+          </button>
+        </PackImage>
+      </div> : <div className="ops-slide-frame ops-slide-placeholder"><MediaImage width={26} height={26} /><span>待生成</span></div>}
     </figure>
   );
 }

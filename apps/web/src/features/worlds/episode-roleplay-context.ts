@@ -2,9 +2,18 @@ import { serverKnowledgeApiUrl, type WorldOverview } from '@anime/shared/knowled
 import { imageUrl, imageVariant } from '../../lib/images'
 import { roleplayChapterHref, roleplaySlug } from './episode-roleplay-links'
 
+export type RoleplayWorkCast = {
+  slug: string
+  name: string
+  portrait?: string
+}
+
 export type RoleplayWorkContext = {
   title: string
   cover?: string
+  edition?: string
+  castPortraits?: string[]
+  cast?: RoleplayWorkCast[]
   earlier: { episode: number; href: string }[]
 }
 
@@ -30,11 +39,33 @@ export async function readRoleplayWorkContext(work: string, chapter: string, epi
     const hero = overview.work.hero_asset_key
     const poster = hero && !/(?:^|\/)(?:episode[-_]|episode-scenes\/|episodes\/|scenes\/)/i.test(hero) ? imageUrl(hero) : undefined
     const chapterImage = imageUrl(chapters.find(item => item.slug === chapter)?.image)
-    return {
+    const edition = typeof overview.work.edition_label === 'string' && overview.work.edition_label.trim()
+      ? overview.work.edition_label.trim()
+      : undefined
+    const cast: RoleplayWorkCast[] = []
+    const castPortraits: string[] = []
+    const seenPortraits = new Set<string>()
+    for (const person of overview.characters ?? []) {
+      if (!person || typeof person.slug !== 'string' || typeof person.name !== 'string') continue
+      const portrait = person.portrait ?? undefined
+      cast.push(portrait ? { slug: person.slug, name: person.name, portrait } : { slug: person.slug, name: person.name })
+      if (portrait && castPortraits.length < 4) {
+        const resolved = imageUrl(portrait)
+        if (resolved && !seenPortraits.has(resolved)) {
+          seenPortraits.add(resolved)
+          castPortraits.push(portrait)
+        }
+      }
+    }
+    const result: RoleplayWorkContext = {
       title: overview.work.title,
       cover: poster && poster !== chapterImage ? imageVariant(poster, 240) : undefined,
       earlier: [...earlier.values()].sort((a, b) => b.episode - a.episode).slice(0, 5),
     }
+    if (edition) result.edition = edition
+    if (castPortraits.length) result.castPortraits = castPortraits
+    if (cast.length) result.cast = cast
+    return result
   } catch {
     return
   }

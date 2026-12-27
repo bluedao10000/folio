@@ -58,6 +58,23 @@ test('allowlists read-only turn routes and forwards only valid session and curso
   }
 })
 
+test('reader proxy distinguishes a roleplay deadline from an unclassified network failure', async t => {
+  const route = 'roleplay/example-work/episode-12/sessions/' + sessionId
+  const send = () => proxy(new Request(browserUrl + route, {
+    method: 'POST', headers: { origin: new URL(browserUrl).origin, 'content-type': 'application/json',
+      cookie: 'folio_reader=' + 'a'.repeat(64) }, body: JSON.stringify({ action: 'speak', id: turnId, text: '你好' }),
+  }), route)
+  const timeout = t.mock.method(AbortSignal, 'timeout')
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw new DOMException('timeout', 'TimeoutError') })
+  const response = await send()
+  assert.equal(timeout.mock.calls[0].arguments[0], 40000)
+  assert.equal(response.status, 504)
+  assert.equal((await response.json()).code, 'turn_timeout')
+  fetch.mock.mockImplementation(async () => { throw new TypeError('network') })
+  assert.equal((await send()).status, 503)
+  assert.equal(fetch.mock.callCount(), 2)
+})
+
 test('reader proxy clears the headers timeout and keeps the client signal for live SSE', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const clear = t.mock.method(globalThis, 'clearTimeout')

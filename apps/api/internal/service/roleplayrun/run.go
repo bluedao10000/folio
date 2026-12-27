@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"time"
 
@@ -19,7 +20,10 @@ import (
 
 var (
 	ErrInterrupted = errors.New("roleplay dispatch expired")
-	ErrConflict    = errors.New("turn conflict")
+	// Failed owners release their request ID. Preserve the legacy interruption
+	// classification for callers which do not distinguish retryable failures.
+	ErrFailed   = fmt.Errorf("retryable dispatch failure: %w", ErrInterrupted)
+	ErrConflict = errors.New("turn conflict")
 )
 
 // Find runs after locking the reader and session and checking saved replies.
@@ -109,6 +113,8 @@ func Wait(ctx context.Context, db *pgxpool.Pool, id string) error {
 		switch status {
 		case "running":
 			continue
+		case "failed":
+			return ErrFailed
 		case "completed":
 			return nil
 		default:

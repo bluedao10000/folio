@@ -437,7 +437,7 @@ try {
     assert.equal(await maomaoPill.getByText(/聊第/).count(), 0)
     await maomaoPill.click()
     await page.waitForURL(origin + maomaoHref)
-    await page.getByRole('heading', { name: '猫猫' }).waitFor()
+    await page.getByRole('heading', { name: '猫猫', exact: true, level: 1 }).waitFor()
     await context.close()
   }
 

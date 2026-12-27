@@ -242,8 +242,11 @@ export async function authRequest(request: Request, path: string, clientIP?: str
     }
     if (upstream.status === 401 && path === 'state') return reply(200, 'null')
     return reply(upstream.status, upstream.body)
-  } catch {
+  } catch (error) {
     clearTimeout(headerTimer)
+    if (roleplay === 'turn' && error instanceof Error && error.name === 'TimeoutError') {
+      return reply(504, JSON.stringify({ code: 'turn_timeout' }))
+    }
     return callback ? wechatBack(wechatReturnPath(), 'failed') : reply(503)
   }
 }

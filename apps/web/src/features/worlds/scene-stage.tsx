@@ -20,10 +20,11 @@ export function saveScene(key: string, value: string) {
 
 export function usePendingReply() {
   const request = useRef<AbortController | null>(null)
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState<string>()
+  const [checking, setChecking] = useState(false)
   useEffect(() => () => request.current?.abort(), [])
   return {
-    message,
+    message, checking, setChecking,
     begin(text: string) {
       const controller = new AbortController()
       request.current = controller
@@ -31,13 +32,17 @@ export function usePendingReply() {
       return controller.signal
     },
     stop() { request.current?.abort() },
-    finish() { request.current = null; setMessage('') },
+    finish() { request.current = null; setMessage(undefined); setChecking(false) },
   }
 }
 
-export function scenePortrait(cast: WorldOverview['characters'] | undefined, character: string | undefined, name: string) {
+export function scenePortrait(
+  cast: readonly { slug: string; name: string; portrait?: string | null }[] | undefined,
+  character: string | undefined,
+  name: string,
+) {
   const person = (character && cast?.find(item => item.slug === character)) || cast?.find(item => item.name === name)
-  return person?.portrait
+  return person?.portrait ?? undefined
 }
 
 export type SceneStageContext = {
@@ -95,7 +100,7 @@ export function SceneStage({ preview, work, chapter, storage, embedded, characte
   }, [work, chapter, embedded, attempt])
   useEffect(() => {
     setSlow(false)
-    if (!pending.message) return
+    if (pending.message === undefined) return
     const timer = setTimeout(() => setSlow(true), 8000)
     return () => clearTimeout(timer)
   }, [pending.message])
@@ -209,8 +214,9 @@ export function SceneStage({ preview, work, chapter, storage, embedded, characte
           </div>}
         </div>
         {children(portrait, { cast: world?.characters, readingHistory: below, roleVisible: !ask, keyboardOpen })}
-        {pending.message && <div className="scene-pending" role="status">
-          <p className="conversation-reader">{pending.message}</p>{copy.waiting}
+        {pending.message !== undefined && <div className="scene-pending" role="status">
+          {pending.message && <p className="conversation-reader">{pending.message}</p>}
+          {pending.checking ? '正在核对这次回复…' : slow ? '还在等待回应，可能需要几十秒。无需重复发送。' : copy.waiting}
           <button type="button" data-slow={slow || undefined} onClick={pending.stop}>{copy.stop}</button></div>}
         {below && <button className="scene-latest" type="button" onClick={latest}>{copy.latest}</button>}
       </div>

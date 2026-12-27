@@ -25,7 +25,7 @@ process.env.CRON_SECRET = randomBytes(24).toString("hex");
 process.env.OPS_METRICS_CRON_SECRET = randomBytes(24).toString("hex");
 delete process.env.COMPANION_COVERAGE_MANIFEST_URL;
 const { migrate, pool } = await import("../src/server/db/postgres");
-const artifacts = ".local/browser";
+const artifacts = process.env.OPS_BROWSER_ARTIFACTS || ".local/browser";
 await mkdir(artifacts, { recursive: true });
 
 declare global { interface Window { chatBodies: Promise<string>[] } }
@@ -124,12 +124,27 @@ async function exercise(page: Page) {
   await get("prompt-input").fill("@");
   await page.getByRole("option", { name: /猫猫/ }).first().click();
   assert.equal(await get("text-model").inputValue(), "demo/fast");
+  let release!: () => void;
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  const mediaRequests = new Set<string>();
+  let failFirst = true;
+  await page.route("**/api/media/*", async route => {
+    const url = route.request().url();
+    mediaRequests.add(url);
+    if (failFirst) {
+      failFirst = false;
+      return route.abort("connectionreset");
+    }
+    await hold;
+    await route.continue();
+  });
   const created = await send("画一张夜宴海报，提升开聊转化率");
   assert(created.some(e => e.type === "tool" && e.tool === "generate_creative_meme" && e.phase === "end"));
   const session = created.find(e => e.type === "session");
   assert.equal(session?.model, "demo/fast");
   await get("pack-canvas").waitFor();
-  const [pack] = (await readBrief()).packs;
+  const beforeImageRetry = (await readBrief()).packs;
+  const [pack] = beforeImageRetry;
   assert.equal(pack.status, "DRAFT");
   assert.equal(pack.selectedProvider, "openai");
   assert.equal(pack.visualStyle, "free");
@@ -152,6 +167,22 @@ async function exercise(page: Page) {
     assert.equal(w * 4, h * 3);
     if (image.slot === "slide_2_chat") assert.deepEqual([w, h], [1080, 1440]);
   }
+  const canvas = get("pack-canvas");
+  await canvas.getByText("图片加载失败").waitFor();
+  await canvas.getByText(/加载较慢/).waitFor();
+  assert.equal(await canvas.locator(".ops-image-open").count(), 0);
+  assert.equal(await canvas.locator("img").first().evaluate(img => getComputedStyle(img).opacity), "0");
+  assert.equal(mediaRequests.size, 2);
+  await capture("studio-loading");
+  await canvas.getByRole("button", { name: /重新加载/ }).click();
+  await canvas.getByRole("button", { name: /重试慢图/ }).click();
+  release();
+  await get("poster-primary").waitFor();
+  await get("poster-alternate").waitFor();
+  assert.equal([...mediaRequests].filter(url => url.endsWith("?retry=1")).length, 2);
+  await page.unroute("**/api/media/*");
+  assert.equal(await canvas.locator(".ops-image-status").count(), 0);
+  assert.deepEqual((await readBrief()).packs.map(p => p.id), beforeImageRetry.map(p => p.id));
   await capture("studio");
   for (const id of ["poster-primary", "poster-alternate"]) {
     await get(id).click();

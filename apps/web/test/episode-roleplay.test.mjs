@@ -98,6 +98,26 @@ test('a work hero pulled from episode art stays out of the gate even without a c
   assert.deepEqual(await readRoleplayWorkContext('serial', 'one', 1), { title: '作品名', cover: undefined, earlier: [] })
 })
 
+test('work context preserves spoiler-safe edition and public work cast portraits when hero art is episode-scoped', async t => {
+  const p1 = '/art/portraits/' + '1'.repeat(64) + '.webp'
+  const p2 = '/art/portraits/' + '2'.repeat(64) + '.webp'
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    work: { slug: 'serial', title: '药屋少女的呢喃', edition_label: '2026 TV · 第三季', hero_asset_key: '/art/episode-scenes/' + 'a'.repeat(64) + '.jpg' },
+    characters: [
+      { slug: 'maomao', name: '猫猫', portrait: p1 },
+      { slug: 'jinshi', name: '壬氏', portrait: p2 },
+      { slug: 'dup', name: '重复', portrait: p1 },
+    ],
+    chapters: [{ slug: 'ep-12', episode: 12, href: '/work/serial/chapter/ep-12' }],
+  }))
+  const ctx = await readRoleplayWorkContext('serial', 'ep-12', 12)
+  assert.equal(ctx.title, '药屋少女的呢喃')
+  assert.equal(ctx.edition, '2026 TV · 第三季')
+  assert.equal(ctx.cover, undefined)
+  assert.deepEqual(ctx.castPortraits, [p1, p2])
+  assert.equal(ctx.cast.length, 3)
+})
+
 test('character SSR only links aired episodes with a public availability match', async t => {
   const work = { slug: 'serial', href: '/work/serial', title: '候车厅' }
   const character = { slug: 'yuki', href: work.href + '/character/yuki', name: '小雪', role: '乘客' }

@@ -20,6 +20,7 @@ import (
 	q "folio.local/apps/api/internal/repository/queries/reader"
 	"folio.local/apps/api/internal/service/aiprovider"
 	"folio.local/apps/api/internal/service/readerquota"
+	"folio.local/apps/api/internal/service/roleplayrun"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 )
@@ -178,6 +179,15 @@ func (p roleplayScope) fetchPublication(ctx context.Context, progress bool, resu
 	return json.NewDecoder(io.LimitReader(response.Body, 512<<10)).Decode(result)
 }
 
+func roleplayTurnFailure(c *gin.Context, err error) {
+	var streamErr *aiprovider.StreamError
+	if errors.Is(err, context.DeadlineExceeded) || errors.As(err, &streamErr) && streamErr.Code == "upstream_timeout" {
+		c.AbortWithStatusJSON(http.StatusGatewayTimeout, gin.H{"code": "turn_timeout", "error": "等待角色回应超时，请先核对会话。"})
+		return
+	}
+	roleplayFailure(c, err)
+}
+
 func roleplayFailure(c *gin.Context, err error) {
 	if guestFailure(c, err) {
 		return
@@ -200,6 +210,8 @@ func roleplayFailure(c *gin.Context, err error) {
 		status, code, message = http.StatusConflict, "reroll_unavailable", "这条回复已无法重刷。"
 	case errors.Is(err, roleplay.ErrRerollSameReply):
 		status, code, message = http.StatusServiceUnavailable, "reroll_same_reply", "这次生成了同样的回复，可以再试一次。"
+	case errors.Is(err, roleplayrun.ErrFailed):
+		code, message = "turn_failed", "本次回复未生成，请稍后重试。"
 	case errors.Is(err, errRoleplayInterrupted):
 		status, code, message = http.StatusConflict, "turn_interrupted", "上次对话已中断，未扣除额度。请重新发送。"
 	case errors.Is(err, errTurnConflict), errors.Is(err, errRoleplayBusy):
@@ -613,7 +625,7 @@ func (s service) writeRoleplayTurn(c *gin.Context) {
 	defer cancel()
 	run := roleplayRun{scope: characterScope(c), session: &session, input: input, locale: locale}
 	if err := s.runRoleplay(ctx, c, &run); err != nil {
-		roleplayFailure(c, err)
+		roleplayTurnFailure(c, err)
 		return
 	}
 	c.JSON(http.StatusOK, session)

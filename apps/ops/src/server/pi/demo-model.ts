@@ -58,9 +58,9 @@ async function reply(turn: CampaignTurn, step: number): Promise<string | ToolCal
       const prior = source?.assets.find(asset => asset.slot === "slide_1_meme")?.promptUsed;
       const variation = !request.regenerate ? "" : prior?.includes("青蓝逆光") ? "金紫撞色，" : "青蓝逆光，";
       const angle=request.layout==="magazine" ? 1 : request.layout==="subtitle" ? 2 : 0;
-      const title = angle === 1 ? (cowboy ? "进门第一眼，先找出口" : "鱼刚换完，又夸发簪？") :
-        angle === 2 ? (cowboy ? "买家归你，退路归我" : "偏夸她最想摘的那支") :
-        cowboy ? "两个人进门，一双眼睛找退路" : "陆孙越是殷勤，猫猫越不敢动筷";
+      const title = angle === 1 ? (cowboy ? "卡特琳娜进门先找出口" : "鱼刚换完，又夸发簪？") :
+        angle === 2 ? (cowboy ? "卡特琳娜找退路，他找买家" : "陆孙偏夸猫猫想摘的发簪") :
+        cowboy ? "卡特琳娜进门先看退路" : "陆孙越是殷勤，猫猫越不敢动筷";
       const body = angle === 1 ? (cowboy ? "倒回去看她进门那一眼，买家哪有出口要紧。" : "鱼脍刚换好，陆孙又夸起发簪。这顿饭我光顾着看猫猫的反应了。") :
         angle === 2 ? (cowboy ? "他盘算着卖货，她盘算着怎么带他走。再看一眼那扇门，突然笑不出来了。" : "猫猫正愁这套发饰什么时候能卸，陆孙偏挑发簪夸。也太会挑了吧。") : cowboy
         ? "一个进门找买家，一个进门找出口。图 2 她这句回得可真够快的。"
@@ -70,12 +70,12 @@ async function reply(turn: CampaignTurn, step: number): Promise<string | ToolCal
         aspectRatio: "3:4",
         referenceImages: await references(workSlug),
         prompt: variation + (cowboy
-          ? '3:4 夜色西部酒馆，倾斜橙红窗框对照深紫窄门，卡特琳娜回头辨认出口，手写粗体大字“两个人进门，一双眼睛找退路”。'
-          : '3:4 斜切漫画分镜，猫猫一脸嫌弃地扶住发簪，陆孙含笑端起鱼脍，漆器朱红与烛光冷暖对撞，手写粗体大字“这顿饭不对劲”。'),
+          ? '3:4 夜色西部酒馆，倾斜橙红窗框对照深紫窄门，卡特琳娜回头辨认出口，手写粗体大字“卡特琳娜进门先看退路”。'
+          : '3:4 斜切漫画分镜，猫猫一脸嫌弃地扶住发簪，陆孙含笑端起鱼脍，漆器朱红与烛光冷暖对撞，手写粗体大字“陆孙为何给猫猫换鱼脍？”。'),
       });
       if (step === 2) return toolCall("render_slide2_chat", {
         workSlug, chapterSlug, characterSlug, hookPrompt: request.regenerate && source ? source.hookPrompt : question, title, copyBody: body,
-        followUp: cowboy ? "那他要是还在讨价还价，你等不等他？" : "他又夸你发簪了，这回还摘不摘？",
+        followUp: cowboy ? "那买家还没谈拢，你先往门口走吗？" : "陆孙换鱼这么快，你想问问他吗？",
       });
       return "演示双图包已备好。右侧可查看封面、角色试聊和配文。";
     }

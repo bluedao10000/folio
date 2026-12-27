@@ -14,11 +14,26 @@ import (
 
 	"folio.local/apps/agent/roleplay"
 	q "folio.local/apps/api/internal/repository/queries/reader"
+	"folio.local/apps/api/internal/service/aiprovider"
+	"folio.local/apps/api/internal/service/roleplayrun"
 	"folio.local/apps/api/internal/testsupport"
 	"folio.local/apps/api/internal/testsupport/fixtures"
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5"
 )
+
+func TestRoleplayTimeoutResponse(t *testing.T) {
+	response := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(response)
+	roleplayTurnFailure(c, roleplayrun.ErrFailed)
+	roleplayRerollCode(t, response, http.StatusServiceUnavailable, "turn_failed")
+	for _, err := range []error{context.DeadlineExceeded, &aiprovider.StreamError{Code: "upstream_timeout"}} {
+		response := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(response)
+		roleplayTurnFailure(c, err)
+		roleplayRerollCode(t, response, http.StatusGatewayTimeout, "turn_timeout")
+	}
+}
 
 func TestRoleplayWatchAndPrivateSession(t *testing.T) {
 	db := testsupport.Database(t)
