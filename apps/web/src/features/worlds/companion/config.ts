@@ -1,9 +1,19 @@
 import { mediaOrigin } from '../../../lib/images'
-import type { CompanionTestOverrides } from './types'
+import type { CompanionTestOverrides, PlaygroundSceneId } from './types'
 
 export const COMPANION_HIDDEN_STORAGE_KEY = 'folio.chat-companion.hidden'
 export const DEFAULT_PRODUCTION_ALLOWLIST = ['apothecary-diaries-s3-2026/maomao']
 export const DEFAULT_COMPANION_MANIFEST_PATH = '/published/v1/companions/manifest.json'
+export const PLAYGROUND_SUPPORTED_ASSET_KEYS = new Set(['apothecary-diaries-s3-2026/maomao'])
+
+const VALID_PLAYGROUND_SCENES = new Set<PlaygroundSceneId>([
+  'pouch_leak',
+  'bubble_peek',
+  'dual_chase',
+  'still_life',
+  'tap_caught',
+  'off_duty_run',
+])
 
 declare global {
   interface Window {
@@ -16,6 +26,10 @@ export interface CompanionFeatureConfig {
   allowlist: string[]
   manifestUrl: string | null
   source: 'default-off' | 'build' | 'preview-query' | 'test-override'
+  playgroundEnabled: boolean
+  playgroundSeed: number | null
+  playgroundScene: PlaygroundSceneId | null
+  playgroundDebug: boolean
 }
 
 export function isLoopbackHost(): boolean {
@@ -60,6 +74,7 @@ export function readCompanionFeatureConfig(): CompanionFeatureConfig {
   const buildEnabled = truthyFlag(import.meta.env?.VITE_CHAT_COMPANION_ENABLED)
   const buildAllowlist = parseAllowlist(import.meta.env?.VITE_CHAT_COMPANION_ALLOWLIST)
   const rawBuildManifest = (import.meta.env?.VITE_CHAT_COMPANION_MANIFEST_URL as string | undefined)?.trim()
+  const rawBuildPlayground = (import.meta.env?.VITE_CHAT_COMPANION_PLAYGROUND as string | undefined)?.trim()
 
   let enabled = buildEnabled
   let allowlist = buildAllowlist.length > 0 ? buildAllowlist : DEFAULT_PRODUCTION_ALLOWLIST
@@ -67,6 +82,10 @@ export function readCompanionFeatureConfig(): CompanionFeatureConfig {
     ? (rawBuildManifest === 'off' ? null : rawBuildManifest)
     : defaultManifestUrl()
   let source: CompanionFeatureConfig['source'] = buildEnabled ? 'build' : 'default-off'
+  let playgroundEnabled = rawBuildPlayground ? truthyFlag(rawBuildPlayground) : true
+  let playgroundSeed: number | null = null
+  let playgroundScene: PlaygroundSceneId | null = null
+  let playgroundDebug = false
 
   // Runtime query / test overrides are strictly restricted to loopback preview and local tests.
   if (isLoopbackHost()) {
@@ -89,6 +108,25 @@ export function readCompanionFeatureConfig(): CompanionFeatureConfig {
         const trimmed = qManifest.trim()
         manifestUrl = trimmed === '' || trimmed === 'off' ? null : trimmed
       }
+      const qPlayground = params.get('companionPlayground')
+      if (qPlayground === '1' || qPlayground === 'true') {
+        playgroundEnabled = true
+      } else if (qPlayground === '0' || qPlayground === 'false') {
+        playgroundEnabled = false
+      }
+      const qSeed = params.get('companionSeed')
+      if (qSeed !== null && qSeed.trim() !== '') {
+        const parsedSeed = Number(qSeed)
+        if (Number.isFinite(parsedSeed)) playgroundSeed = Math.floor(parsedSeed)
+      }
+      const qScene = params.get('companionScene')?.trim() as PlaygroundSceneId | undefined
+      if (qScene && VALID_PLAYGROUND_SCENES.has(qScene)) {
+        playgroundScene = qScene
+      }
+      const qDebug = params.get('companionDebug')
+      if (qDebug === '1' || qDebug === 'true') {
+        playgroundDebug = true
+      }
     } catch {
       /* Ignore malformed search params. */
     }
@@ -105,10 +143,36 @@ export function readCompanionFeatureConfig(): CompanionFeatureConfig {
       if (overrides.manifestUrl !== undefined) {
         manifestUrl = overrides.manifestUrl
       }
+      if (typeof overrides.playground === 'boolean') {
+        playgroundEnabled = overrides.playground
+      }
+      if (typeof overrides.playgroundSeed === 'number' && Number.isFinite(overrides.playgroundSeed)) {
+        playgroundSeed = Math.floor(overrides.playgroundSeed)
+      }
+      if (overrides.playgroundScene && VALID_PLAYGROUND_SCENES.has(overrides.playgroundScene)) {
+        playgroundScene = overrides.playgroundScene
+      }
+      if (typeof overrides.playgroundDebug === 'boolean') {
+        playgroundDebug = overrides.playgroundDebug
+      }
     }
   }
 
-  return { enabled, allowlist, manifestUrl, source }
+  return {
+    enabled,
+    allowlist,
+    manifestUrl,
+    source,
+    playgroundEnabled,
+    playgroundSeed,
+    playgroundScene,
+    playgroundDebug,
+  }
+}
+
+export function isPlaygroundEligibleForAsset(assetKey: string, config: CompanionFeatureConfig): boolean {
+  if (!config.enabled || !config.playgroundEnabled || !assetKey) return false
+  return PLAYGROUND_SUPPORTED_ASSET_KEYS.has(assetKey)
 }
 
 export function isCompanionAllowed(assetKey: string, config: CompanionFeatureConfig): boolean {

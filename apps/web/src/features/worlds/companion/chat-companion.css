@@ -60,11 +60,78 @@
   border-color: var(--accent-line, rgba(255, 143, 184, 0.32));
 }
 
-.chat-companion-hide-btn {
+.chat-companion-controls {
   position: absolute;
   right: 4px;
   bottom: 6px;
-  z-index: 4;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.chat-companion-hide-btn,
+.chat-companion-tease-btn {
+  position: relative;
+}
+
+/* Portal overlay clipped cleanly to the host chat card; never intercepts pointer events */
+.chat-companion-playground-layer {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 3;
+}
+
+.chat-companion-effects-canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.chat-companion-actor-clip {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.chat-companion-actor--playground {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: auto;
+  pointer-events: none;
+  cursor: default;
+  will-change: transform;
+}
+
+.chat-companion-hitbox {
+  position: absolute;
+  display: none;
+  pointer-events: auto;
+  touch-action: pan-y;
+  background: transparent;
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.chat-companion-hitbox:active {
+  cursor: grabbing;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-companion-stage .chat-companion-toggle,
+  .chat-companion-hidden-bar .chat-companion-toggle,
+  .chat-companion-compact .chat-companion-toggle {
+    transition: none;
+  }
 }
 
 .chat-companion-hidden-bar {

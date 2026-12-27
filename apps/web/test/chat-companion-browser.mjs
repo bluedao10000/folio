@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +10,8 @@ const webRoot = fileURLToPath(new URL('..', import.meta.url))
 const siteDir = join(webRoot, 'dist', 'site')
 const readerApiEntry = join(webRoot, 'dist', 'reader-api', 'reader-api.js')
 const mockPackDir = join(webRoot, 'test', 'fixtures', 'companion-mock-pack')
+const p1PackDir = join(webRoot, 'test', 'fixtures', 'companion-p1-maomao-pack')
+const screenshotDir = process.env.COMPANION_SCREENSHOT_DIR || ''
 
 if (!existsSync(join(siteDir, 'folio-assets.html')) || !existsSync(readerApiEntry)) {
   throw new Error('Build apps/web/dist/site and apps/web/dist/reader-api before running chat-companion-browser.mjs')
@@ -20,6 +22,10 @@ const mockConfig = JSON.parse(readFileSync(join(mockPackDir, 'character.json'), 
 const mockAtlas = JSON.parse(readFileSync(join(mockPackDir, 'atlas.json'), 'utf8'))
 const mockAtlasPng = readFileSync(join(mockPackDir, 'atlas.png'))
 const mockFallbackPng = readFileSync(join(mockPackDir, 'fallback.png'))
+const p1Config = JSON.parse(readFileSync(join(p1PackDir, 'character.json'), 'utf8'))
+const p1Atlas = JSON.parse(readFileSync(join(p1PackDir, 'atlas.json'), 'utf8'))
+const p1AtlasPng = readFileSync(join(p1PackDir, 'atlas.png'))
+const p1FallbackPng = readFileSync(join(p1PackDir, 'fallback.png'))
 
 const maomaoCast = 'cast-941326814856'
 const jinshiCast = 'cast-a2bb4d05cccf'
@@ -48,6 +54,24 @@ const apothecaryWorld = {
   ],
   storylines: [],
   scenes: [],
+}
+
+const maomaoProfile = {
+  work: {
+    ...apothecaryWorld.work,
+    edition_label: 'TV 动画',
+    cast_title: '主要角色',
+    origin: 'external',
+  },
+  character: apothecaryWorld.characters[0],
+  intro: '花街出身的药师少女，对毒物与稀有药草毫无抵抗力，被戳穿时总会装作镇定。',
+  characterTopics: [
+    '猫猫为什么对毒药和稀奇药草这么着迷？',
+    '猫猫在后宫破案时最看重什么线索？',
+    '猫猫和壬氏之间的互动有什么暗线？',
+  ],
+  appearances: apothecaryWorld.chapters,
+  scene_previews: [],
 }
 
 const otherWorld = {
@@ -95,6 +119,8 @@ const serverState = {
   turnStatusCode: 200,
   turnErrorCode: '',
   injectNewerTurnOnSpeak: false,
+  explorationTurns: [],
+  forceAccountState: false,
 }
 
 function resetServerState() {
@@ -108,6 +134,8 @@ function resetServerState() {
   serverState.turnStatusCode = 200
   serverState.turnErrorCode = ''
   serverState.injectNewerTurnOnSpeak = false
+  serverState.explorationTurns = []
+  serverState.forceAccountState = false
 }
 
 function buildReply(text, character, priorTurns) {
@@ -150,17 +178,43 @@ const apiServer = createServer((req, res) => {
     if (input) serverState.writes.push({ phase: serverState.phase, path: url.pathname, input })
 
     if (url.pathname === '/api/v1/knowledge/worlds/apothecary-diaries-s3-2026') return json(apothecaryWorld)
+    if (url.pathname === '/api/v1/knowledge/worlds/apothecary-diaries-s3-2026/characters/maomao') return json(maomaoProfile)
     if (url.pathname === '/api/v1/knowledge/worlds/other-anime-2026') return json(otherWorld)
     if (url.pathname === '/api/v1/reader/state') {
       const auth = req.headers.authorization || ''
-      if (auth === 'Bearer ' + accountToken) return json({ id: 'b9da87c0-cf15-4b86-814f-ef08a16a0c49', pending: false })
+      if (serverState.forceAccountState || auth === 'Bearer ' + accountToken) {
+        return json({ id: 'b9da87c0-cf15-4b86-814f-ef08a16a0c49', pending: false })
+      }
       return json(null)
     }
     if (url.pathname === '/api/v1/reader/guest/session') {
       return json({ id: '530b47f6-275d-4db6-9fc4-d62ef2669685', token: guestToken })
     }
     if (url.pathname.startsWith('/api/v1/reader/exploration/')) {
-      return json({ sessionId: input?.id || '11111111-1111-4111-8111-111111111111', work: 'apothecary-diaries-s3-2026', contextKind: 'work', turns: [] })
+      if (url.pathname.endsWith('/sessions') && req.method === 'GET') {
+        return json({ sessions: [] })
+      }
+      if (req.method === 'POST' && input?.question) {
+        serverState.explorationTurns = [
+          ...serverState.explorationTurns,
+          {
+            id: input.id,
+            question: input.question,
+            chapter: '',
+            scene: '',
+            status: 'completed',
+            answer: '猫猫对罕见药草与毒性配比格外敏锐。',
+            followUps: [],
+            cards: [],
+          },
+        ]
+      }
+      return json({
+        sessionId: input?.id || '11111111-1111-4111-8111-111111111111',
+        work: 'apothecary-diaries-s3-2026',
+        contextKind: 'work',
+        turns: serverState.explorationTurns,
+      })
     }
 
     const m = url.pathname.match(/^\/api\/v1\/reader\/roleplay\/([^/]+)\/([^/]+)(\/.*)?$/)
@@ -358,6 +412,14 @@ const proxyServer = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/png' }).end(mockFallbackPng)
     return
   }
+  if (url.pathname === '/__test-p1-maomao-pack/atlas.png') {
+    res.writeHead(200, { 'Content-Type': 'image/png' }).end(p1AtlasPng)
+    return
+  }
+  if (url.pathname === '/__test-p1-maomao-pack/fallback.png') {
+    res.writeHead(200, { 'Content-Type': 'image/png' }).end(p1FallbackPng)
+    return
+  }
   if (url.pathname.startsWith('/assets/') || url.pathname === '/folio-assets.html') {
     const file = join(siteDir, url.pathname)
     if (existsSync(file)) {
@@ -419,13 +481,19 @@ async function inspectCanvasPixels(page) {
 }
 
 async function openContext(options = {}) {
-  const { viewport = { width: 390, height: 844 }, reducedMotion = false, initOverrides = null, extraMockPack = false } = options
+  const {
+    viewport = { width: 390, height: 844 },
+    reducedMotion = false,
+    initOverrides = null,
+    extraMockPack = false,
+    useP1MaomaoPack = false,
+  } = options
   const context = await browser.newContext({
     viewport,
     reducedMotion: reducedMotion ? 'reduce' : 'no-preference',
   })
-  if (initOverrides || extraMockPack) {
-    await context.addInitScript(({ overrides, mockCfg, mockAtl, origin }) => {
+  if (initOverrides || extraMockPack || useP1MaomaoPack) {
+    await context.addInitScript(({ overrides, mockCfg, mockAtl, p1Cfg, p1Atl, origin }) => {
       const merged = { ...(overrides || {}) }
       if (mockCfg && mockAtl) {
         merged.extraPacks = {
@@ -439,11 +507,25 @@ async function openContext(options = {}) {
           }),
         }
       }
+      if (p1Cfg && p1Atl) {
+        merged.extraPacks = {
+          ...(merged.extraPacks || {}),
+          'apothecary-diaries-s3-2026/maomao': async () => ({
+            assetKey: 'apothecary-diaries-s3-2026/maomao',
+            config: p1Cfg,
+            atlas: p1Atl,
+            atlasUrl: `${origin}/__test-p1-maomao-pack/atlas.png`,
+            fallbackUrl: `${origin}/__test-p1-maomao-pack/fallback.png`,
+          }),
+        }
+      }
       window.__FOLIO_COMPANION_TEST_OVERRIDES__ = merged
     }, {
       overrides: initOverrides,
       mockCfg: extraMockPack ? mockConfig : null,
       mockAtl: extraMockPack ? mockAtlas : null,
+      p1Cfg: useP1MaomaoPack ? p1Config : null,
+      p1Atl: useP1MaomaoPack ? p1Atlas : null,
       origin: base,
     })
   }
@@ -988,6 +1070,526 @@ try {
     }
 
     console.log('PASS 7: Remote Ops CDN manifest loads non-bundled character (zero rebuild), live kill-switch, and default-off zero-fetch')
+  }
+
+  if (screenshotDir && !existsSync(screenshotDir)) {
+    mkdirSync(screenshotDir, { recursive: true })
+  }
+
+  // =========================================================================
+  // SCENARIO 8 (P0 Scene A: 她以为没人看见): 390x844 empty state on real person page
+  // =========================================================================
+  {
+    resetServerState()
+    const { context, page } = await openContext({
+      viewport: { width: 390, height: 844 },
+      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playgroundSeed: 77 },
+    })
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
+    const section = page.locator('section.exploration')
+    await section.scrollIntoViewIfNeeded()
+    const stage = page.locator('[data-companion-stage="1"]')
+    await stage.waitFor()
+    await page.locator('[data-companion-playground-layer="1"]').waitFor()
+
+    const starterBoxBefore = await page.locator('.exploration-starter-grid').boundingBox()
+    assert.ok(starterBoxBefore, 'starter grid should be visible in empty state')
+
+    // Natural rhythm (no forced scene!): debut pouch_leak MUST trigger within 4s!
+    const tStart = performance.now()
+    await page.waitForFunction(() => {
+      const pg = window.__FOLIO_COMPANION_METRICS__?.playground
+      return Boolean(pg && pg.sceneId === 'pouch_leak' && pg.propCount >= 1)
+    }, undefined, { timeout: 4500 })
+    const debutTriggerMs = Math.round(performance.now() - tStart)
+    assert.ok(debutTriggerMs <= 4200, `Expected debut prop cause within 4s, took ${debutTriggerMs}ms`)
+
+    // Sample during pouch_leak: verify brisk walk, facing turn, and stationary foot >= 1s with >=2 prop changes!
+    const samples = []
+    for (let i = 0; i < 42; i++) {
+      await page.waitForTimeout(160)
+      const s = await page.evaluate(() => ({
+        t: performance.now(),
+        pg: window.__FOLIO_COMPANION_METRICS__?.playground,
+      }))
+      if (s.pg) samples.push(s)
+      if (i === 18 && screenshotDir) {
+        await section.screenshot({ path: join(screenshotDir, 'p0_sceneA_mobile_390_sprout.png') })
+      }
+    }
+    const walked = samples.some(s => s.pg.action === 'walk')
+    const facings = new Set(samples.map(s => s.pg.facing))
+    assert.equal(walked, true, 'Scene A must include brisk walk step')
+    assert.ok(facings.size >= 2, `Scene A must include a clear turn, got facings=${[...facings]}`)
+
+    // Verify stationary foot span >= 1000ms during afterglow while props change state >= 2 times!
+    const afterglowSamples = samples.filter(s => s.pg.stage === 'afterglow')
+    assert.ok(afterglowSamples.length >= 6, `Expected afterglow samples, got ${afterglowSamples.length}`)
+    const agFootX = afterglowSamples[0].pg.footX
+    const agStationary = afterglowSamples.every(s => Math.abs(s.pg.footX - agFootX) <= 1)
+    const agSpanMs = afterglowSamples.at(-1).t - afterglowSamples[0].t
+    const distinctPropSigs = new Set(afterglowSamples.map(s => s.pg.propSignature).filter(Boolean))
+    assert.equal(agStationary, true, 'Actor foot must stay stationary during afterglow')
+    assert.ok(agSpanMs >= 1000, `Expected >=1s stationary afterglow, got ${Math.round(agSpanMs)}ms`)
+    assert.ok(distinctPropSigs.size >= 2, `Expected >=2 distinct prop states while stationary, got ${[...distinctPropSigs]}`)
+
+    // Starter grid did NOT shift or get occluded!
+    const starterBoxAfter = await page.locator('.exploration-starter-grid').boundingBox()
+    assert.ok(Math.abs(starterBoxAfter.y - starterBoxBefore.y) <= 1 && Math.abs(starterBoxAfter.height - starterBoxBefore.height) <= 1)
+
+    metricsReport.p0SceneA = { debutTriggerMs, facings: [...facings], afterglowSpanMs: Math.round(agSpanMs), propStates: [...distinctPropSigs] }
+    await context.close()
+    console.log('PASS 8: P0 Scene A (390x844 empty state natural debut, brisk walk, turn, stationary sprout afterglow)')
+  }
+
+  // =========================================================================
+  // SCENARIO 8b: Normal user path WITHOUT forced companionScene/companionSeed
+  //   Opens /work/apothecary-diaries-s3-2026/character/maomao with NO forced scene or seed,
+  //   watches natural debut -> sends a real short question -> receives reply -> natural autonomous play!
+  // =========================================================================
+  {
+    resetServerState()
+    const { context, page } = await openContext({
+      viewport: { width: 1440, height: 900 },
+      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], speedScale: 4 },
+    })
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
+    const section = page.locator('section.exploration')
+    await section.scrollIntoViewIfNeeded()
+    await page.locator('[data-companion-playground-layer="1"]').waitFor()
+
+    // 1. Natural debut (no companionScene / no companionSeed!) fires on its own
+    await page.waitForFunction(() => Boolean(window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId), undefined, { timeout: 5000 })
+    const naturalDebutScene = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId)
+    assert.equal(naturalDebutScene, 'pouch_leak')
+
+    // 2. Real user types & sends a short question -> editing yields immediately -> reply renders -> blurs -> natural autonomous next scene triggers!
+    const box = page.locator('.exploration textarea')
+    await box.click()
+    await box.fill('猫猫最喜欢什么药草？')
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground?.stage), 'paused')
+    await page.getByRole('button', { name: '发送问题' }).click()
+    await page.getByText('猫猫对罕见药草与毒性配比格外敏锐。').waitFor()
+    // Blur textarea so user is idle reading
+    await page.locator('.exploration-head h2').click()
+    await page.waitForFunction(() => {
+      const pg = window.__FOLIO_COMPANION_METRICS__?.playground
+      return Boolean(pg && pg.sceneId && pg.sceneId !== 'pouch_leak')
+    }, undefined, { timeout: 14000 })
+    const naturalNextScene = await page.evaluate(() => ({
+      sceneId: window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId,
+      anchorZone: window.__FOLIO_COMPANION_METRICS__?.playground?.anchorZone,
+    }))
+    metricsReport.normalUserPath = { naturalDebutScene, ...naturalNextScene }
+    await context.close()
+    console.log(`PASS 8b: Normal user path (NO forced scene/seed) natural debut=${naturalDebutScene} -> live send -> natural follow-up=${naturalNextScene.sceneId}`)
+  }
+
+  // =========================================================================
+  // SCENARIO 9 (P0 Scene B: 从问题旁偷看): 390x844 & 1440x900 + squeezed failure case
+  // =========================================================================
+  for (const vp of [{ width: 390, height: 844, tag: 'mobile_390' }, { width: 1440, height: 900, tag: 'desktop_1440' }]) {
+    resetServerState()
+    serverState.forceAccountState = true
+    serverState.explorationTurns = [
+      {
+        id: 'short-q-1',
+        question: '关于猫猫：猫猫最喜欢什么药草？',
+        chapter: '',
+        scene: '',
+        status: 'completed',
+        answer: '她对牛黄、稀奇毒草与罕见药材几乎没有抵抗力。',
+        followUps: [],
+        cards: [],
+      },
+    ]
+    const { context, page } = await openContext({
+      viewport: { width: vp.width, height: vp.height },
+      initOverrides: {
+        enabled: true,
+        allowlist: ['apothecary-diaries-s3-2026/maomao'],
+        playgroundSeed: 21,
+        playgroundScene: 'bubble_peek',
+      },
+    })
+    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=bubble_peek&companionSeed=21`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.getByText('猫猫最喜欢什么药草？').waitFor()
+    const section = page.locator('section.exploration')
+    await section.scrollIntoViewIfNeeded()
+    await page.locator('[data-companion-playground-layer="1"]').waitFor()
+
+    // Wait for Maomao to peek at `.conversation-reader` left outer side!
+    try {
+      await page.waitForFunction(() => {
+        const pg = window.__FOLIO_COMPANION_METRICS__?.playground
+        return Boolean(pg && pg.anchorZone === 'bubble' && pg.sceneId === 'bubble_peek')
+      }, undefined, { timeout: 6000 })
+    } catch (err) {
+      if (screenshotDir) {
+        await section.screenshot({ path: join(screenshotDir, `debug_sceneB_${vp.tag}_fail.png`) })
+      }
+      const diag = await page.evaluate(() => {
+        const root = document.querySelector('section.exploration')
+        const rr = root?.getBoundingClientRect()
+        const sel = '.exploration-head, .exploration-empty-lead, .exploration-answer, .exploration-meta, .exploration-draft-kept, .conversation-speaker, .conversation-sources, .exploration-cards, .wc-trace, .chat-progress, .exploration-starter-btn, .exploration-starter-grid, .wc-follow, .exploration-inline-retry, .chat-companion-controls, .chat-companion-toggle, .exploration-save-link, .exploration-dock-card, .chat-inputbox, .chat-tray, .chat-notice, .exploration-sessions-panel'
+        const nodes = root ? [...root.querySelectorAll(sel)].map(el => {
+          const r = el.getBoundingClientRect()
+          return { cls: el.className, x: Math.round(r.left - rr.left), y: Math.round(r.top - rr.top), w: Math.round(r.width), h: Math.round(r.height) }
+        }) : []
+        return {
+          metrics: window.__FOLIO_COMPANION_METRICS__,
+          bubbleRect: document.querySelector('.conversation-reader')?.getBoundingClientRect(),
+          bodyRect: document.querySelector('.exploration-body')?.getBoundingClientRect(),
+          rootRect: rr,
+          nodes,
+        }
+      })
+      throw new Error(`Scene B (${vp.tag}) did not enter bubble_peek: ${JSON.stringify(diag)}`, { cause: err })
+    }
+
+    // Verify continuous >= 500ms visible face inside .exploration-body, outside stage, 6-32px left of bubble, ZERO pixels inside bubble!
+    let continuousStart = null
+    let continuousMs = 0
+    let lastGeom = null
+    for (let i = 0; i < 14; i++) {
+      const geom = await page.evaluate(() => {
+        const root = document.querySelector('section.exploration')?.getBoundingClientRect()
+        const body = document.querySelector('.exploration-body')?.getBoundingClientRect()
+        const stage = document.querySelector('[data-companion-stage="1"]')?.getBoundingClientRect()
+        const bubble = document.querySelector('.conversation-reader')?.getBoundingClientRect()
+        const clip = document.querySelector('.chat-companion-actor-clip')?.getBoundingClientRect()
+        const actor = document.querySelector('.chat-companion-actor--playground')?.getBoundingClientRect()
+        const clipVis = document.querySelector('.chat-companion-actor-clip')
+          ? getComputedStyle(document.querySelector('.chat-companion-actor-clip')).visibility
+          : 'hidden'
+        const pg = window.__FOLIO_COMPANION_METRICS__?.playground
+        if (!root || !body || !stage || !bubble || !clip || !actor || !pg) return null
+        const visLeft = Math.max(clip.left, actor.left)
+        const visRight = Math.min(clip.right, actor.right)
+        const visTop = Math.max(clip.top, actor.top)
+        const visBottom = Math.min(clip.bottom, actor.bottom)
+        // Face center distance from bubble left edge
+        const faceCenterDist = bubble.left - (root.left + pg.footX)
+        return {
+          visible: clipVis === 'visible' && visRight - visLeft >= 24 && visBottom - visTop >= 28,
+          inBody: visTop >= body.top - 2 && visBottom <= body.bottom + 2,
+          outsideStage: visBottom <= stage.top + 4,
+          zeroInsideBubble: visRight <= bubble.left - 1,
+          faceCenterDist,
+          anchorZone: pg.anchorZone,
+        }
+      })
+      if (geom && geom.visible && geom.inBody && geom.outsideStage && geom.zeroInsideBubble && geom.faceCenterDist >= 6 && geom.faceCenterDist <= 32) {
+        if (continuousStart === null) continuousStart = performance.now()
+        continuousMs = performance.now() - continuousStart
+        lastGeom = geom
+        if (continuousMs >= 520) break
+      } else if (continuousStart !== null && continuousMs < 520) {
+        continuousStart = null
+      }
+      await page.waitForTimeout(80)
+    }
+    assert.ok(continuousMs >= 500, `Scene B (${vp.tag}) expected >=500ms continuous bubble peek, got ${Math.round(continuousMs)}ms, last=${JSON.stringify(lastGeom)}`)
+    if (screenshotDir) {
+      await section.screenshot({ path: join(screenshotDir, `p0_sceneB_${vp.tag}_peek.png`) })
+    }
+    metricsReport[`p0SceneB_${vp.tag}`] = { continuousMs: Math.round(continuousMs), faceCenterDist: Math.round(lastGeom.faceCenterDist) }
+    await context.close()
+    console.log(`PASS 9 (${vp.tag}): P0 Scene B bubble peek verified (${Math.round(continuousMs)}ms continuous, ${Math.round(lastGeom.faceCenterDist)}px left of bubble, zero pixels inside bubble)`)
+  }
+
+  // Scene B failure case: long question + long answer + open sources squeezes out Zone B -> cleanly excluded!
+  {
+    resetServerState()
+    serverState.forceAccountState = true
+    serverState.explorationTurns = [
+      {
+        id: 'long-q-1',
+        question: '关于猫猫：请把猫猫在后宫历次试毒案件中如何从极微小的植物气味和器皿残渣推理出幕后真凶的全部细节都详细梳理一遍？',
+        chapter: '',
+        scene: '',
+        status: 'completed',
+        answer: '这是一段很长的详细回答，用来占满人物页窄屏对话主体区域并配合展开的回看线索，验证气泡左侧空间不足时安全排除跨区探头。',
+        followUps: [],
+        cards: [{ id: 'c1', kind: 'scene', title: '大广间余波', text: '茶盏底部的草乌残渣。', source: '第 12 集' }],
+      },
+    ]
+    const { context, page } = await openContext({
+      viewport: { width: 390, height: 844 },
+      initOverrides: {
+        enabled: true,
+        allowlist: ['apothecary-diaries-s3-2026/maomao'],
+        playgroundSeed: 21,
+        playgroundScene: 'bubble_peek',
+      },
+    })
+    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=bubble_peek`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.locator('details.conversation-sources summary').click()
+    const section = page.locator('section.exploration')
+    await section.scrollIntoViewIfNeeded()
+    await page.waitForTimeout(900)
+    const pg = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground)
+    assert.ok(pg, 'expected playground metrics')
+    assert.notEqual(pg.anchorZone, 'bubble', 'squeezed long bubble MUST NOT allow bubble peek')
+    assert.ok(
+      pg.degradeReasons.includes('bubble_left_too_narrow') || pg.degradeReasons.includes('bubble_vertical_blocked'),
+      `Expected anonymous bubble degrade reason, got ${JSON.stringify(pg.degradeReasons)}`,
+    )
+    await context.close()
+    console.log('PASS 9b: Squeezed long question + open sources cleanly excludes Zone B with anonymous degrade reason')
+  }
+
+  // =========================================================================
+  // SCENARIO 10 (P0 Scene C: 到底追哪一个): 1440x900 two seeds + tap/tease + narrow degradation
+  // =========================================================================
+  {
+    const runDualSeed = async (seed) => {
+      resetServerState()
+      const { context, page } = await openContext({
+        viewport: { width: 1440, height: 900 },
+        initOverrides: {
+          enabled: true,
+          allowlist: ['apothecary-diaries-s3-2026/maomao'],
+          playgroundSeed: seed,
+          playgroundScene: 'dual_chase',
+        },
+      })
+      await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=dual_chase&companionSeed=${seed}`, {
+        waitUntil: 'domcontentloaded',
+      })
+      const section = page.locator('section.exploration')
+      await section.scrollIntoViewIfNeeded()
+      await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId === 'dual_chase', undefined, { timeout: 4000 })
+
+      let sawDualProps = false
+      const facings = []
+      let endAction = ''
+      let maxFootX = -Infinity
+      let minFootX = Infinity
+      for (let i = 0; i < 22; i++) {
+        const pg = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground)
+        if (pg) {
+          if (pg.propCount >= 2 && pg.propSignature.includes('seed') && pg.propSignature.includes('leaf')) {
+            sawDualProps = true
+          }
+          facings.push(pg.facing)
+          if (pg.footX > maxFootX) maxFootX = pg.footX
+          if (pg.footX < minFootX) minFootX = pg.footX
+          if (pg.action === 'shy' || pg.stage === 'afterglow') endAction = pg.action
+        }
+        if (i === 7 && seed === 12 && screenshotDir) {
+          await section.screenshot({ path: join(screenshotDir, 'p0_sceneC_desktop_1440_dual.png') })
+        }
+        await page.waitForTimeout(120)
+      }
+      assert.equal(sawDualProps, true, `Seed ${seed}: expected simultaneous seed + leaf props`)
+
+      // Tap fixed "逗猫猫" button -> <100ms feedback, rapid double clicks NEVER duplicate actors!
+      const teaseBtn = page.getByRole('button', { name: '逗猫猫' })
+      await teaseBtn.click()
+      await page.waitForTimeout(80)
+      const afterTap = await page.evaluate(() => ({
+        sceneId: window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId,
+        actors: document.querySelectorAll('.chat-companion-actor--playground').length,
+      }))
+      assert.equal(afterTap.sceneId, 'tap_caught', 'Fixed 逗猫猫 button must respond within 100ms')
+      assert.equal(afterTap.actors, 1, 'Never duplicate actors on tap')
+      await teaseBtn.click()
+      await teaseBtn.click()
+      assert.equal(await page.locator('.chat-companion-actor--playground').count(), 1)
+
+      await context.close()
+      return { firstFacing: facings[0], maxFootX, minFootX, endAction }
+    }
+
+    const r1 = await runDualSeed(12) // variant 0 (right -> shy)
+    const r2 = await runDualSeed(13) // variant 1 (left -> calm blink)
+    const diffs = [
+      r1.firstFacing !== r2.firstFacing,
+      Math.abs(r1.maxFootX - r2.maxFootX) > 20 || Math.abs(r1.minFootX - r2.minFootX) > 20,
+      r1.endAction !== r2.endAction,
+    ].filter(Boolean).length
+    assert.ok(diffs >= 2, `Expected >=2 differences between seeds 12 and 13, got r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`)
+    console.log(`PASS 10: P0 Scene C dual curves + seeded variety (${diffs} diffs) + <100ms tease button`)
+  }
+
+  // =========================================================================
+  // SCENARIO 11 (P0 Scene D: 随时把聊天还给用户 + Playground OFF fallback)
+  // =========================================================================
+  {
+    resetServerState()
+    serverState.forceAccountState = true
+    serverState.explorationTurns = [
+      {
+        id: 'short-q-d',
+        question: '关于猫猫：猫猫最喜欢什么？',
+        chapter: '',
+        scene: '',
+        status: 'completed',
+        answer: '稀奇药草与试毒研究。',
+        followUps: [],
+        cards: [],
+      },
+    ]
+    const { context, page } = await openContext({
+      viewport: { width: 1440, height: 900 },
+      initOverrides: {
+        enabled: true,
+        allowlist: ['apothecary-diaries-s3-2026/maomao'],
+        playgroundSeed: 21,
+        playgroundScene: 'bubble_peek',
+      },
+    })
+    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=bubble_peek`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.getByText('猫猫最喜欢什么？').waitFor()
+    const section = page.locator('section.exploration')
+    await section.scrollIntoViewIfNeeded()
+    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.playground?.anchorZone === 'bubble', undefined, { timeout: 6000 })
+
+    // 1. Focus textarea -> next paint frame clears cross-region peek, props & hitbox immediately!
+    const box = page.locator('.exploration textarea')
+    await box.click()
+    await page.waitForTimeout(80)
+    const afterFocus = await page.evaluate(() => ({
+      pg: window.__FOLIO_COMPANION_METRICS__?.playground,
+      hitboxDisplay: getComputedStyle(document.querySelector('[data-companion-hitbox="1"]')).display,
+    }))
+    assert.equal(afterFocus.pg.stage, 'paused')
+    assert.equal(afterFocus.pg.anchorZone, 'stage')
+    assert.equal(afterFocus.pg.propCount, 0)
+    assert.equal(afterFocus.hitboxDisplay, 'none')
+
+    // 2. IME composition & typing still work cleanly without losing focus!
+    await box.fill('猫猫试毒')
+    await box.dispatchEvent('compositionstart')
+    await box.dispatchEvent('compositionend')
+    assert.equal(await box.inputValue(), '猫猫试毒')
+    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
+
+    // 3. Hide -> persists across reload -> show restores cleanly, ZERO clocks while hidden!
+    await page.getByRole('button', { name: '隐藏小人' }).click()
+    await page.locator('[data-companion-hidden="1"]').waitFor()
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 0)
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeRafs), 0)
+    await page.reload({ waitUntil: 'domcontentloaded' })
+    await page.locator('[data-companion-hidden="1"]').waitFor()
+    await page.getByRole('button', { name: '显示小人' }).click()
+    await page.locator('[data-companion-stage="1"]').waitFor()
+    await context.close()
+
+    // 4. prefers-reduced-motion: reduce -> static parked pose, ZERO clocks & ZERO RAFs!
+    const rmCtx = await openContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: true,
+      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playgroundSeed: 7 },
+    })
+    await rmCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await rmCtx.page.locator('section.exploration').scrollIntoViewIfNeeded()
+    await rmCtx.page.locator('[data-companion-stage="1"]').waitFor()
+    await rmCtx.page.waitForTimeout(300)
+    assert.equal(await rmCtx.page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 0)
+    assert.equal(await rmCtx.page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeRafs), 0)
+    await rmCtx.context.close()
+
+    // 5. ?companionPlayground=0 cleanly reverts to legacy stage (zero portal overlay!)
+    const legacyCtx = await openContext({
+      viewport: { width: 390, height: 844 },
+      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playground: false },
+    })
+    await legacyCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionPlayground=0`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await legacyCtx.page.locator('[data-companion-stage="1"]').waitFor()
+    assert.equal(await legacyCtx.page.locator('[data-companion-playground-layer]').count(), 0)
+    await legacyCtx.context.close()
+    console.log('PASS 11: P0 Scene D (input/IME/scroll yield, hide persistence, reduced-motion zero clocks, playground=0 legacy fallback)')
+  }
+
+  // =========================================================================
+  // SCENARIO 12 (P1 Cross-Region Running & Jumping: 药师下班了 + v1 Degradation)
+  // =========================================================================
+  {
+    resetServerState()
+    serverState.forceAccountState = true
+    serverState.explorationTurns = [
+      {
+        id: 'p1-q-1',
+        question: '关于猫猫：猫猫今天下班去哪了？',
+        chapter: '',
+        scene: '',
+        status: 'completed',
+        answer: '她多半又沿着廊边去找新冒头的稀有草药了。',
+        followUps: [],
+        cards: [],
+      },
+    ]
+    const { context, page } = await openContext({
+      viewport: { width: 1440, height: 900 },
+      useP1MaomaoPack: true,
+      initOverrides: {
+        enabled: true,
+        allowlist: ['apothecary-diaries-s3-2026/maomao'],
+        playgroundSeed: 101,
+        playgroundScene: 'off_duty_run',
+      },
+    })
+    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=off_duty_run&companionSeed=101`, {
+      waitUntil: 'domcontentloaded',
+    })
+    await page.getByText('猫猫今天下班去哪了？').waitFor()
+    const section = page.locator('section.exploration')
+    await section.scrollIntoViewIfNeeded()
+    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId === 'off_duty_run', undefined, { timeout: 5000 })
+
+    const seenActions = new Set()
+    let maxRunCycles = 0
+    let sawBrake = false
+    let sawJump = false
+    let sawCorridorRun = false
+    let capturedP1 = false
+
+    for (let i = 0; i < 45; i++) {
+      const pg = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground)
+      if (pg) {
+        seenActions.add(pg.action)
+        if (pg.runCycles > maxRunCycles) maxRunCycles = pg.runCycles
+        if (pg.action === 'brake' || pg.brakeCount >= 1) sawBrake = true
+        if (pg.action === 'jump' || pg.jumpCount >= 1) sawJump = true
+        if (pg.action === 'run' && pg.anchorZone === 'corridor') sawCorridorRun = true
+        if (!capturedP1 && (pg.action === 'jump' || pg.action === 'run') && pg.anchorZone === 'corridor' && screenshotDir) {
+          capturedP1 = true
+          await section.screenshot({ path: join(screenshotDir, 'p1_off_duty_run_desktop_1440.png') })
+        }
+      }
+      await page.waitForTimeout(80)
+    }
+
+    assert.ok(seenActions.has('run'), `P1 expected run action, saw ${[...seenActions]}`)
+    assert.equal(sawCorridorRun, true, 'P1 expected full-body run outside topSlot stage in Zone C corridor')
+    assert.ok(maxRunCycles >= 2, `P1 expected >=2 complete run cycles, got ${maxRunCycles}`)
+    assert.equal(sawBrake, true, 'P1 expected supported brake turn')
+    assert.equal(sawJump, true, 'P1 expected parabolic jump over pill')
+    metricsReport.p1OffDutyRun = { maxRunCycles: Number(maxRunCycles.toFixed(2)), sawBrake, sawJump, sawCorridorRun, seenActions: [...seenActions] }
+    await context.close()
+    console.log(`PASS 12: P1 off_duty_run cross-region corridor run (${maxRunCycles.toFixed(2)} cycles, brake=${sawBrake}, jump=${sawJump})`)
   }
 
   if (process.env.COMPANION_METRICS_OUT) {

@@ -62,7 +62,14 @@ export function ChatProgress({ children }: { children: ReactNode }) {
   )
 }
 
-export function ChatComposer({ controls, send, label, placeholder, compactPlaceholder, context, starters, people, fanNames, onFan, rightControls, topSlot, children, ref }: {
+export type ComposerEditingState = {
+  focused: boolean
+  composing: boolean
+  pointerActive: boolean
+  menuOpen: boolean
+}
+
+export function ChatComposer({ controls, send, label, placeholder, compactPlaceholder, context, starters, people, fanNames, onFan, rightControls, topSlot, inputBoxRef, onEditingChange, children, ref }: {
   controls: ComposerControls
   send: (value: string) => void
   label: string
@@ -74,6 +81,8 @@ export function ChatComposer({ controls, send, label, placeholder, compactPlaceh
   onFan?: (name: string) => void
   rightControls?: ReactNode
   topSlot?: ReactNode
+  inputBoxRef?: Ref<HTMLDivElement>
+  onEditingChange?: (state: ComposerEditingState) => void
   starters?: ComposerStarter[]
   children?: ReactNode
   ref?: Ref<HTMLFormElement>
@@ -95,6 +104,40 @@ export function ChatComposer({ controls, send, label, placeholder, compactPlaceh
   const [keptDraft, setKeptDraft] = useState(false)
   const [mention, setMention] = useState<{ start: number; end: number; query: string }>()
   const composing = useRef(false)
+  const focusedRef = useRef(false)
+  const pointerActiveRef = useRef(false)
+  const menuOpenRef = useRef(false)
+  menuOpenRef.current = menuOpen
+  const onEditingChangeRef = useRef(onEditingChange)
+  onEditingChangeRef.current = onEditingChange
+
+  function emitEditing() {
+    onEditingChangeRef.current?.({
+      focused: focusedRef.current,
+      composing: composing.current,
+      pointerActive: pointerActiveRef.current,
+      menuOpen: menuOpenRef.current,
+    })
+  }
+
+  useEffect(() => {
+    emitEditing()
+  }, [menuOpen])
+
+  useEffect(() => {
+    if (!onEditingChange) return
+    const releasePointer = () => {
+      if (!pointerActiveRef.current) return
+      pointerActiveRef.current = false
+      emitEditing()
+    }
+    window.addEventListener('pointerup', releasePointer, { passive: true })
+    window.addEventListener('pointercancel', releasePointer, { passive: true })
+    return () => {
+      window.removeEventListener('pointerup', releasePointer)
+      window.removeEventListener('pointercancel', releasePointer)
+    }
+  }, [Boolean(onEditingChange)])
   const choices = mention ? mentionCandidates(people ?? [], mention.query).flatMap(person => [
     { person, fan: false }, ...(fanNames?.includes(person.name) ? [{ person, fan: true }] : []),
   ]) : []
@@ -307,7 +350,23 @@ export function ChatComposer({ controls, send, label, placeholder, compactPlaceh
 
         {topSlot}
 
-        <div className="chat-inputbox" data-has-context={context ? 'true' : undefined}>
+        <div
+          ref={inputBoxRef}
+          className="chat-inputbox"
+          data-has-context={context ? 'true' : undefined}
+          onPointerDown={() => {
+            pointerActiveRef.current = true
+            emitEditing()
+          }}
+          onPointerUp={() => {
+            pointerActiveRef.current = false
+            emitEditing()
+          }}
+          onPointerCancel={() => {
+            pointerActiveRef.current = false
+            emitEditing()
+          }}
+        >
           <textarea
             ref={input}
             aria-label={label}
@@ -316,15 +375,29 @@ export function ChatComposer({ controls, send, label, placeholder, compactPlaceh
             maxLength={questionLimit}
             value={mode === 'sending' ? '' : draft}
             readOnly={mode === 'sending' || mode === 'retry' || Boolean(controls.recoveryHref)}
+            onFocus={() => {
+              focusedRef.current = true
+              emitEditing()
+            }}
+            onBlur={() => {
+              focusedRef.current = false
+              pointerActiveRef.current = false
+              emitEditing()
+            }}
             onChange={(event) => {
               const next = event.target.value
               setDraft(next)
               if (!composing.current) updateMenu(next, event.target.selectionStart)
             }}
-            onCompositionStart={() => { composing.current = true; setMenuOpen(false) }}
+            onCompositionStart={() => {
+              composing.current = true
+              setMenuOpen(false)
+              emitEditing()
+            }}
             onCompositionEnd={event => {
               composing.current = false
               updateMenu(event.currentTarget.value, event.currentTarget.selectionStart)
+              emitEditing()
             }}
             onKeyDown={handleKeyDown}
           />

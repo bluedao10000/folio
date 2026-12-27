@@ -332,71 +332,78 @@ struct ConversationThread<Content: View, Composer: View>: View {
   @State private var pinned: String?
 
   var body: some View {
-    VStack(spacing: 0) {
-      GeometryReader { viewport in
-        ScrollViewReader { scroll in
-          ScrollView {
-            VStack(alignment: .leading, spacing: 26) {
-              content
+    let usesAcrobat = companion.map { CompanionRoomEligibility.isSupported($0.key) } ?? false
+    ZStack {
+      VStack(spacing: 0) {
+        GeometryReader { viewport in
+          ScrollViewReader { scroll in
+            ScrollView {
+              VStack(alignment: .leading, spacing: 26) {
+                content
+              }
+              .frame(maxWidth: 680, alignment: .leading)
+              .padding(.horizontal, 18).padding(.vertical, 16)
+              .frame(maxWidth: .infinity)
+              .conversationTurn("thread")
+              Color.clear.frame(height: 1).id("end")
             }
-            .frame(maxWidth: 680, alignment: .leading)
-            .padding(.horizontal, 18).padding(.vertical, 16)
-            .frame(maxWidth: .infinity)
-            .conversationTurn("thread")
-            Color.clear.frame(height: 1).id("end")
-          }
-          .coordinateSpace(name: "dialogue")
-          .scrollDismissesKeyboard(.interactively)
-          .onPreferenceChange(ThreadFrames.self) { frames in
-            guard let list = frames["thread"] else { return }
-            let height = viewport.size.height
-            let near = ConversationScroll.follows(gap: list.maxY - height, wasFollowing: follow)
-            // A change of offset without growth comes from the reader scrolling.
-            if height == previousViewport && abs(list.height - previous.height) < 0.5 && list.minY != previous.minY {
-              follow = near
-              if near { pinned = nil }
-            }
-            away = !near
-            defer { previous = list; previousViewport = height }
-            guard list.height != previous.height, follow, let latest else { return }
-            if let turn = frames[latest], turn.height > height - 24 {
-              if pinned != latest { scroll.scrollTo(latest, anchor: .top); pinned = latest }
-              follow = false
-            } else {
-              scroll.scrollTo("end", anchor: .bottom)
-            }
-          }
-          .onChange(of: sent) {
-            follow = true
-            pinned = nil
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
-              scroll.scrollTo("end", anchor: .bottom)
-            }
-          }
-          .onChange(of: viewport.size.height) {
-            if follow && latest != nil && pinned == nil { scroll.scrollTo("end", anchor: .bottom) }
-          }
-          .overlay(alignment: .bottomTrailing) {
-            if away && !follow {
-              Button {
-                follow = true
-                pinned = nil
+            .coordinateSpace(name: "dialogue")
+            .scrollDismissesKeyboard(.interactively)
+            .onPreferenceChange(ThreadFrames.self) { frames in
+              guard let list = frames["thread"] else { return }
+              let height = viewport.size.height
+              let near = ConversationScroll.follows(gap: list.maxY - height, wasFollowing: follow)
+              // A change of offset without growth comes from the reader scrolling.
+              if height == previousViewport && abs(list.height - previous.height) < 0.5 && list.minY != previous.minY {
+                follow = near
+                if near { pinned = nil }
+              }
+              away = !near
+              defer { previous = list; previousViewport = height }
+              guard list.height != previous.height, follow, let latest else { return }
+              if let turn = frames[latest], turn.height > height - 24 {
+                if pinned != latest { scroll.scrollTo(latest, anchor: .top); pinned = latest }
+                follow = false
+              } else {
                 scroll.scrollTo("end", anchor: .bottom)
-              } label: {
-                Label("回到最新", systemImage: "arrow.down")
-                  .font(.footnote.weight(.medium)).padding(.horizontal, 14)
-                  .frame(minHeight: 44).background(surfaceElevated, in: Capsule())
-              }.padding(.trailing, 18).padding(.bottom, 4)
+              }
+            }
+            .onChange(of: sent) {
+              follow = true
+              pinned = nil
+              withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                scroll.scrollTo("end", anchor: .bottom)
+              }
+            }
+            .onChange(of: viewport.size.height) {
+              if follow && latest != nil && pinned == nil { scroll.scrollTo("end", anchor: .bottom) }
+            }
+            .overlay(alignment: .bottomTrailing) {
+              if away && !follow {
+                Button {
+                  follow = true
+                  pinned = nil
+                  scroll.scrollTo("end", anchor: .bottom)
+                } label: {
+                  Label("回到最新", systemImage: "arrow.down")
+                    .font(.footnote.weight(.medium)).padding(.horizontal, 14)
+                    .frame(minHeight: 44).background(surfaceElevated, in: Capsule())
+                }.padding(.trailing, 18).padding(.bottom, 4)
+              }
             }
           }
         }
+        if let companion, !usesAcrobat {
+          ChatCompanion(context: companion, readingHistory: away && !follow)
+            .id(companion.key)
+        }
+        VStack(alignment: .leading, spacing: 6) { composer }
+          .frame(maxWidth: 680).padding(.horizontal, 12).padding(.vertical, 6)
       }
-      if let companion {
-        ChatCompanion(context: companion, readingHistory: away && !follow)
+      if let companion, usesAcrobat {
+        CompanionAcrobatOverlay(context: companion, readingHistory: away && !follow, sentTick: sent)
           .id(companion.key)
       }
-      VStack(alignment: .leading, spacing: 6) { composer }
-        .frame(maxWidth: 680).padding(.horizontal, 12).padding(.vertical, 6)
     }
     .frame(maxWidth: .infinity)
     .background(ink.ignoresSafeArea()).buttonStyle(.plain)

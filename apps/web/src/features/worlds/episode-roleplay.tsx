@@ -20,7 +20,9 @@ import { episodeRoleplayHref, roleplayChapterHref, roleplaySlug, sharedRoleplayH
 import { cachedGuestId, ensureGuestSession, isGuestTrialError, isCreditError, ReaderRequestError, refresh, request, useAccount } from '../reader/account'
 import { ChatCompanion } from './companion/ChatCompanion'
 import { CompanionConversationTracker } from './companion/controller'
+import { resolveCompanionIdentity } from './companion/identity'
 import { matchCompanionTurn } from './companion/turn-adapter'
+import { ChatAcrobatStage, isAcrobatStageEnabled } from './companion/acrobat/ChatAcrobatStage'
 import { ViewportImage } from '../../lib/viewport-image'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import './episode-roleplay.css'
@@ -433,6 +435,13 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
   const name = scene.characterName
   const speakTo = copy.speakTo.replace('{name}', name)
   const canSpeak = currentMode !== 'ended' && !current?.revisionChanged
+  const resolvedRoomIdentity = resolveCompanionIdentity({
+    workSlug: work,
+    sceneCharacter: scene.character,
+    cast: placement?.world.characters ?? companion?.fallbackCast,
+  })
+  const acrobatAssetKey = resolvedRoomIdentity?.assetKey ?? (scene.character ? `${work}/${scene.character}` : '')
+  const acrobatActive = Boolean(canSpeak && !current?.revisionChanged && acrobatAssetKey && isAcrobatStageEnabled(acrobatAssetKey))
   const formRef = useRef<HTMLFormElement>(null)
   const nextTurn = latestSpeechTurn(turns)
   const nextKey = current?.id && nextTurn
@@ -621,7 +630,7 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
         ? Boolean(placement.active ?? placement.dock)
         : Boolean(stage?.roleVisible ?? true))
       const companionCast = placement?.world.characters ?? stage?.cast ?? companion?.fallbackCast
-      const companionNode = companion && canSpeak && !current?.revisionChanged
+      const companionNode = companion && !acrobatActive && canSpeak && !current?.revisionChanged
         ? <ChatCompanion
             work={work}
             sceneCharacter={scene.character}
@@ -639,6 +648,16 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
         : null
       const composer = renderComposer(companionNode)
       return <>
+      {acrobatActive && companionVisible && (
+        <ChatAcrobatStage
+          assetKey={acrobatAssetKey}
+          characterName={name}
+          composerRef={formRef}
+          quietTyping={Boolean(stage?.keyboardOpen)}
+          replyTick={turns.length}
+          replyMood={turns.at(-1)?.mood}
+        />
+      )}
       <div className="episode-roleplay-turns" role="log" aria-live="polite">
         {turns.filter(item => item.text || item.answer).map(item => <div key={item.id}>
           {item.text && <p className="conversation-reader" aria-label={copy.reader}>{item.text}</p>}

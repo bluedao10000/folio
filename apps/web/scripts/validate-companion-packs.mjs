@@ -205,19 +205,37 @@ function validatePackDir(packDir, expectedWorkId, expectedCharId) {
   const fb = decodePngRgba(fallbackBuf, `${label}/fallback.png`)
   if (fb.width <= 0 || fb.height <= 0) fail(label, 'fallback.png has empty dimensions')
 
-  // Specialized Maomao 24-frame regression (other characters are NOT forced into Maomao's 4 tags)
+  // Specialized Maomao version-aware regression (other characters are NOT forced into Maomao's tags)
   if (config.workId === 'apothecary-diaries-s3-2026' && config.characterId === 'maomao') {
-    if (frames.length !== 24) fail(label, `Maomao regression: expected 24 frames, got ${frames.length}`)
-    const expected = [
-      { name: 'idle', from: 0, to: 3 },
-      { name: 'walk', from: 4, to: 11 },
-      { name: 'shy', from: 12, to: 15 },
-      { name: 'roll', from: 16, to: 23 },
-    ]
-    for (const exp of expected) {
-      const found = tagMap.get(exp.name)
-      if (!found || found.from !== exp.from || found.to !== exp.to) {
-        fail(label, `Maomao regression: tag '${exp.name}' expected ${exp.from}-${exp.to}`)
+    if (config.assetVersion === '2026.12.25-v1') {
+      if (frames.length !== 24) fail(label, `Maomao v1 regression: expected 24 frames, got ${frames.length}`)
+      const expected = [
+        { name: 'idle', from: 0, to: 3 },
+        { name: 'walk', from: 4, to: 11 },
+        { name: 'shy', from: 12, to: 15 },
+        { name: 'roll', from: 16, to: 23 },
+      ]
+      for (const exp of expected) {
+        const found = tagMap.get(exp.name)
+        if (!found || found.from !== exp.from || found.to !== exp.to) {
+          fail(label, `Maomao v1 regression: tag '${exp.name}' expected ${exp.from}-${exp.to}`)
+        }
+      }
+    } else {
+      // Upgraded Maomao packs (P1+): keep base 4 tags and validate P1 locomotion tags when present
+      for (const reqBase of ['idle', 'walk', 'shy', 'roll']) {
+        if (!tagMap.has(reqBase)) {
+          fail(label, `Maomao ${config.assetVersion}: missing required base tag '${reqBase}'`)
+        }
+      }
+      const p1MinFrames = { run: 8, brake: 3, jump: 6, peek: 3, inspect: 4 }
+      for (const [tagName, minCount] of Object.entries(p1MinFrames)) {
+        const found = tagMap.get(tagName)
+        if (!found) continue
+        const count = found.to - found.from + 1
+        if (count < minCount) {
+          fail(label, `Maomao ${config.assetVersion}: P1 tag '${tagName}' needs >= ${minCount} frames, got ${count}`)
+        }
       }
     }
   }

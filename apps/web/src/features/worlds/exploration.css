@@ -14,6 +14,10 @@
   overflow-wrap: anywhere;
 }
 
+.exploration[data-acrobat-active='1'] {
+  min-height: min(68vh, 580px);
+}
+
 .exploration-head {
   display: flex;
   align-items: center;
@@ -373,6 +377,10 @@
   padding-top: 2px;
   border-top-color: transparent;
   background: transparent;
+}
+
+.exploration[data-companion-playground="1"] .exploration-dock {
+  z-index: auto;
 }
 
 .exploration-dock-inner {

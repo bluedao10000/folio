@@ -185,6 +185,28 @@ export interface CompanionRemoteBundleV1 {
   atlas: AsepriteAtlas
 }
 
+export type PlaygroundSceneId =
+  | 'pouch_leak'
+  | 'bubble_peek'
+  | 'dual_chase'
+  | 'still_life'
+  | 'tap_caught'
+  | 'off_duty_run'
+
+export type PlaygroundStagePhase =
+  | 'waiting'
+  | 'stirring'
+  | 'playing'
+  | 'afterglow'
+  | 'settling'
+  | 'paused'
+
+export interface ExplorationCompanionSignal {
+  kind: 'idle' | 'waiting' | 'completed' | 'suppressed'
+  seq: number
+  readingCooldownMs: number
+}
+
 export interface CompanionTestOverrides {
   enabled?: boolean
   allowlist?: string[]
@@ -196,11 +218,48 @@ export interface CompanionTestOverrides {
   forceConfigInvalid?: boolean | string[]
   disabledActions?: string[]
   speedScale?: number
+  playground?: boolean
+  playgroundSeed?: number
+  playgroundScene?: PlaygroundSceneId
+  playgroundDebug?: boolean
+}
+
+export interface PlaygroundRuntimeMetrics {
+  active: boolean
+  stage: PlaygroundStagePhase
+  sceneId: PlaygroundSceneId | null
+  anchorId: string | null
+  anchorZone: 'stage' | 'bubble' | 'corridor' | null
+  footX: number
+  footY: number
+  facing: Facing
+  action: string
+  clipped: boolean
+  propCount: number
+  propSignature: string
+  seed: number
+  layoutVersion: number
+  completedScenes: number
+  degradeReasons: string[]
+  runCycles: number
+  brakeCount: number
+  jumpCount: number
+  capabilities: {
+    hasWalk: boolean
+    hasRun: boolean
+    hasBrake: boolean
+    hasJump: boolean
+    hasPeek: boolean
+    hasInspect: boolean
+  }
 }
 
 export interface CompanionRuntimeMetrics {
   activeClocks: number
+  activeRafs: number
   renderedFrames: number
+  actorRedraws: number
+  effectRedraws: number
   packLoads: number
   decodedPacks: string[]
   lastEventKey: string | null
@@ -214,4 +273,5 @@ export interface CompanionRuntimeMetrics {
     characterKey: string
     conversationId: string
   }>
+  playground?: PlaygroundRuntimeMetrics
 }
