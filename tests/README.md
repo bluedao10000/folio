@@ -77,7 +77,7 @@ Ops 自建临时 PostgreSQL，邮件、排期和第三方身份服务用本地 f
 | ROOM-02 | `node apps/web/test/chat-companion-browser.mjs` | 验证别名、切人、旧请求晚到、收起、减动、静默、输入法、长对话、窄屏键盘、素材降级与停用。原悬浮层的文字避让用例改为检查局部舞台不相交、问 Folio 无画布 |
 | ROOM-03 | `node apps/web/test/episode-roleplay-browser.mjs` | 角色与分集入口、场次失效、游客登录恢复、草稿、超时及重试。延迟历史请求时不得先出现空白首轮输入框 |
 | ROOM-04 | `node apps/web/test/dynamic-suggestions-browser.mjs` | 问答话题与角色接话、迟到响应、换回答、静默、海报邀请和草稿保护 |
-| ROOM-05 | `node apps/web/test/companion-personalities-browser.mjs` | 18 位角色在 320、390、1280、1440 像素宽度下的专属按钮、道具和气泡像素、头部与身体点按、连点、触摸取消、键盘打招呼、读屏状态、切角、静默、减动及未配置角色回退。另用四轮对话检查情绪提示在切页后继续生效并正常结束 |
+| ROOM-05 | `node apps/web/test/companion-personalities-browser.mjs` | 18 位角色在 320、390、1280、1440 像素宽度下的专属按钮、透明彩色道具与气泡像素、道具加载失败后的文字交互、头部与身体点按、连点、触摸取消、键盘打招呼、读屏状态、切角、静默、减动及未配置角色回退。另用四轮对话检查情绪提示在切页后继续生效并正常结束 |
 
 ROOM-05 默认使用仓库内测试图集，角色目录、场景与回复均来自本地 HTTP 固定数据。有现成的 CDN 预览目录时，可加载实际图集并保存逐人截图和 `room-05.json`。目录须包含 `published/v1/companions/manifest.json` 和对应文件。运行中不向真实站点发消息。
 

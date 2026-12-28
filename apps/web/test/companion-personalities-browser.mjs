@@ -82,7 +82,7 @@ for (const r of roster) {
 const results = [], errors = [], sessions = new Map(), writes = []
 const quietText = '你先别说话，陪我一会。'
 const cueText = '你收到了那张纸条吗？'
-const mime = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' }
+const mime = { '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml' }
 
 const service = createServer(async (req, res) => {
   try {
@@ -158,6 +158,8 @@ const service = createServer(async (req, res) => {
 
 const stage = 'canvas[data-acrobat-stage]'
 const button = '.folio-acrobat-bar > button:first-child'
+const propIcon = button + ' img.folio-acrobat-icon'
+const artByCharacter = new Map()
 const snapshot = page => page.evaluate(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().actor)
 const capture = async (page, name) => {
   if (output) await page.screenshot({ path: join(output, name + '.png') })
@@ -183,22 +185,48 @@ async function expectRoom(page, r) {
   await page.getByRole('textbox', { name: '想对' + r.credit + '说什么？' }).waitFor()
   assert.equal((await snapshot(page)).speech, '', r.key + ' inherited a bubble')
   assert.equal((await page.locator(button).innerText()).trim(), r.action, r.key + ' has the wrong interaction')
+  if (r.key === genericKey) {
+    assert.equal(await page.locator(propIcon).count(), 0, 'Generic room borrowed a prop')
+    return
+  }
+  const icon = page.locator(propIcon)
+  await icon.waitFor()
+  assert.equal(await icon.getAttribute('alt'), '', 'The action name already describes the prop')
+  const art = await icon.evaluate(async img => {
+    await img.decode()
+    const { width, height } = img.getBoundingClientRect()
+    if (Math.min(width, height) < 20) throw new Error('Unreadable prop button ' + img.currentSrc)
+    // Compare decoded pictures, so two URLs pointing at identical art still fail.
+    // Use a CPU canvas throughout. Chrome can switch compositors between pages
+    // and round translucent edge pixels differently in otherwise identical art.
+    const sample = document.createElement('canvas')
+    sample.width = sample.height = 40
+    sample.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0, 40, 40)
+    return sample.toDataURL()
+  })
+  if (artByCharacter.has(r.key)) assert.ok(artByCharacter.get(r.key) === art, 'Changed prop for ' + r.key)
+  else {
+    assert.ok(![...artByCharacter.values()].includes(art), 'Reused prop for ' + r.key)
+    artByCharacter.set(r.key, art)
+  }
 }
 
 // Find the actual light bubble and ink on the canvas, without tying it to a
 // particular y-coordinate. A label behind the toolbar does not count.
 async function speech(page, prop = false) {
-  const frame = await page.locator(stage).evaluate(async (canvas, prop) => {
-    if (prop) window.__FOLIO_ACROBAT_DEBUG__.step(0.14)
+  const frame = await page.locator(stage).evaluate(async (canvas, { prop, propIcon }) => {
+    const icon = prop && document.querySelector(propIcon)
+    if (prop) {
+      await icon.decode()
+      window.__FOLIO_ACROBAT_DEBUG__.step(0.14)
+    }
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     const actor = window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().actor
     const rect = canvas.getBoundingClientRect()
     const bar = document.querySelector('.folio-acrobat-bar').getBoundingClientRect()
     const scale = canvas.width / rect.width
-    const icon = document.querySelector('.folio-acrobat-bar > button:first-child svg')
-    const [r, g, b] = getComputedStyle(icon).stroke.match(/\d+/g).map(Number)
     const { data, width } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
-    let rows = 0, ink = 0, underBar = 0, propPixels = 0, bottom = 0
+    let rows = 0, ink = 0, underBar = 0, bottom = 0
     for (let y = 0; y < actor.y * 0.7 * scale; y++) {
       let light = 0, dark = 0
       for (let x = 0; x < width; x++) {
@@ -208,23 +236,51 @@ async function speech(page, prop = false) {
         if (data[i] > 170 && data[i + 1] > 170 && data[i + 2] > 170) light++
         else if (data[i] < 130 && data[i + 1] < 130 && data[i + 2] < 130) dark++
       }
-      if (light >= 28 * scale) {
+      // Bright illustrated props can form a second group of light rows.
+      if (light >= 28 * scale && (rows < 14 || y / scale <= bottom + 3)) {
         rows++
         ink += dark
         bottom = y / scale
       }
     }
-    // Scan below the bubble, on either side of the actor. A floating prop
-    // can move well above shoulder height even on the shortest screen.
-    if (prop) for (let i = Math.ceil((bottom + 1) * scale) * width * 4; i < data.length; i += 4) {
-      if (data[i + 3] < 200 || Math.abs(i / 4 % width / scale - actor.x) < 24) continue
-      if (Math.abs(data[i] - r) + Math.abs(data[i + 1] - g) + Math.abs(data[i + 2] - b) < 10) propPixels++
+    const result = { speech: actor.speech, rows, ink, underBar, distance: actor.y - bottom }
+    if (!prop) return result
+
+    // Match the button art below the bubble on either side of the actor.
+    // Count each reference pixel only once. A flat tint or one particle
+    // cannot substitute for the illustrated object, even as it rotates.
+    const sample = document.createElement('canvas')
+    sample.width = sample.height = Math.round(40 * scale)
+    const ctx = sample.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(icon, 0, 0, sample.width, sample.height)
+    const ref = ctx.getImageData(0, 0, sample.width, sample.height).data
+    const bin = (p, i) => (p[i] >> 5) * 64 + (p[i + 1] >> 5) * 8 + (p[i + 2] >> 5)
+    const colors = new Uint32Array(512)
+    let opaque = 0, clear = 0, matched = 0, colored = 0
+    for (let i = 0; i < ref.length; i += 4) {
+      if (ref[i + 3] < 20) clear++
+      if (ref[i + 3] < 200) continue
+      opaque++
+      colors[bin(ref, i)]++
     }
-    return { speech: actor.speech, rows, ink, underBar, propPixels, distance: actor.y - bottom }
-  }, prop)
+    for (let i = Math.ceil((bottom + 1) * scale) * width * 4; i < data.length; i += 4) {
+      if (data[i + 3] < 200 || Math.abs(i / 4 % width / scale - actor.x) < 24) continue
+      const key = bin(data, i)
+      if (!colors[key]) continue
+      colors[key]--
+      matched++
+      const [r, g, b] = [data[i], data[i + 1], data[i + 2]]
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 20) colored++
+    }
+    return { ...result, opaque, clear, matched, colored }
+  }, { prop, propIcon })
   assert.ok(frame.speech && frame.rows >= 14 && frame.ink > 20 && !frame.underBar, JSON.stringify(frame))
   assert.ok(frame.distance < 180, 'Bubble too far above the actor ' + JSON.stringify(frame))
-  if (prop) assert.ok(frame.propPixels > 8, 'No visible prop ' + JSON.stringify(frame))
+  if (prop) {
+    assert.ok(frame.opaque > 80 && frame.clear > 50, 'Missing transparent prop art ' + JSON.stringify(frame))
+    assert.ok(frame.matched > frame.opaque * 0.5 && frame.colored > 8, 'No visible matching prop ' + JSON.stringify(frame))
+  }
   return frame.speech
 }
 
@@ -276,7 +332,6 @@ async function verifyCancelled(page) {
 
 async function interactions(page, r, mobile) {
   const primary = page.locator(button)
-  assert.equal(await primary.locator('svg[aria-hidden="true"]').count(), 1, r.key + ' missing prop icon')
   if (mobile && r === cast[0]) await verifyCancelled(page)
   const greeting = await tapHead(page, mobile)
   // Interleave the two controls. A shared double-tap counter would repeat
@@ -373,10 +428,24 @@ async function switchCharacters(page, origin, params) {
     await expectRoom(page, r)
     const expected = results.find(item => item.key === r.key)
     await page.locator(button).click()
-    assert.equal(await speech(page), expected.lines[0], r.key + ' resumed a stale interaction')
+    assert.equal(await speech(page, true), expected.lines[0], r.key + ' resumed a stale interaction')
     await page.getByRole('button', { name: '换一幕聊聊' }).click()
     await page.locator(stage).waitFor({ state: 'detached' })
   }
+}
+
+async function missingProp(page, origin, params) {
+  const r = cast[0]
+  await page.goto(origin + r.person.href + '?' + params)
+  await expectRoom(page, r)
+  const url = await page.locator(propIcon).evaluate(img => img.currentSrc)
+  await page.route(url, route => route.abort(), { times: 1 })
+  await page.reload()
+  await page.locator(stage + '[data-acrobat-sprite="ready"]').waitFor()
+  await page.locator(propIcon + '[hidden]').waitFor({ state: 'attached' })
+  await page.getByRole('button', { name: r.action }).click()
+  assert.equal(await speech(page), results.find(item => item.key === r.key).lines[0])
+  assert.equal(await page.locator('[data-acrobat-room] [role=status]').textContent(), (await snapshot(page)).speech)
 }
 
 let browser, page
@@ -421,10 +490,12 @@ try {
     if (width === 1440) {
       assert.equal(writes.length, 72)
       await quietContext(page, origin, params)
+      await missingProp(page, origin, params)
     }
     await page.close()
   }
   assert.deepEqual(errors, [])
+  assert.equal(artByCharacter.size, 18)
   assert.equal(results.length, 72)
   assert.equal(writes.length, 76)
   if (output) writeFileSync(join(output, 'room-05.json'), JSON.stringify({ mode: cdn ? 'local CDN' : 'fixture', results }, null, 2))

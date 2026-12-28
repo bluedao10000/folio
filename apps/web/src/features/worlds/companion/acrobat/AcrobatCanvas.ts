@@ -37,8 +37,8 @@ export class AcrobatCanvasRenderer {
     this.clips = sheet ? actorClips(sheet, atlas, pkg, disabled) : null
   }
 
-  setReaction(profile: CharacterReaction): void {
-    this.drawReaction = makeReactionProp(profile)
+  setReaction(profile: CharacterReaction, image: () => HTMLImageElement | null): void {
+    this.drawReaction = makeReactionProp(profile, image)
   }
 
   get hasWalk(): boolean {

@@ -5,6 +5,7 @@ import type { CompanionConversationTracker } from '../controller'
 import type { DecodedCompanionAssets } from '../registry'
 import { AcrobatCanvasRenderer } from './AcrobatCanvas'
 import { ChatAcrobatEngine } from './acrobat-engine'
+import { propImages } from './character-reactions'
 import { isAcrobatStageEnabled } from './eligibility'
 import { loadAcrobatPropAtlas } from './prop-atlas'
 import { bindStageInput } from './stage-interaction'
@@ -108,6 +109,7 @@ function RoomStage({
   const [flowerCount, setFlowerCount] = useState(() => Math.max(0, readPersistedPrefs(theme.id).flowers ?? 0))
   const [showToys, setShowToys] = useState(() => theme.kind !== 'basic' && (readPersistedPrefs(theme.id).showToys ?? true))
   const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const propRef = useRef<HTMLImageElement | null>(null)
   const moreRef = useRef<HTMLButtonElement | null>(null)
   const restoreFocus = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -297,7 +299,7 @@ function RoomStage({
     }, atlas, pkg, getCompanionTestOverrides()?.disabledActions)
     engine.setRollAvailable(renderer.hasRoll)
     engine.setWalkAvailable(renderer.hasWalk)
-    if (theme.reaction) renderer.setReaction(theme.reaction)
+    if (theme.reaction) renderer.setReaction(theme.reaction, () => propRef.current)
     const metrics = stageMetrics()
     const paint = () => {
       renderer.render(engine)
@@ -550,10 +552,9 @@ function RoomStage({
         ) : (
           <>
             {playful && <button type="button" className="folio-acrobat-pill" onClick={primary}>
-              {theme.reaction && <svg aria-hidden="true" className="folio-acrobat-icon" viewBox="0 0 24 24" width="16" height="16"
-                fill="none" stroke={theme.reaction.color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d={theme.reaction.icon}/>
-              </svg>}
+              {theme.reaction && <img ref={propRef} className="folio-acrobat-icon" alt="" draggable={false}
+                width="26" height="26" src={propImages[theme.reaction.prop]}
+                onError={event => { event.currentTarget.hidden = true }}/>}
               {theme.reaction?.label ?? (theme.kind === 'imperial' ? '拨玉佩' : theme.kind === 'apothecary' ? '抛药籽' : '打招呼')}
             </button>}
             <button type="button" className="folio-acrobat-pill" onClick={() => { setExpanded(false); setWide(v => !v) }}
