@@ -1,6 +1,7 @@
-import type { CompanionSpriteSheet } from '../room/renderer/ApothecaryCanvas'
+import type { CompanionSpriteSheet } from '../types'
 import type { ChatAcrobatEngine } from './acrobat-engine'
 import type { AcrobatPropAtlas, AcrobatPropId } from './prop-atlas'
+import { MAOMAO_APOTHECARY_THEME, type AcrobatThemePalette } from './themes'
 
 function clamp(v: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, v))
@@ -12,6 +13,9 @@ export class AcrobatCanvasRenderer {
   private dpr = 1
   private sprite: CompanionSpriteSheet | null = null
   private props: AcrobatPropAtlas | null = null
+  private palette: AcrobatThemePalette = MAOMAO_APOTHECARY_THEME.palette
+  private themeId = MAOMAO_APOTHECARY_THEME.id
+  private ambientOpacity = 1
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -26,6 +30,18 @@ export class AcrobatCanvasRenderer {
 
   setPropAtlas(atlas: AcrobatPropAtlas | null): void {
     this.props = atlas
+  }
+
+  setPalette(palette: AcrobatThemePalette, themeId?: string): void {
+    this.palette = palette
+    if (themeId) this.themeId = themeId
+  }
+
+  /** Smoothly softens side shelves, curtains, and edge toys during multi-turn reading/scrolling. */
+  setAmbientOpacity(target: number): void {
+    const clamped = clamp(target, 0.35, 1)
+    this.ambientOpacity += (clamped - this.ambientOpacity) * 0.16
+    if (Math.abs(clamped - this.ambientOpacity) < 0.01) this.ambientOpacity = clamped
   }
 
   resize(width: number, height: number): void {
@@ -48,7 +64,9 @@ export class AcrobatCanvasRenderer {
     g.imageSmoothingEnabled = true
     g.imageSmoothingQuality = 'high'
 
-    // 1. Antique carved rosewood apothecary shelves (left & right ledges)
+    // 1. Antique carved rosewood apothecary shelves (softened automatically during dense multi-turn reading)
+    g.save()
+    g.globalAlpha = this.ambientOpacity
     for (const l of engine.ledges) {
       if (!l.visibleShelf) continue
       this.drawShelf(g, l.a, l.y, l.b - l.a, l.kind === 'top-perch')
@@ -64,13 +82,17 @@ export class AcrobatCanvasRenderer {
     for (const k of [1, 2]) {
       if (cover?.k !== k) this.drawCurtain(g, engine, k)
     }
+    g.restore()
 
     // 4. Maomao with full parabolic jump/coil/skid/settle/roll squash-stretch + ledge drop shadow!
     this.drawMaomao(g, engine)
 
     // Hiding curtain drawn over Maomao so she genuinely peeks out from behind the silk!
     if (cover && (cover.k === 1 || cover.k === 2)) {
+      g.save()
+      g.globalAlpha = Math.max(0.75, this.ambientOpacity)
       this.drawCurtain(g, engine, cover.k)
+      g.restore()
     }
 
     // 5. Draggable hand-woven bamboo tray (soft sage cushion / hard plum drum) & spirit seed / peony flower
@@ -91,7 +113,7 @@ export class AcrobatCanvasRenderer {
       const l = engine.ledges[engine.actor.tk] ?? engine.ledges[0]
       g.save()
       g.globalAlpha = (1 - f) * 0.85
-      g.strokeStyle = '#e8c47a'
+      g.strokeStyle = this.palette.rippleStroke
       g.lineWidth = 2.2
       g.beginPath()
       g.ellipse(engine.actor.tx, l.y - 3, 10 + 22 * f, 4 + 9 * f, 0, 0, Math.PI * 2)
@@ -182,22 +204,44 @@ export class AcrobatCanvasRenderer {
       g.translate(cw * 0.45 + Math.sin(engine.toys.dollAngle) * 12, -ch * 0.52)
       g.rotate(engine.toys.dollAngle * 1.1)
       g.fillStyle = 'rgba(14, 24, 28, 0.44)'
-      // Head & tiny ears shadow
-      g.beginPath()
-      g.arc(0, -13, 10.5, 0, Math.PI * 2)
-      g.fill()
-      g.beginPath()
-      g.ellipse(-6, -23, 3.8, 5.5, -0.45, 0, Math.PI * 2)
-      g.ellipse(6, -23, 3.8, 5.5, 0.45, 0, Math.PI * 2)
-      g.fill()
-      // Flared herb doll skirt shadow
-      g.beginPath()
-      g.moveTo(-8, -3)
-      g.lineTo(8, -3)
-      g.lineTo(14, 20)
-      g.lineTo(-14, 20)
-      g.closePath()
-      g.fill()
+      if (this.themeId === 'imperial-jinshi') {
+        // Ornate circular jade medallion + silk knot & flowing tassel shadow on Jinshi's indigo curtain!
+        g.beginPath()
+        g.arc(0, -10, 11, 0, Math.PI * 2)
+        g.fill()
+        g.globalCompositeOperation = 'destination-out'
+        g.beginPath()
+        g.arc(0, -10, 3.5, 0, Math.PI * 2)
+        g.fill()
+        g.globalCompositeOperation = 'source-over'
+        g.beginPath()
+        g.ellipse(0, 5, 6.5, 4, 0, 0, Math.PI * 2)
+        g.fill()
+        g.beginPath()
+        g.moveTo(-3.5, 9)
+        g.lineTo(3.5, 9)
+        g.lineTo(6, 26)
+        g.lineTo(-6, 26)
+        g.closePath()
+        g.fill()
+      } else {
+        // Head & tiny ears shadow
+        g.beginPath()
+        g.arc(0, -13, 10.5, 0, Math.PI * 2)
+        g.fill()
+        g.beginPath()
+        g.ellipse(-6, -23, 3.8, 5.5, -0.45, 0, Math.PI * 2)
+        g.ellipse(6, -23, 3.8, 5.5, 0.45, 0, Math.PI * 2)
+        g.fill()
+        // Flared herb doll skirt shadow
+        g.beginPath()
+        g.moveTo(-8, -3)
+        g.lineTo(8, -3)
+        g.lineTo(14, 20)
+        g.lineTo(-14, 20)
+        g.closePath()
+        g.fill()
+      }
       g.restore()
     }
 
@@ -543,8 +587,8 @@ export class AcrobatCanvasRenderer {
       badgeW,
       badgeH,
       5,
-      tr.soft ? 'rgba(34, 78, 62, 0.92)' : 'rgba(116, 40, 56, 0.92)',
-      '#dfc084',
+      tr.soft ? this.palette.sealSoftBg : this.palette.sealHardBg,
+      this.palette.sealBorder,
       1.2,
     )
     g.fillStyle = '#faf0d7'
@@ -689,9 +733,9 @@ export class AcrobatCanvasRenderer {
       g.moveTo(0, -7)
       g.bezierCurveTo(5.5, -5, 5.5, 4, 0, 7.5)
       g.bezierCurveTo(-5.5, 4, -5.5, -5, 0, -7)
-      g.fillStyle = '#f5b8a4'
+      g.fillStyle = this.palette.petalFill
       g.fill()
-      g.strokeStyle = '#7c403c'
+      g.strokeStyle = this.palette.petalStroke
       g.lineWidth = 1
       g.stroke()
       g.restore()
@@ -734,13 +778,13 @@ export class AcrobatCanvasRenderer {
     g.shadowBlur = 10
     g.shadowOffsetY = 3
     const bgGrad = g.createLinearGradient(0, y, 0, y + h)
-    bgGrad.addColorStop(0, '#fcf4e1')
-    bgGrad.addColorStop(1, '#f3e3c2')
-    this.roundBox(g, x, y, w, h, 14, bgGrad, '#3d2825', 1.7)
+    bgGrad.addColorStop(0, this.palette.bubbleBgTop)
+    bgGrad.addColorStop(1, this.palette.bubbleBgBottom)
+    this.roundBox(g, x, y, w, h, 14, bgGrad, this.palette.bubbleBorder, 1.7)
     g.restore()
 
-    // Subtle inner antique-gold hairline border matching apothecary theme
-    this.roundBox(g, x + 2.5, y + 2.5, w - 5, h - 5, 11.5, undefined, 'rgba(196, 152, 88, 0.55)', 1)
+    // Subtle inner antique-gold hairline border matching character theme
+    this.roundBox(g, x + 2.5, y + 2.5, w - 5, h - 5, 11.5, undefined, this.palette.bubbleInnerBorder, 1)
 
     // Tiny inked speech pointer tail aiming toward Maomao
     g.beginPath()
@@ -748,9 +792,9 @@ export class AcrobatCanvasRenderer {
     g.lineTo(tailX, y + h + 6)
     g.lineTo(tailX + 5, y + h - 1)
     g.closePath()
-    g.fillStyle = '#f3e3c2'
+    g.fillStyle = this.palette.bubbleBgBottom
     g.fill()
-    g.strokeStyle = '#3d2825'
+    g.strokeStyle = this.palette.bubbleBorder
     g.lineWidth = 1.6
     g.beginPath()
     g.moveTo(tailX - 5, y + h)
@@ -758,7 +802,7 @@ export class AcrobatCanvasRenderer {
     g.lineTo(tailX + 5, y + h)
     g.stroke()
 
-    g.fillStyle = '#3d2522'
+    g.fillStyle = this.palette.bubbleText
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.fillText(a.text, x + w / 2, y + h / 2 + 0.5, w - 16)

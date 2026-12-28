@@ -88,12 +88,14 @@ final class CompanionAcrobatEngine {
 
   private(set) var width: CGFloat = 390
   private(set) var height: CGFloat = 760
+  private(set) var lastComposerTopY: CGFloat? = nil
   private(set) var trayHalfW: CGFloat = 46
   private(set) var ledges: [AcrobatLedgeSpec] = []
   private(set) var time: Double = 0
   var calm = false
   var showToys = true
   var quietTyping = false
+  var theme: CompanionAcrobatTheme = .maomao
 
   // Maomao actor state
   private(set) var x: CGFloat = 120
@@ -185,9 +187,11 @@ final class CompanionAcrobatEngine {
   private(set) var minVisitedY: CGFloat = .greatestFiniteMagnitude
   private(set) var maxVisitedY: CGFloat = 0
 
-  init(size: CGSize = CGSize(width: 390, height: 760), seed: UInt32 = 20261227, reducedMotion: Bool = false) {
+  init(size: CGSize = CGSize(width: 390, height: 760), seed: UInt32 = 20261227, reducedMotion: Bool = false, theme: CompanionAcrobatTheme = .maomao) {
     self.rngState = seed == 0 ? 0x9E37_79B9 : seed
     self.calm = reducedMotion
+    self.theme = theme
+    self.speech = theme.debutLine
     rebuildLedges(size: size)
     resetWorld()
   }
@@ -205,20 +209,34 @@ final class CompanionAcrobatEngine {
     lo + (hi - lo) * nextRand()
   }
 
-  func rebuildLedges(size: CGSize) {
+  func rebuildLedges(size: CGSize, composerTopY: CGFloat? = nil) {
     let w = max(280, size.width)
-    let h = max(360, size.height)
-    guard abs(w - width) > 1 || abs(h - height) > 1 || ledges.isEmpty else { return }
+    let h = max(260, size.height)
+    let composerChanged: Bool = {
+      switch (composerTopY, lastComposerTopY) {
+      case let (a?, b?): return abs(a - b) > 2
+      case (nil, nil): return false
+      default: return true
+      }
+    }()
+    guard abs(w - width) > 1 || abs(h - height) > 1 || composerChanged || ledges.isEmpty else { return }
     let oldW = width
     width = w
     height = h
+    lastComposerTopY = composerTopY
     trayHalfW = w < 520 ? 44 : 56
 
-    let groundY = h - 78
-    let shelfLen = max(trayHalfW * 2 + 24, min(w * 0.42, 260))
-    let leftY = max(165, groundY - min(220, h * 0.29))
-    let rightY = max(125, leftY - min(115, h * 0.16))
-    let topY = max(72, rightY - 68)
+    // Anchor Ground Ledge 0 directly to live ConversationComposer top rim (adapts smoothly to iOS soft keyboard & multiline composer!)
+    let fallbackGroundY = h - 78
+    let groundY: CGFloat = {
+      guard let ct = composerTopY, ct >= 150, ct <= h - 20 else { return fallbackGroundY }
+      return ct - 4
+    }()
+    let shelfLen = max(trayHalfW * 2 + 16, min(w * 0.36, 220))
+    let availableAbove = max(140, groundY - 76)
+    let leftY = max(135, min(groundY - 72, groundY - min(185, availableAbove * 0.38)))
+    let rightY = max(108, min(leftY - 38, groundY - min(250, availableAbove * 0.56)))
+    let topY = max(64, rightY - 56)
     let topHalf = min(w * 0.25, 140)
 
     ledges = [
@@ -329,7 +347,7 @@ final class CompanionAcrobatEngine {
     burst(x: seedX, y: seedY, count: 12, colorHex: 0xFFF3A1, speed: 155)
     nextActTime = time
     callUntil = 0
-    if wasFlower { learnLevel = 0; say("再来一颗！") } else { say("飞起来啦！") }
+    if wasFlower { learnLevel = 0; say(theme.tossAgainLine) } else { say(theme.tossSeedLine) }
   }
 
   func flipTray() {
@@ -355,7 +373,7 @@ final class CompanionAcrobatEngine {
     hidingLedge = nil
     coilState = nil
     nextActTime = time
-    say("来啦！", duration: 1.1)
+    say(theme.calledLine, duration: 1.1)
   }
 
   func tease() {
@@ -365,11 +383,11 @@ final class CompanionAcrobatEngine {
       reactTime = time
       nextActTime = time + 0.9
       burst(x: x, y: y - 64, count: 10, colorHex: 0xFFE59B)
-      say("被你发现了！")
+      say(theme.foundHidingLine)
       return
     }
     guard jumpState == nil && coilState == nil && skidState == nil && tumbleStart == nil else {
-      say("等我一下！", duration: 0.9)
+      say(theme.teaseBusyLine, duration: 0.9)
       return
     }
     let l = ledges[base]
@@ -381,12 +399,12 @@ final class CompanionAcrobatEngine {
     if !calm && (time - lastTapTime) < 1.6 && room > 42 {
       startRoll(dir: dir, length: min(74, room))
       lastTapTime = -9
-      say("就这一次哦！", duration: 1.3)
+      say(theme.rollLine, duration: 1.3)
     } else {
       lastTapTime = time
       reactTime = time
       nextActTime = time + 0.85
-      say("在研究药草呢。", duration: 1.3)
+      say(theme.teaseLine, duration: 1.3)
     }
   }
 
@@ -395,7 +413,7 @@ final class CompanionAcrobatEngine {
     let nextK = base == 0 ? 1 : (base == 1 ? 2 : 1)
     let l = ledges[nextK]
     jump(to: (l.a + l.b) * 0.5, ledge: nextK)
-    say("让我听听看！", duration: 1.4)
+    say(theme.chatSentLine, duration: 1.4)
   }
 
   private func startRoll(dir: CGFloat, length: CGFloat) {
@@ -411,20 +429,20 @@ final class CompanionAcrobatEngine {
   func toggleLamp() {
     lampLit.toggle()
     burst(x: lampX, y: lampY - 6, count: lampLit ? 10 : 4, colorHex: 0xF4FF78, speed: 85)
-    say(lampLit ? "灯亮了，影子回来了。" : "灯灭了，影子藏起来咯。")
+    say(lampLit ? theme.lampOnLine : theme.lampOffLine)
   }
 
   func spinWindmill() {
     millSpeed = -9.2
     dollAngVel -= 3.2
     burst(x: millX, y: millY - 6, count: 9, colorHex: 0xFFE3A8, speed: 105)
-    say("借点风来！", duration: 1.4)
+    say(theme.windmillLine, duration: 1.4)
   }
 
   func nudgeDoll() {
     dollAngVel += (nextRand() > 0.5 ? 1 : -1) * 3.2
     burst(x: dollX, y: dollY, count: 6, colorHex: 0xFFCF7D, speed: 80)
-    if lampLit { say("影子在点头！", duration: 1.3) }
+    if lampLit { say(theme.dollLine, duration: 1.3) }
   }
 
   // ---- Selective Hit Testing (keeps ScrollView & Composer 100% pass-through!) ----
@@ -439,13 +457,13 @@ final class CompanionAcrobatEngine {
     if let moth, hypot(moth.x - pt.x, moth.y - pt.y) < 30 {
       return .moth
     }
+    if abs(pt.x - x) < 42 && pt.y > y - 108 && pt.y < y + 8 {
+      return .cat
+    }
     if showToys {
       if hypot(lampX - pt.x, lampY - pt.y) < 26 { return .lamp }
       if hypot(dollX - pt.x, dollY - pt.y) < 28 { return .doll }
       if hypot(millX - pt.x, millY - pt.y) < 30 { return .windmill }
-    }
-    if abs(pt.x - x) < 42 && pt.y > y - 108 && pt.y < y + 8 {
-      return .cat
     }
     for l in ledges where l.visibleShelf {
       if pt.x >= l.a && pt.x <= l.b && abs(pt.y - l.y) <= 20 {
@@ -646,7 +664,7 @@ final class CompanionAcrobatEngine {
           seedOpenTime = time
           flowers += 1
           burst(x: seedX, y: seedY, count: 26, colorHex: 0xFFAE95, speed: 210)
-          say("真的开花了！", duration: 2.0)
+          say(theme.bloomLine, duration: 2.0)
         }
       }
       return
@@ -919,7 +937,7 @@ final class CompanionAcrobatEngine {
     if called && dist < 18 {
       callUntil = 0
       nextActTime = time + 0.35
-      say("抓到你啦！", duration: 0.9)
+      say(theme.caughtLine, duration: 0.9)
     }
   }
 

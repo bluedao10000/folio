@@ -12,7 +12,7 @@ import { Speaker } from './conversation'
 import { isMood, type Mood } from './roleplay-mood'
 import { explorationSessionId } from '@anime/shared/exploration'
 import type { WorldOverview } from '@anime/shared/knowledge'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { submitOnEnter } from './chat-composer'
 import { readRoleplayWorkContext, type RoleplayWorkContext } from './episode-roleplay-context'
@@ -22,7 +22,9 @@ import { ChatCompanion } from './companion/ChatCompanion'
 import { CompanionConversationTracker } from './companion/controller'
 import { resolveCompanionIdentity } from './companion/identity'
 import { matchCompanionTurn } from './companion/turn-adapter'
-import { ChatAcrobatStage, isAcrobatStageEnabled } from './companion/acrobat/ChatAcrobatStage'
+import { isAcrobatStageEnabled } from './companion/acrobat/eligibility'
+
+const LazyChatAcrobatStage = lazy(() => import('./companion/acrobat/ChatAcrobatStage'))
 import { ViewportImage } from '../../lib/viewport-image'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import './episode-roleplay.css'
@@ -440,8 +442,10 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
     sceneCharacter: scene.character,
     cast: placement?.world.characters ?? companion?.fallbackCast,
   })
+  const [clientMounted, setClientMounted] = useState(false)
+  useEffect(() => { setClientMounted(true) }, [])
   const acrobatAssetKey = resolvedRoomIdentity?.assetKey ?? (scene.character ? `${work}/${scene.character}` : '')
-  const acrobatActive = Boolean(canSpeak && !current?.revisionChanged && acrobatAssetKey && isAcrobatStageEnabled(acrobatAssetKey))
+  const acrobatActive = Boolean(clientMounted && canSpeak && !current?.revisionChanged && acrobatAssetKey && isAcrobatStageEnabled(acrobatAssetKey))
   const formRef = useRef<HTMLFormElement>(null)
   const nextTurn = latestSpeechTurn(turns)
   const nextKey = current?.id && nextTurn
@@ -649,14 +653,18 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
       const composer = renderComposer(companionNode)
       return <>
       {acrobatActive && companionVisible && (
-        <ChatAcrobatStage
-          assetKey={acrobatAssetKey}
-          characterName={name}
-          composerRef={formRef}
-          quietTyping={Boolean(stage?.keyboardOpen)}
-          replyTick={turns.length}
-          replyMood={turns.at(-1)?.mood}
-        />
+        <Suspense fallback={null}>
+          <LazyChatAcrobatStage
+            assetKey={acrobatAssetKey}
+            characterName={name}
+            composerRef={formRef}
+            quietTyping={Boolean(stage?.keyboardOpen)}
+            hasConversation={turns.length > 0}
+            readingHistory={Boolean(stage?.readingHistory)}
+            replyTick={turns.length}
+            replyMood={turns.at(-1)?.mood}
+          />
+        </Suspense>
       )}
       <div className="episode-roleplay-turns" role="log" aria-live="polite">
         {turns.filter(item => item.text || item.answer).map(item => <div key={item.id}>

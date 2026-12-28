@@ -301,6 +301,13 @@ private struct ThreadFrames: PreferenceKey {
   }
 }
 
+private struct ComposerTopKey: PreferenceKey {
+  static let defaultValue: CGFloat? = nil
+  static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+    if let next = nextValue() { value = next }
+  }
+}
+
 extension View {
   func conversationTurn(_ id: String) -> some View {
     background {
@@ -330,9 +337,10 @@ struct ConversationThread<Content: View, Composer: View>: View {
   @State private var previous = CGRect.zero
   @State private var previousViewport: CGFloat = 0
   @State private var pinned: String?
+  @State private var composerTopY: CGFloat? = nil
 
   var body: some View {
-    let usesAcrobat = companion.map { CompanionRoomEligibility.isSupported($0.key) } ?? false
+    let usesAcrobat = companion.map { CompanionAcrobatTheme.isSupported($0.key) } ?? false
     ZStack {
       VStack(spacing: 0) {
         GeometryReader { viewport in
@@ -399,11 +407,26 @@ struct ConversationThread<Content: View, Composer: View>: View {
         }
         VStack(alignment: .leading, spacing: 6) { composer }
           .frame(maxWidth: 680).padding(.horizontal, 12).padding(.vertical, 6)
+          .background {
+            GeometryReader { proxy in
+              Color.clear.preference(key: ComposerTopKey.self, value: proxy.frame(in: .named("folio-chat-stage")).minY)
+            }
+          }
       }
       if let companion, usesAcrobat {
-        CompanionAcrobatOverlay(context: companion, readingHistory: away && !follow, sentTick: sent)
-          .id(companion.key)
+        CompanionAcrobatOverlay(
+          context: companion,
+          readingHistory: away && !follow,
+          hasConversation: latest != nil,
+          composerTopY: composerTopY,
+          sentTick: sent
+        )
+        .id(companion.key)
       }
+    }
+    .coordinateSpace(name: "folio-chat-stage")
+    .onPreferenceChange(ComposerTopKey.self) { nextY in
+      composerTopY = nextY
     }
     .frame(maxWidth: .infinity)
     .background(ink.ignoresSafeArea()).buttonStyle(.plain)

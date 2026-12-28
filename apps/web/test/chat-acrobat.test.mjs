@@ -99,4 +99,47 @@ test('ChatAcrobatEngine full-screen multi-ledge leaping, skidding, rolling, toys
     engine.tossSeed()
     assert.equal(engine.seed.floor, -1)
   })
+
+  await t.test('supports Jinshi imperial theme with character-authentic lines & multi-ledge jumps', () => {
+    const engine = new ChatAcrobatEngine({
+      viewport: { width: 1280, height: 860, composerTopY: 740, headerTopY: 96 },
+      seed: 99,
+      theme: {
+        id: 'imperial-jinshi',
+        assetKey: 'apothecary-diaries-s3-2026/jinshi',
+        workSlug: 'apothecary-diaries-s3-2026',
+        characterSlug: 'jinshi',
+        displayName: '壬氏',
+        toysLabel: '宫廷雅物',
+        productionReady: true,
+        loadPropAtlasSource: async () => ({ url: '', frames: {} }),
+        palette: {
+          bubbleBgTop: '#f8f4fc', bubbleBgBottom: '#ebe2f5', bubbleBorder: '#322844',
+          bubbleInnerBorder: 'rgba(176,152,206,0.58)', bubbleText: '#2c223c',
+          rippleStroke: '#c9b4ec', sealSoftBg: 'rgba(66,56,108,0.92)',
+          sealHardBg: 'rgba(156,106,36,0.92)', sealBorder: '#e2cc92',
+          petalFill: '#d9c2f0', petalStroke: '#5b467a',
+        },
+        locomotion: { maxSpeedDesktop: 445, maxSpeedMobile: 335, jumpGravity: 2020, hideWeight: 0.14, rollWeight: 0.12 },
+        lines: {
+          debut: '失礼了…这枚月华珠倒是颇有趣味。', tossSeed: '接稳了。', tossAgain: '再来一次也无妨。',
+          trayFlipBounce: '呵，弹得倒挺高。', trayHardBounce: '嗯？换了金鼓面么。', traySoftLand: '稳稳落下了…',
+          bloom: '紫牡丹开了，倒配此景。', sneeze: '咳…花香太浓了。', called: '这就过去。', caught: '抓到你了。',
+          teaseGrounded: '别乱动本官的衣袖。', teaseBusy: '且慢，先让我落脚！', doubleTapRoll: '仅此一次，不可外传！',
+          foundHiding: '咳…你何时看穿的？', perchHigh: '登高望远，心境清朗不少。',
+          lampOn: '宫灯一亮，玉佩的影子也清晰了。', lampOff: '灯影暗下，倒添几分静谧。',
+          windmillSpin: '清风徐来，折鹤飞过去啦！', dollNudge: '玉佩晃得可真欢。',
+          chatSent: ['且听你细说。'], chatReply: ['话已至此，可还满意？'], chatReplyBashful: '别、别突然这么说啊……',
+        },
+      },
+    })
+    assert.ok(engine.actor.text.includes('月华珠'))
+    engine.toggleLamp()
+    assert.ok(engine.actor.text.includes('灯影暗下'))
+    engine.toggleLamp()
+    assert.ok(engine.actor.text.includes('玉佩的影子'))
+    engine.callToPoint(640, 3)
+    for (let i = 0; i < 160; i++) engine.step(0.025)
+    assert.ok(engine.getDebugSnapshot().stats.visitedLedges.includes(3))
+  })
 })

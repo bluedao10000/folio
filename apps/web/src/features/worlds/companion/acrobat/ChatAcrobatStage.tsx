@@ -3,32 +3,39 @@ import { createPortal } from 'react-dom'
 import {
   COMPANION_HIDDEN_STORAGE_KEY,
   isLoopbackHost,
-  readCompanionFeatureConfig,
   readCompanionHidden,
   writeCompanionHidden,
 } from '../config'
 import { loadAndDecodeCompanionPack } from '../registry'
 import { AcrobatCanvasRenderer } from './AcrobatCanvas'
 import { ChatAcrobatEngine, type AcrobatViewportHints } from './acrobat-engine'
-import { getAcrobatPropAtlas } from './prop-atlas'
+import { isAcrobatStageEnabled } from './eligibility'
+import { loadAcrobatPropAtlas } from './prop-atlas'
+import { getAcrobatTheme } from './themes'
 import type { AcrobatDebugSnapshot } from './types'
 import './chat-acrobat.css'
+
+export { isAcrobatStageEnabled } from './eligibility'
 
 export type ChatAcrobatStageProps = {
   assetKey: string
   characterName: string
-  /** Composer dock ref used to align Ground Ledge 0 right along the composer rim! */
+  /** Composer dock ref used to align Ground Ledge 0 right along the composer rim. */
   composerRef?: React.RefObject<HTMLElement | null>
-  /** Header ref used to align Top Perch Ledge 3 gracefully near the top of the chat! */
+  /** Header ref used to align Top Perch Ledge 3 gracefully near the top of the chat. */
   headerRef?: React.RefObject<HTMLElement | null>
   /** True when user is typing in composer or has text selection active. */
   quietTyping?: boolean
+  /** True once chat thread contains messages so side shelves/toys soften for comfortable reading. */
+  hasConversation?: boolean
+  /** True while reader scrolled up into chat history. */
+  readingHistory?: boolean
   /** Incremented when user sends a chat turn. */
   sentTick?: number
   /** Latest reply mood to trigger celebratory reactions. */
   replyTick?: number
   replyMood?: string
-  /** Inline toolbar portal target (optional); if omitted, renders a compact floating pill bar at bottom-right. */
+  /** Inline toolbar portal target (optional). */
   controlsSlot?: React.ReactNode
 }
 
@@ -46,6 +53,36 @@ declare global {
       nudgeDoll: () => void
     }
   }
+}
+
+type PersistedAcrobatPrefs = {
+  showToys?: boolean
+  traySoft?: boolean
+  flowers?: number
+}
+
+function prefsStorageKey(themeId: string): string {
+  return `folio.acrobat.prefs.${themeId}`
+}
+
+function readPersistedPrefs(themeId: string): PersistedAcrobatPrefs {
+  if (typeof window === 'undefined') return {}
+  try {
+    const raw = window.localStorage.getItem(prefsStorageKey(themeId))
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as PersistedAcrobatPrefs
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function writePersistedPrefs(themeId: string, patch: PersistedAcrobatPrefs): void {
+  if (typeof window === 'undefined') return
+  try {
+    const prev = readPersistedPrefs(themeId)
+    window.localStorage.setItem(prefsStorageKey(themeId), JSON.stringify({ ...prev, ...patch }))
+  } catch {}
 }
 
 function isInteractiveChatElement(target: EventTarget | null): boolean {
@@ -73,38 +110,27 @@ function readAcrobatSeed(): number {
   return 20261227
 }
 
-export function isAcrobatStageEnabled(assetKey: string): boolean {
-  if (assetKey !== 'apothecary-diaries-s3-2026/maomao') return false
-  const cfg = readCompanionFeatureConfig()
-  if (!cfg.enabled || !cfg.allowlist.includes(assetKey)) return false
-  if (cfg.source === 'test-override' || cfg.playgroundScene !== null) return false
-  if (typeof window !== 'undefined' && isLoopbackHost()) {
-    try {
-      const params = new URLSearchParams(window.location.search)
-      const q = params.get('acrobat')
-      if (q === '0' || q === 'false') return false
-      if (params.has('companionScene') || params.get('companionPlayground') === '0') return false
-    } catch {}
-  }
-  return true
-}
-
 export function ChatAcrobatStage({
   assetKey,
   characterName,
   composerRef,
   headerRef,
   quietTyping = false,
+  hasConversation = false,
+  readingHistory = false,
   sentTick = 0,
   replyTick = 0,
   replyMood,
 }: ChatAcrobatStageProps) {
-  const enabled = isAcrobatStageEnabled(assetKey)
+  const theme = getAcrobatTheme(assetKey)
+  const enabled = Boolean(theme) && isAcrobatStageEnabled(assetKey)
+  const themeId = theme?.id ?? 'default'
+
   const [hidden, setHidden] = useState(() => readCompanionHidden())
   const [soundOn, setSoundOn] = useState(false)
-  const [traySoft, setTraySoft] = useState(true)
-  const [flowerCount, setFlowerCount] = useState(0)
-  const [showToys, setShowToys] = useState(true)
+  const [traySoft, setTraySoft] = useState(() => readPersistedPrefs(themeId).traySoft ?? true)
+  const [flowerCount, setFlowerCount] = useState(() => Math.max(0, readPersistedPrefs(themeId).flowers ?? 0))
+  const [showToys, setShowToys] = useState(() => readPersistedPrefs(themeId).showToys ?? true)
   const [mounted, setMounted] = useState(false)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -113,6 +139,14 @@ export function ChatAcrobatStage({
   const audioRef = useRef<AudioContext | null>(null)
   const soundOnRef = useRef(soundOn)
   soundOnRef.current = soundOn
+
+  // Reading & interaction refs for smooth ambient fade in long multi-turn chats
+  const hasConversationRef = useRef(hasConversation)
+  hasConversationRef.current = hasConversation
+  const readingHistoryRef = useRef(readingHistory)
+  readingHistoryRef.current = readingHistory
+  const lastScrollMsRef = useRef(0)
+  const lastInteractMsRef = useRef(0)
 
   useEffect(() => {
     setMounted(true)
@@ -123,14 +157,15 @@ export function ChatAcrobatStage({
     return () => window.removeEventListener('storage', onStorage)
   }, [])
 
-  // Measure live DOM ledges (composer border rim + chat card roof) so Maomao literally runs & leaps over the real chat UI!
+  // Measure live DOM ledges using visualViewport so Safari address bar & soft keyboards stay aligned!
   function measureViewport(): AcrobatViewportHints {
-    const w = window.innerWidth
-    const h = window.innerHeight
+    const vv = window.visualViewport
+    const w = vv ? Math.round(vv.width) : window.innerWidth
+    const h = vv ? Math.round(vv.height) : window.innerHeight
     const compRect = composerRef?.current?.getBoundingClientRect()
     const headRect = headerRef?.current?.getBoundingClientRect()
     const composerTopY =
-      compRect && compRect.height > 20 && compRect.top >= 220 && compRect.top <= h - 36
+      compRect && compRect.height > 20 && compRect.top >= 180 && compRect.top <= h - 24
         ? compRect.top - 4
         : h * 0.84
     const headerTopY =
@@ -141,7 +176,7 @@ export function ChatAcrobatStage({
   }
 
   useEffect(() => {
-    if (!mounted || !enabled || hidden) return
+    if (!mounted || !enabled || hidden || !theme) return
     const canvas = canvasRef.current
     if (!canvas) return
 
@@ -169,30 +204,41 @@ export function ChatAcrobatStage({
       } catch {}
     }
 
+    const persisted = readPersistedPrefs(theme.id)
     const engine = new ChatAcrobatEngine({
       viewport: measureViewport(),
       seed: readAcrobatSeed(),
       reducedMotion,
-      showToys,
+      showToys: persisted.showToys ?? showToys,
+      theme,
       callbacks: {
         onSound: playTone,
         onStateChange: () => {
           setTraySoft(engine.tray.soft)
           setFlowerCount(engine.flowers)
+          writePersistedPrefs(theme.id, {
+            traySoft: engine.tray.soft,
+            flowers: engine.flowers,
+          })
         },
       },
     })
+    if (persisted.traySoft === false) engine.tray.soft = false
+    if (typeof persisted.flowers === 'number' && persisted.flowers > 0) engine.flowers = persisted.flowers
+
     let alive = true
     const renderer = new AcrobatCanvasRenderer(canvas)
+    renderer.setPalette(theme.palette, theme.id)
     renderer.resize(engine.W, engine.H)
-    const propAtlas = getAcrobatPropAtlas(() => {
-      if (alive) renderer.render(engine)
+    loadAcrobatPropAtlas(theme, atlas => {
+      if (!alive) return
+      renderer.setPropAtlas(atlas)
+      renderer.render(engine)
     })
-    renderer.setPropAtlas(propAtlas)
     engineRef.current = engine
     rendererRef.current = renderer
 
-    // Load Folio's approved 24-frame Maomao pack (NEVER prototype base64 sprites!)
+    // Load Folio's approved character sprite pack lazily
     const abort = new AbortController()
     void loadAndDecodeCompanionPack(assetKey, abort.signal)
       .then(decoded => {
@@ -224,6 +270,7 @@ export function ChatAcrobatStage({
       if (isInteractiveChatElement(ev.target) || hasActiveTextSelection()) return
       const hit = engine.pointerDown(ev.clientX, ev.clientY)
       if (!hit) return
+      lastInteractMsRef.current = performance.now()
       if (hit.kind === 'seed' || hit.kind === 'tray') {
         activePointerId = ev.pointerId
         dragHist = [[ev.clientX, ev.clientY, ev.timeStamp]]
@@ -237,6 +284,11 @@ export function ChatAcrobatStage({
       while (dragHist.length > 2 && ev.timeStamp - dragHist[0][2] > 90) dragHist.shift()
       engine.pointerMove(ev.clientX, ev.clientY)
       ev.preventDefault()
+    }
+
+    // Touch scroll guard for mobile Safari & WeChat WebView: only block vertical scroll while actively dragging seed/tray
+    const onTouchMove = (ev: TouchEvent) => {
+      if (activePointerId !== null) ev.preventDefault()
     }
 
     const finishDrag = (ev: PointerEvent, cancel: boolean) => {
@@ -264,20 +316,28 @@ export function ChatAcrobatStage({
       engine.resize(next)
       renderer.resize(engine.W, engine.H)
     }
-    // Keep ground ledge aligned if page scrolls slightly on character page!
+
     const onScroll = () => {
+      lastScrollMsRef.current = performance.now()
       const next = measureViewport()
       if (Math.abs(next.composerTopY! - engine.ledges[0].y) > 4) {
         engine.resize(next)
       }
     }
 
+    const composerEl = composerRef?.current
+    const ro = typeof ResizeObserver !== 'undefined' && composerEl ? new ResizeObserver(onResize) : null
+    if (ro && composerEl) ro.observe(composerEl)
+
     window.addEventListener('pointerdown', onPointerDown, { passive: false })
     window.addEventListener('pointermove', onPointerMove, { passive: false })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
     window.addEventListener('resize', onResize)
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.visualViewport?.addEventListener('resize', onResize)
+    window.visualViewport?.addEventListener('scroll', onScroll)
 
     if (isLoopbackHost()) {
       window.__FOLIO_ACROBAT_DEBUG__ = {
@@ -308,6 +368,18 @@ export function ChatAcrobatStage({
       if (!document.hidden) {
         const dt = lastMs ? Math.min(0.055, Math.max(0.001, (now - lastMs) / 1000)) : 1 / 60
         lastMs = now
+        // Soften side shelves & toys gracefully while scrolling or reading multi-turn messages,
+        // snapping back to crisp 1.0 whenever user interacts directly with toys or in fresh empty state!
+        const scrollingNow = now - lastScrollMsRef.current < 1600
+        const interactedRecently = now - lastInteractMsRef.current < 4500
+        const targetAmbient = interactedRecently
+          ? 1
+          : scrollingNow || readingHistoryRef.current
+            ? 0.44
+            : hasConversationRef.current
+              ? 0.66
+              : 1
+        renderer.setAmbientOpacity(targetAmbient)
         engine.step(dt)
         renderer.render(engine)
       } else {
@@ -321,12 +393,16 @@ export function ChatAcrobatStage({
       alive = false
       abort.abort()
       cancelAnimationFrame(rafId)
+      ro?.disconnect()
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('touchmove', onTouchMove)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
       window.removeEventListener('resize', onResize)
       window.removeEventListener('scroll', onScroll)
+      window.visualViewport?.removeEventListener('resize', onResize)
+      window.visualViewport?.removeEventListener('scroll', onScroll)
       if (isLoopbackHost() && window.__FOLIO_ACROBAT_DEBUG__) {
         delete window.__FOLIO_ACROBAT_DEBUG__
       }
@@ -337,12 +413,13 @@ export function ChatAcrobatStage({
 
   // Sync typing yield & toys toggle dynamically
   useEffect(() => {
-    engineRef.current?.setQuietTyping(quietTyping)
-  }, [quietTyping])
+    engineRef.current?.setQuietTyping(quietTyping || readingHistory)
+  }, [quietTyping, readingHistory])
 
   useEffect(() => {
     engineRef.current?.setShowToys(showToys)
-  }, [showToys])
+    if (theme) writePersistedPrefs(theme.id, { showToys })
+  }, [showToys, theme])
 
   // React to live chat turns right on the chat page!
   useEffect(() => {
@@ -353,7 +430,7 @@ export function ChatAcrobatStage({
     if (replyTick > 0) engineRef.current?.onChatReplyArrived(replyMood)
   }, [replyTick, replyMood])
 
-  if (!mounted || !enabled || typeof document === 'undefined') return null
+  if (!mounted || !enabled || !theme || typeof document === 'undefined') return null
 
   const toggleSound = () => {
     const next = !soundOn
@@ -382,6 +459,7 @@ export function ChatAcrobatStage({
           ref={canvasRef}
           className="folio-acrobat-canvas"
           data-acrobat-stage="active"
+          data-acrobat-theme={theme.id}
           aria-hidden="true"
         />
       )}
@@ -400,15 +478,21 @@ export function ChatAcrobatStage({
             <button
               type="button"
               className="folio-acrobat-pill"
-              onClick={() => engineRef.current?.tossSeed()}
-              title="抛起金色种子让猫猫满屏追跳"
+              onClick={() => {
+                lastInteractMsRef.current = performance.now()
+                engineRef.current?.tossSeed()
+              }}
+              title="抛起金色种子让角色满屏追跳"
             >
               抛种子
             </button>
             <button
               type="button"
               className="folio-acrobat-pill"
-              onClick={() => engineRef.current?.flipTray()}
+              onClick={() => {
+                lastInteractMsRef.current = performance.now()
+                engineRef.current?.flipTray()
+              }}
               aria-pressed={!traySoft}
               title="切换绿软垫（接花）或红硬面（高弹）"
             >
@@ -417,19 +501,25 @@ export function ChatAcrobatStage({
             <button
               type="button"
               className="folio-acrobat-pill"
-              onClick={() => engineRef.current?.tease(false)}
-              title="轻逗猫猫，连点可看翻滚"
+              onClick={() => {
+                lastInteractMsRef.current = performance.now()
+                engineRef.current?.tease(false)
+              }}
+              title={`轻逗${characterName}，连点可看翻滚`}
             >
-              逗猫猫
+              逗{characterName}
             </button>
             <button
               type="button"
               className="folio-acrobat-pill"
               aria-pressed={showToys}
-              onClick={() => setShowToys(v => !v)}
-              title="显示或收起架上的萤灯、草偶与纸风车"
+              onClick={() => {
+                lastInteractMsRef.current = performance.now()
+                setShowToys(v => !v)
+              }}
+              title="显示或收起两侧药架与小物"
             >
-              {showToys ? '药房小物' : '仅种子'}
+              {showToys ? theme.toysLabel : '仅种子'}
             </button>
             {flowerCount > 0 && (
               <span className="folio-acrobat-flower-badge" aria-label={`已开 ${flowerCount} 朵花`}>
@@ -460,3 +550,5 @@ export function ChatAcrobatStage({
     document.body,
   )
 }
+
+export default ChatAcrobatStage

@@ -9,20 +9,18 @@
 /* Begin PBXBuildFile section */
 		09DC8B1DFB1FEEED9E62D47A /* FolioApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF4BE4C529054EEF9BFBEC45 /* FolioApp.swift */; };
 		0AD0723E1ABB0B8A2855AEE1 /* Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC3E40B5A83DC085DB73E720 /* Library.swift */; };
-		188872D236B94AA8318DD870 /* CompanionRoomBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8991CF5650BE64FFE5E5674E /* CompanionRoomBridge.swift */; };
 		1B12B91C7248F1046EFBA3C0 /* ReadingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EAF04D3AB2A4745EB48670 /* ReadingTests.swift */; };
 		1CEEBA87D9B1FD74B9E99684 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D378327B31A8324EE2B462B /* Components.swift */; };
 		2048E756670016ECE095CEE6 /* Exploration.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B42A0272A5143BCF214B52 /* Exploration.swift */; };
 		24002A8D023EE54EB1218446 /* acrobat-props.json in Resources */ = {isa = PBXBuildFile; fileRef = A2AD21A216E6592D61968C7F /* acrobat-props.json */; };
 		2B89B6E62977D7D2F623DF52 /* Directory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CA8722F8217159BE7723D1A /* Directory.swift */; };
 		2EEB21A0EDCD59CD7F5148C1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = FF5A25401FB25E808D3F3ADC /* Assets.xcassets */; };
+		3211A9EE7E91A2B1DB72FBC9 /* jinshi-props.webp in Resources */ = {isa = PBXBuildFile; fileRef = 128F726FE0D33BB5D3949859 /* jinshi-props.webp */; };
 		33B31327128A1C0216547725 /* Discovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9642954F203D6F16046E1142 /* Discovery.swift */; };
 		359D7243E233849A52F62721 /* Membership.swift in Sources */ = {isa = PBXBuildFile; fileRef = E795F24191893772013783B7 /* Membership.swift */; };
 		373A66F146A91573BBA8C505 /* ActivityHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9977283FF89DB27178792893 /* ActivityHub.swift */; };
 		3761302BCB4C4EA09C47628B /* CompanionAcrobatEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = C58FFFBC354B1493D9777650 /* CompanionAcrobatEngine.swift */; };
 		3A51233CD633E89BF79106FA /* libsqlite3.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 342F5C7BCFEF7DBD66F033A2 /* libsqlite3.tbd */; };
-		3CF357A61BFFFA77190A1ADC /* apothecary-room.html in Resources */ = {isa = PBXBuildFile; fileRef = 47A6A7C53FB96E569318ECEA /* apothecary-room.html */; };
-		484D917B3BF1901D935A9344 /* CompanionRoomStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA9926F73606ED83CB9B800 /* CompanionRoomStore.swift */; };
 		52D9503D4E2D489CDAA2ADF1 /* Reading.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC30C9917CBF4145AEFC5BEE /* Reading.swift */; };
 		55B7113FE65ECC5EDED76723 /* CompanionMotion.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07B2184E0FB5980582E40C3 /* CompanionMotion.swift */; };
 		5CAE4BE87A84FEB668EA24EC /* WebReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = E18D092E0EA3C95DD0D4E7C4 /* WebReader.swift */; };
@@ -30,21 +28,23 @@
 		5E44531813987AB494DFBE14 /* ChatCast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E8B815744B54FF8DF0384C6 /* ChatCast.swift */; };
 		627BFEC8D9F19A91654F9E64 /* CompanionAcrobatOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE98B92A6F58447B9AB46E6 /* CompanionAcrobatOverlay.swift */; };
 		63D2C76CF4D086E411590A52 /* Conversation.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC0D66326B54F2F20E2F30E8 /* Conversation.swift */; };
+		6650F218AD6BD81128C6CDD8 /* CompanionAcrobatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D27CEEA8523E92A8F9239107 /* CompanionAcrobatTests.swift */; };
 		6F3912EF15C64EC0D5BAE2D3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9D93BF5D61B038B2C6E14685 /* PrivacyInfo.xcprivacy */; };
+		7E11B4512541E0648288627E /* jinshi-props.json in Resources */ = {isa = PBXBuildFile; fileRef = 0E1B72F93166EF2CAF8F8EC7 /* jinshi-props.json */; };
 		906A1D9C9C3E2F73A75C8C29 /* ChatCompanion.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8875C3E226168B9AFC5289C3 /* ChatCompanion.swift */; };
 		9632B70D79D87A8162CF020E /* ReaderAccount.swift in Sources */ = {isa = PBXBuildFile; fileRef = B18EBE3D26BE77D670B3A41C /* ReaderAccount.swift */; };
+		99531713679C8708E7EA02AC /* jinshi-atlas.webp in Resources */ = {isa = PBXBuildFile; fileRef = 3B940147A36E746465F68905 /* jinshi-atlas.webp */; };
 		A6EBF5360BFD06BE853707BF /* MembershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0FBD77A55D49ADB8BA4F9B5 /* MembershipTests.swift */; };
 		AA8652E0D07F9E5A664242C5 /* libz.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = AA0CDB96325EF61173A93ACC /* libz.tbd */; };
 		AECDFAC478432863360759A2 /* EpisodeRoleplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E1FD1E432B1E5B4A5DC982 /* EpisodeRoleplay.swift */; };
-		B107E60054BDBBA6B3DAD376 /* CompanionRoomCover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C25533923AF6C7F01C3B322 /* CompanionRoomCover.swift */; };
+		B508C62FE195C6CCD965B839 /* acrobat-props.webp in Resources */ = {isa = PBXBuildFile; fileRef = 75FC236F2C093405E3815D35 /* acrobat-props.webp */; };
 		BB4D9C0BD73A5117827D0C9F /* ReaderLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4D654DA3EDFFDC188CC0A88 /* ReaderLogin.swift */; };
 		BE83F84C50B6EDC46E79F6A2 /* CompanionAcrobatPropAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 732275733720C990FCCB706F /* CompanionAcrobatPropAtlas.swift */; };
-		CDA24B8E78618DC7D5E56082 /* CompanionRoomStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6D2FCB967FA39AE9D55D668 /* CompanionRoomStoreTests.swift */; };
 		D76D894793F242D5B56BAF42 /* Folio.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 2EB35E9BAC275A820B1BE084 /* Folio.storekit */; };
+		DA09BFC063FE1E4F1CFB931D /* CompanionAcrobatTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB27D4FEE37D9249AAF7002 /* CompanionAcrobatTheme.swift */; };
 		E62174E827AC2D551C737C1A /* ExplorationStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = D85077E7609C6D6EBFED4A3C /* ExplorationStream.swift */; };
 		E72489A5C0CE75E353173EBB /* WechatOpenSDK in Frameworks */ = {isa = PBXBuildFile; productRef = 67A014080668CF905A34C510 /* WechatOpenSDK */; };
 		EB4980479667097961CA19BF /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = D22AF4031EA93A2A6312F1DE /* WebKit.framework */; };
-		F6229FBFFF0CE6487C00DB51 /* acrobat-props.png in Resources */ = {isa = PBXBuildFile; fileRef = CDFB88EEF5D17E069DDDC3D3 /* acrobat-props.png */; };
 		FB72ECB8C2C1A1770D90B655 /* libc++.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 7C335FCE0B6B9E97D525AB4C /* libc++.tbd */; };
 /* End PBXBuildFile section */
 
@@ -67,20 +67,22 @@
 
 /* Begin PBXFileReference section */
 		011DDBCA07DC710F7FE7BBCE /* StoreTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = StoreTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		0C25533923AF6C7F01C3B322 /* CompanionRoomCover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionRoomCover.swift; sourceTree = "<group>"; };
+		0E1B72F93166EF2CAF8F8EC7 /* jinshi-props.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "jinshi-props.json"; sourceTree = "<group>"; };
 		120097FD10F73D7EDDD5300C /* WeChat.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = WeChat.xcconfig; sourceTree = "<group>"; };
+		128F726FE0D33BB5D3949859 /* jinshi-props.webp */ = {isa = PBXFileReference; path = "jinshi-props.webp"; sourceTree = "<group>"; };
 		19B42A0272A5143BCF214B52 /* Exploration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exploration.swift; sourceTree = "<group>"; };
 		1C6852FBAB62E1C4330D03CA /* AnimeApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = AnimeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2EB35E9BAC275A820B1BE084 /* Folio.storekit */ = {isa = PBXFileReference; path = Folio.storekit; sourceTree = "<group>"; };
 		342F5C7BCFEF7DBD66F033A2 /* libsqlite3.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libsqlite3.tbd; path = usr/lib/libsqlite3.tbd; sourceTree = SDKROOT; };
-		47A6A7C53FB96E569318ECEA /* apothecary-room.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "apothecary-room.html"; sourceTree = "<group>"; };
+		3B940147A36E746465F68905 /* jinshi-atlas.webp */ = {isa = PBXFileReference; path = "jinshi-atlas.webp"; sourceTree = "<group>"; };
 		5D378327B31A8324EE2B462B /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		671F5AB844D288182C93D3C2 /* ReadingUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = ReadingUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		732275733720C990FCCB706F /* CompanionAcrobatPropAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionAcrobatPropAtlas.swift; sourceTree = "<group>"; };
+		75FC236F2C093405E3815D35 /* acrobat-props.webp */ = {isa = PBXFileReference; path = "acrobat-props.webp"; sourceTree = "<group>"; };
 		7C335FCE0B6B9E97D525AB4C /* libc++.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = "libc++.tbd"; path = "usr/lib/libc++.tbd"; sourceTree = SDKROOT; };
 		7CA8722F8217159BE7723D1A /* Directory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Directory.swift; sourceTree = "<group>"; };
+		7EB27D4FEE37D9249AAF7002 /* CompanionAcrobatTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionAcrobatTheme.swift; sourceTree = "<group>"; };
 		8875C3E226168B9AFC5289C3 /* ChatCompanion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatCompanion.swift; sourceTree = "<group>"; };
-		8991CF5650BE64FFE5E5674E /* CompanionRoomBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionRoomBridge.swift; sourceTree = "<group>"; };
 		9642954F203D6F16046E1142 /* Discovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Discovery.swift; sourceTree = "<group>"; };
 		9977283FF89DB27178792893 /* ActivityHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityHub.swift; sourceTree = "<group>"; };
 		9D93BF5D61B038B2C6E14685 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -93,17 +95,15 @@
 		B18EBE3D26BE77D670B3A41C /* ReaderAccount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderAccount.swift; sourceTree = "<group>"; };
 		B2DF07C6EBCA457B2F65E531 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		C58FFFBC354B1493D9777650 /* CompanionAcrobatEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionAcrobatEngine.swift; sourceTree = "<group>"; };
-		C6D2FCB967FA39AE9D55D668 /* CompanionRoomStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionRoomStoreTests.swift; sourceTree = "<group>"; };
 		CAE98B92A6F58447B9AB46E6 /* CompanionAcrobatOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionAcrobatOverlay.swift; sourceTree = "<group>"; };
-		CDFB88EEF5D17E069DDDC3D3 /* acrobat-props.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "acrobat-props.png"; sourceTree = "<group>"; };
 		D22AF4031EA93A2A6312F1DE /* WebKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WebKit.framework; path = System/Library/Frameworks/WebKit.framework; sourceTree = SDKROOT; };
+		D27CEEA8523E92A8F9239107 /* CompanionAcrobatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionAcrobatTests.swift; sourceTree = "<group>"; };
 		D85077E7609C6D6EBFED4A3C /* ExplorationStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExplorationStream.swift; sourceTree = "<group>"; };
 		E18D092E0EA3C95DD0D4E7C4 /* WebReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebReader.swift; sourceTree = "<group>"; };
 		E4D654DA3EDFFDC188CC0A88 /* ReaderLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderLogin.swift; sourceTree = "<group>"; };
 		E795F24191893772013783B7 /* Membership.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Membership.swift; sourceTree = "<group>"; };
 		EC0D66326B54F2F20E2F30E8 /* Conversation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Conversation.swift; sourceTree = "<group>"; };
 		EC3E40B5A83DC085DB73E720 /* Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Library.swift; sourceTree = "<group>"; };
-		ECA9926F73606ED83CB9B800 /* CompanionRoomStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionRoomStore.swift; sourceTree = "<group>"; };
 		EF4BE4C529054EEF9BFBEC45 /* FolioApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FolioApp.swift; sourceTree = "<group>"; };
 		F0FBD77A55D49ADB8BA4F9B5 /* MembershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MembershipTests.swift; sourceTree = "<group>"; };
 		F5EAF04D3AB2A4745EB48670 /* ReadingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReadingTests.swift; sourceTree = "<group>"; };
@@ -165,21 +165,10 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
-		974B689D2010CEFDB98818FC /* CompanionRoom */ = {
-			isa = PBXGroup;
-			children = (
-				47A6A7C53FB96E569318ECEA /* apothecary-room.html */,
-				8991CF5650BE64FFE5E5674E /* CompanionRoomBridge.swift */,
-				0C25533923AF6C7F01C3B322 /* CompanionRoomCover.swift */,
-				ECA9926F73606ED83CB9B800 /* CompanionRoomStore.swift */,
-			);
-			path = CompanionRoom;
-			sourceTree = "<group>";
-		};
 		CB32B151700E354DC93FD493 /* StoreTests */ = {
 			isa = PBXGroup;
 			children = (
-				C6D2FCB967FA39AE9D55D668 /* CompanionRoomStoreTests.swift */,
+				D27CEEA8523E92A8F9239107 /* CompanionAcrobatTests.swift */,
 				2EB35E9BAC275A820B1BE084 /* Folio.storekit */,
 				F0FBD77A55D49ADB8BA4F9B5 /* MembershipTests.swift */,
 			);
@@ -203,7 +192,7 @@
 			isa = PBXGroup;
 			children = (
 				A2AD21A216E6592D61968C7F /* acrobat-props.json */,
-				CDFB88EEF5D17E069DDDC3D3 /* acrobat-props.png */,
+				75FC236F2C093405E3815D35 /* acrobat-props.webp */,
 				9977283FF89DB27178792893 /* ActivityHub.swift */,
 				FF5A25401FB25E808D3F3ADC /* Assets.xcassets */,
 				9E8B815744B54FF8DF0384C6 /* ChatCast.swift */,
@@ -211,6 +200,7 @@
 				C58FFFBC354B1493D9777650 /* CompanionAcrobatEngine.swift */,
 				CAE98B92A6F58447B9AB46E6 /* CompanionAcrobatOverlay.swift */,
 				732275733720C990FCCB706F /* CompanionAcrobatPropAtlas.swift */,
+				7EB27D4FEE37D9249AAF7002 /* CompanionAcrobatTheme.swift */,
 				A051EC11E5C928AE5181B181 /* CompanionAssets.swift */,
 				A07B2184E0FB5980582E40C3 /* CompanionMotion.swift */,
 				5D378327B31A8324EE2B462B /* Components.swift */,
@@ -221,6 +211,9 @@
 				19B42A0272A5143BCF214B52 /* Exploration.swift */,
 				D85077E7609C6D6EBFED4A3C /* ExplorationStream.swift */,
 				EF4BE4C529054EEF9BFBEC45 /* FolioApp.swift */,
+				3B940147A36E746465F68905 /* jinshi-atlas.webp */,
+				0E1B72F93166EF2CAF8F8EC7 /* jinshi-props.json */,
+				128F726FE0D33BB5D3949859 /* jinshi-props.webp */,
 				EC3E40B5A83DC085DB73E720 /* Library.swift */,
 				E795F24191893772013783B7 /* Membership.swift */,
 				9D93BF5D61B038B2C6E14685 /* PrivacyInfo.xcprivacy */,
@@ -228,7 +221,6 @@
 				E4D654DA3EDFFDC188CC0A88 /* ReaderLogin.swift */,
 				FC30C9917CBF4145AEFC5BEE /* Reading.swift */,
 				E18D092E0EA3C95DD0D4E7C4 /* WebReader.swift */,
-				974B689D2010CEFDB98818FC /* CompanionRoom */,
 			);
 			path = Folio;
 			sourceTree = "<group>";
@@ -359,8 +351,10 @@
 				2EEB21A0EDCD59CD7F5148C1 /* Assets.xcassets in Resources */,
 				6F3912EF15C64EC0D5BAE2D3 /* PrivacyInfo.xcprivacy in Resources */,
 				24002A8D023EE54EB1218446 /* acrobat-props.json in Resources */,
-				F6229FBFFF0CE6487C00DB51 /* acrobat-props.png in Resources */,
-				3CF357A61BFFFA77190A1ADC /* apothecary-room.html in Resources */,
+				B508C62FE195C6CCD965B839 /* acrobat-props.webp in Resources */,
+				99531713679C8708E7EA02AC /* jinshi-atlas.webp in Resources */,
+				7E11B4512541E0648288627E /* jinshi-props.json in Resources */,
+				3211A9EE7E91A2B1DB72FBC9 /* jinshi-props.webp in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -410,7 +404,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CDA24B8E78618DC7D5E56082 /* CompanionRoomStoreTests.swift in Sources */,
+				6650F218AD6BD81128C6CDD8 /* CompanionAcrobatTests.swift in Sources */,
 				A6EBF5360BFD06BE853707BF /* MembershipTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -425,11 +419,9 @@
 				3761302BCB4C4EA09C47628B /* CompanionAcrobatEngine.swift in Sources */,
 				627BFEC8D9F19A91654F9E64 /* CompanionAcrobatOverlay.swift in Sources */,
 				BE83F84C50B6EDC46E79F6A2 /* CompanionAcrobatPropAtlas.swift in Sources */,
+				DA09BFC063FE1E4F1CFB931D /* CompanionAcrobatTheme.swift in Sources */,
 				5CF2BB8CEEB1ED41CAD50373 /* CompanionAssets.swift in Sources */,
 				55B7113FE65ECC5EDED76723 /* CompanionMotion.swift in Sources */,
-				188872D236B94AA8318DD870 /* CompanionRoomBridge.swift in Sources */,
-				B107E60054BDBBA6B3DAD376 /* CompanionRoomCover.swift in Sources */,
-				484D917B3BF1901D935A9344 /* CompanionRoomStore.swift in Sources */,
 				1CEEBA87D9B1FD74B9E99684 /* Components.swift in Sources */,
 				63D2C76CF4D086E411590A52 /* Conversation.swift in Sources */,
 				2B89B6E62977D7D2F623DF52 /* Directory.swift in Sources */,

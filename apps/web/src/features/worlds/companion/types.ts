@@ -11,6 +11,16 @@ export type PerformanceIntent =
 
 export type Facing = 'right' | 'left'
 
+export interface CompanionSpriteSheet {
+  image: HTMLImageElement
+  frameWidth: number
+  frameHeight: number
+  columns: number
+  frameCount: number
+  baseFacing: Facing
+  fallbackOnly?: boolean
+}
+
 export interface AsepriteRect {
   x: number
   y: number

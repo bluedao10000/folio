@@ -1,13 +1,15 @@
 import { recordLanding } from '../analytics/pack'
 import { TrialNotice } from '../reader/trial'
 import { Speaker } from './conversation'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { ChatComposer, ChatProgress, questionLimit, type ComposerContext, type ComposerControls, type ComposerEditingState, type ComposerStarter } from './chat-composer'
 import { Icon } from '../post/icons'
 import { ChatCompanion } from './companion/ChatCompanion'
 import { CompanionConversationTracker } from './companion/controller'
 import { ExplorationSignalAdapter } from './companion/exploration-signals'
-import { ChatAcrobatStage, isAcrobatStageEnabled } from './companion/acrobat/ChatAcrobatStage'
+import { isAcrobatStageEnabled } from './companion/acrobat/eligibility'
+
+const LazyChatAcrobatStage = lazy(() => import('./companion/acrobat/ChatAcrobatStage'))
 import {
   assertionLabel,
   explorationContentHref,
@@ -156,9 +158,11 @@ function ExplorationPanel({
   const [sessionsMenuOpen, setSessionsMenuOpen] = useState(false)
   const [readingHistory, setReadingHistory] = useState(false)
   const [hasSelection, setHasSelection] = useState(false)
+  const [clientMounted, setClientMounted] = useState(false)
+  useEffect(() => { setClientMounted(true) }, [])
   const showPersonCompanion = Boolean(person && !isWorkPage && !stageKey)
   const acrobatAssetKey = showPersonCompanion && person ? `${work.slug}/${person.slug}` : ''
-  const acrobatActive = Boolean(acrobatAssetKey && !accountPending && !accountError && isAcrobatStageEnabled(acrobatAssetKey))
+  const acrobatActive = Boolean(clientMounted && acrobatAssetKey && !accountPending && !accountError && isAcrobatStageEnabled(acrobatAssetKey))
   const [acrobatSentTick, setAcrobatSentTick] = useState(0)
   const prevTurnCountRef = useRef(0)
   const [acrobatReplyTick, setAcrobatReplyTick] = useState(0)
@@ -973,15 +977,19 @@ function ExplorationPanel({
         </div>
       </div>
       {acrobatActive && person && (
-        <ChatAcrobatStage
-          assetKey={acrobatAssetKey}
-          characterName={person.name}
-          composerRef={inputBoxRef}
-          headerRef={sectionRef}
-          quietTyping={companionEditingActive || hasSelection}
-          sentTick={acrobatSentTick}
-          replyTick={acrobatReplyTick}
-        />
+        <Suspense fallback={null}>
+          <LazyChatAcrobatStage
+            assetKey={acrobatAssetKey}
+            characterName={person.name}
+            composerRef={inputBoxRef}
+            headerRef={sectionRef}
+            quietTyping={companionEditingActive || hasSelection}
+            hasConversation={hasConversation}
+            readingHistory={readingHistory}
+            sentTick={acrobatSentTick}
+            replyTick={acrobatReplyTick}
+          />
+        </Suspense>
       )}
     </section>
   )

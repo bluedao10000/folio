@@ -1,8 +1,0 @@
-export { RoomHost } from './host/RoomHost'
-export { RoomGlimpse } from './host/RoomGlimpse'
-export { isRoomSupportedAssetKey } from './types'
-export { loadRoomSnapshot, commitRoomSnapshot, resetRoomSnapshot, readRoomGlimpse, roomScopeKey } from './host/RoomStore'
-export { ApothecaryRoomEngine } from './core/room-engine'
-export { createStarterRoomSnapshot, createShadowScenarioSnapshot } from './content/apothecary'
-export { parseRoomSnapshot, applyRevisitIfEligible, deriveRoomGlimpseSummary } from './core/store-engine'
-export { computeProjectedShadows, canAddRoomLink } from './core/physics'

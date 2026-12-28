@@ -1,5 +1,4 @@
-import atlasUrl from './acrobat-props.png'
-import atlasManifest from './acrobat-props.json'
+import type { AcrobatCharacterTheme } from './themes'
 
 export type AcrobatPropId =
   | 'shelf'
@@ -29,35 +28,53 @@ export type AcrobatPropAtlas = {
   frames: Record<AcrobatPropId, AcrobatPropRect>
 }
 
-let cachedAtlas: AcrobatPropAtlas | null = null
+const atlasCache = new Map<string, AcrobatPropAtlas>()
+const inflightCache = new Map<string, Promise<AcrobatPropAtlas | null>>()
 
-export function getAcrobatPropAtlas(onLoad?: () => void): AcrobatPropAtlas | null {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') return null
-  if (cachedAtlas) {
-    if (cachedAtlas.ready) {
-      onLoad?.()
-    } else if (onLoad) {
-      cachedAtlas.image.addEventListener('load', onLoad, { once: true })
+export function loadAcrobatPropAtlas(
+  theme: AcrobatCharacterTheme,
+  onReady?: (atlas: AcrobatPropAtlas) => void,
+): void {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return
+  const existing = atlasCache.get(theme.id)
+  if (existing) {
+    if (existing.ready) {
+      onReady?.(existing)
+    } else if (onReady) {
+      existing.image.addEventListener('load', () => onReady(existing), { once: true })
     }
-    return cachedAtlas
+    return
   }
 
-  const image = new Image()
-  image.decoding = 'async'
-  const atlas: AcrobatPropAtlas = {
-    image,
-    ready: false,
-    frames: atlasManifest.frames as Record<AcrobatPropId, AcrobatPropRect>,
+  let promise = inflightCache.get(theme.id)
+  if (!promise) {
+    promise = theme
+      .loadPropAtlasSource()
+      .then(
+        source =>
+          new Promise<AcrobatPropAtlas>(resolve => {
+            const image = new Image()
+            image.decoding = 'async'
+            const atlas: AcrobatPropAtlas = {
+              image,
+              ready: false,
+              frames: source.frames,
+            }
+            atlasCache.set(theme.id, atlas)
+            const finish = () => {
+              atlas.ready = image.naturalWidth > 0
+              resolve(atlas)
+            }
+            image.addEventListener('load', finish, { once: true })
+            image.addEventListener('error', finish, { once: true })
+            image.src = source.url
+          }),
+      )
+      .catch(() => null)
+    inflightCache.set(theme.id, promise)
   }
-  image.addEventListener(
-    'load',
-    () => {
-      atlas.ready = image.naturalWidth > 0
-      onLoad?.()
-    },
-    { once: true },
-  )
-  image.src = atlasUrl
-  cachedAtlas = atlas
-  return atlas
+
+  void promise.then(atlas => {
+    if (atlas && atlas.ready) onReady?.(atlas)
+  })
 }

@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "workId": "apothecary-diaries-s3-2026",
+  "workTitle": "药屋少女的呢喃",
+  "characterId": "jinshi",
+  "displayName": "壬氏",
+  "subtitle": "后宫总管 · 紫衣常服",
+  "assetVersion": "2026.12.27-v1",
+  "baseFacing": "right",
+  "defaultAction": "idle",
+  "display": {
+    "targetHeightPx": 84,
+    "minHeightPx": 72,
+    "maxHeightPx": 96,
+    "narrowCompactAvatarPx": 38,
+    "footPadPx": 8,
+    "frameHeightPx": 256,
+    "frameWidthPx": 256,
+    "standingHeightPx": 224
+  },
+  "actions": {
+    "idle": {
+      "tag": "idle",
+      "loop": true,
+      "frameDurationsMs": [1100, 760, 95, 880],
+      "blinkFrameIndex": 2,
+      "organicBlinkMinMs": 2800,
+      "organicBlinkMaxMs": 5000,
+      "travelBodyWidths": 0,
+      "anchorOffsets": [[0, 0], [0, 0], [0, 0], [0, 0]]
+    },
+    "walk": {
+      "tag": "walk",
+      "loop": true,
+      "frameDurationsMs": [105, 105, 105, 105, 105, 105, 105, 105],
+      "travelBodyWidths": 0.94,
+      "stridePhaseWeights": [0.14, 0.11, 0.12, 0.13, 0.14, 0.11, 0.12, 0.13],
+      "anchorOffsets": [[0, 0], [0, 1], [0, 0], [0, -1], [0, 0], [0, 1], [0, 0], [0, -1]]
+    },
+    "shy": {
+      "tag": "shy",
+      "loop": false,
+      "then": "idle",
+      "holdLastMs": 260,
+      "frameDurationsMs": [220, 260, 440, 260],
+      "travelBodyWidths": 0,
+      "anchorOffsets": [[0, 0], [0, 0], [0, 0], [0, 0]]
+    },
+    "roll": {
+      "tag": "roll",
+      "loop": false,
+      "then": "idle",
+      "frameDurationsMs": [110, 110, 115, 120, 120, 125, 130, 130],
+      "travelBodyWidths": 1.25,
+      "travelPhaseWeights": [0.02, 0.08, 0.18, 0.24, 0.24, 0.16, 0.06, 0.02],
+      "anchorOffsets": [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]
+    }
+  },
+  "intentMap": {
+    "enter_stage": {
+      "action": "walk",
+      "fallbackAction": "idle",
+      "description": "从输入框一侧从容步入"
+    },
+    "idle_rest": {
+      "action": "idle",
+      "fallbackAction": "idle",
+      "description": "负手轻呼吸待机"
+    },
+    "quiet_companion": {
+      "action": "idle",
+      "fallbackAction": "idle",
+      "suppressRandomIdle": true,
+      "description": "收住动作，静静陪在一旁"
+    },
+    "curious_step": {
+      "action": "walk",
+      "fallbackAction": "idle",
+      "stepDistanceBodyWidths": 0.68,
+      "description": "略带兴味地踱近一小步"
+    },
+    "bashful_react": {
+      "action": "shy",
+      "fallbackAction": "idle",
+      "description": "微怔泛红、以袖掩面偏过视线"
+    },
+    "playful_tumble": {
+      "action": "roll",
+      "fallbackAction": "idle",
+      "description": "利落旋身跃滚落地后理平衣袖"
+    },
+    "tap_react": {
+      "action": "shy",
+      "fallbackAction": "idle",
+      "description": "被轻点时略显窘迫又强作镇定"
+    }
+  },
+  "moodMap": {
+    "calm": {
+      "label": "",
+      "defaultIntent": "idle_rest",
+      "hasDedicatedFrames": true
+    },
+    "warm": {
+      "label": "温润",
+      "defaultIntent": "idle_rest",
+      "hasDedicatedFrames": false
+    },
+    "flustered": {
+      "label": "失态",
+      "defaultIntent": "bashful_react",
+      "hasDedicatedFrames": true
+    },
+    "sharp": {
+      "label": "深沉",
+      "defaultIntent": "idle_rest",
+      "hasDedicatedFrames": false
+    },
+    "guarded": {
+      "label": "试探",
+      "defaultIntent": "idle_rest",
+      "hasDedicatedFrames": false
+    },
+    "wavering": {
+      "label": "动摇",
+      "defaultIntent": "idle_rest",
+      "hasDedicatedFrames": false
+    }
+  },
+  "fallback": {
+    "unknownAction": "idle",
+    "missingAssetMode": "static_or_hide"
+  }
+}

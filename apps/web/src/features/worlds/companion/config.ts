@@ -2,9 +2,15 @@ import { mediaOrigin } from '../../../lib/images'
 import type { CompanionTestOverrides, PlaygroundSceneId } from './types'
 
 export const COMPANION_HIDDEN_STORAGE_KEY = 'folio.chat-companion.hidden'
-export const DEFAULT_PRODUCTION_ALLOWLIST = ['apothecary-diaries-s3-2026/maomao']
+export const DEFAULT_PRODUCTION_ALLOWLIST = [
+  'apothecary-diaries-s3-2026/maomao',
+  'apothecary-diaries-s3-2026/jinshi',
+]
 export const DEFAULT_COMPANION_MANIFEST_PATH = '/published/v1/companions/manifest.json'
-export const PLAYGROUND_SUPPORTED_ASSET_KEYS = new Set(['apothecary-diaries-s3-2026/maomao'])
+export const PLAYGROUND_SUPPORTED_ASSET_KEYS = new Set([
+  'apothecary-diaries-s3-2026/maomao',
+  'apothecary-diaries-s3-2026/jinshi',
+])
 
 const VALID_PLAYGROUND_SCENES = new Set<PlaygroundSceneId>([
   'pouch_leak',
@@ -46,6 +52,12 @@ function parseAllowlist(raw: string | undefined): string[] {
     .filter(Boolean)
 }
 
+function falsyFlag(raw: string | undefined): boolean {
+  if (!raw) return false
+  const normalized = raw.trim().toLowerCase()
+  return normalized === '0' || normalized === 'false' || normalized === 'off'
+}
+
 function truthyFlag(raw: string | undefined): boolean {
   if (!raw) return false
   const normalized = raw.trim().toLowerCase()
@@ -71,7 +83,10 @@ function defaultManifestUrl(): string | null {
 }
 
 export function readCompanionFeatureConfig(): CompanionFeatureConfig {
-  const buildEnabled = truthyFlag(import.meta.env?.VITE_CHAT_COMPANION_ENABLED)
+  const rawBuildEnabled = import.meta.env?.VITE_CHAT_COMPANION_ENABLED as string | undefined
+  // Production ships Maomao (DEFAULT_PRODUCTION_ALLOWLIST) directly on; set VITE_CHAT_COMPANION_ENABLED=0 as emergency kill switch.
+  const buildDisabled = falsyFlag(rawBuildEnabled)
+  const buildEnabled = !buildDisabled
   const buildAllowlist = parseAllowlist(import.meta.env?.VITE_CHAT_COMPANION_ALLOWLIST)
   const rawBuildManifest = (import.meta.env?.VITE_CHAT_COMPANION_MANIFEST_URL as string | undefined)?.trim()
   const rawBuildPlayground = (import.meta.env?.VITE_CHAT_COMPANION_PLAYGROUND as string | undefined)?.trim()

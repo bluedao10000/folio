@@ -124,8 +124,8 @@ test('shared SHA-256 cast alias matches Node crypto and resolves cross-episode M
 
 test('production registry only registers real production packs and allowlist defaults stay safe', () => {
   const keys = listRegisteredProductionPackKeys()
-  assert.deepEqual(keys, ['apothecary-diaries-s3-2026/maomao'])
-  assert.equal(keys.includes('apothecary-diaries-s3-2026/jinshi'), false)
+  assert.deepEqual(keys, ['apothecary-diaries-s3-2026/maomao', 'apothecary-diaries-s3-2026/jinshi'])
+  assert.equal(keys.includes('apothecary-diaries-s3-2026/gaoshun'), false)
   assert.equal(keys.some(k => k.includes('mock') || k.includes('kusuriya-demo')), false)
 
   // Feature off -> always blocked

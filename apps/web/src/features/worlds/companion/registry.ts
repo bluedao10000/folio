@@ -19,6 +19,8 @@ export type CompanionPackLoader = () => Promise<LoadedCompanionPack>
 const PRODUCTION_PACK_LOADERS: Readonly<Record<string, CompanionPackLoader>> = {
   'apothecary-diaries-s3-2026/maomao': () =>
     import('./packs/apothecary-diaries-s3-2026/maomao/index.ts').then(mod => mod.default),
+  'apothecary-diaries-s3-2026/jinshi': () =>
+    import('./packs/apothecary-diaries-s3-2026/jinshi/index.ts').then(mod => mod.default),
 }
 
 const MAX_IMAGE_CACHE_ENTRIES = 6

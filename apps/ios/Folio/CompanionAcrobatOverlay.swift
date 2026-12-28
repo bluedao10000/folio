@@ -7,17 +7,22 @@ import UIKit
 struct CompanionAcrobatOverlay: View {
   let context: CompanionContext
   let readingHistory: Bool
+  let hasConversation: Bool
+  let composerTopY: CGFloat?
   let sentTick: Int
 
   @Environment(\.scenePhase) private var phase
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @AppStorage("folio.chat-companion.hidden") private var hidden = false
+  @AppStorage("folio.acrobat.showToys") private var showToys = true
   @State private var assets: CompanionAssets?
+  @State private var bundledFrames: [CGImage] = []
   @State private var listed = false
   @State private var engine = CompanionAcrobatEngine()
   @State private var lastTick: Date?
   @State private var traySoft = true
-  @State private var showToys = true
+  @State private var ambientOpacity: Double = 1.0
+  @State private var lastInteractAt: Date = .distantPast
 
   var body: some View {
     GeometryReader { proxy in
@@ -30,33 +35,50 @@ struct CompanionAcrobatOverlay: View {
             .onChange(of: timeline.date) { _, now in
               let dt = lastTick.map { now.timeIntervalSince($0) } ?? (1.0 / 60.0)
               lastTick = now
-              engine.rebuildLedges(size: proxy.size)
+              engine.rebuildLedges(size: proxy.size, composerTopY: composerTopY)
               engine.calm = reduceMotion
               engine.quietTyping = context.focused || readingHistory
               engine.showToys = showToys
               engine.step(dt)
               if traySoft != engine.traySoft { traySoft = engine.traySoft }
+              let recentTouch = now.timeIntervalSince(lastInteractAt) < 4.5
+              let targetAlpha = recentTouch ? 1.0 : (readingHistory ? 0.44 : (hasConversation ? 0.66 : 1.0))
+              ambientOpacity += (targetAlpha - ambientOpacity) * 0.16
             }
           }
           .allowsHitTesting(false)
 
           // Selective UIKit touch passthrough: ONLY claims hits on Maomao, seed, tray, butterfly, toys, or shelves!
-          AcrobatPassthroughTouchLayer(engine: engine)
+          AcrobatPassthroughTouchLayer(engine: engine) {
+            lastInteractAt = .now
+          }
         }
 
         // Compact inline floating control bar right inside the chat view — zero page switching!
         if listed {
+          let theme = CompanionAcrobatTheme.theme(for: context.key)
           HStack(spacing: 6) {
             if hidden {
               Button("唤出\(context.name)") { hidden = false }
                 .accessibilityIdentifier("companion-show")
             } else {
-              Button("抛种子") { engine.tossSeed() }
+              Button("抛种子") {
+                lastInteractAt = .now
+                engine.tossSeed()
+              }
               Button(traySoft ? "软垫" : "硬弹") {
+                lastInteractAt = .now
                 engine.flipTray()
                 traySoft = engine.traySoft
               }
-              Button("逗\(context.name)") { engine.tease() }
+              Button("逗\(context.name)") {
+                lastInteractAt = .now
+                engine.tease()
+              }
+              Button(showToys ? (theme?.toysLabel ?? "小物") : "仅种子") {
+                lastInteractAt = .now
+                showToys.toggle()
+              }
               Button("收起") { hidden = true }
                 .accessibilityIdentifier("companion-hide")
             }
@@ -67,17 +89,25 @@ struct CompanionAcrobatOverlay: View {
           .padding(.vertical, 6)
           .background(Color(red: 24 / 255, green: 31 / 255, blue: 39 / 255).opacity(0.88), in: Capsule())
           .overlay(Capsule().strokeBorder(Color(red: 216 / 255, green: 180 / 255, blue: 116 / 255).opacity(0.36), lineWidth: 1))
-          .padding(.top, 8)
+          .padding(.top, 6)
           .padding(.trailing, 12)
           .accessibilityIdentifier("companion-acrobat-bar")
         }
       }
       .onAppear {
-        engine.rebuildLedges(size: proxy.size)
+        let activeTheme = CompanionAcrobatTheme.theme(for: context.key) ?? .maomao
+        engine.theme = activeTheme
+        engine.rebuildLedges(size: proxy.size, composerTopY: composerTopY)
         engine.calm = reduceMotion
+        if let atlasName = activeTheme.bundledCharacterAtlasName, bundledFrames.isEmpty {
+          bundledFrames = CompanionAcrobatPropAtlas.bundledCharacterFrames(baseName: atlasName)
+        }
       }
       .onChange(of: proxy.size) { _, nextSize in
-        engine.rebuildLedges(size: nextSize)
+        engine.rebuildLedges(size: nextSize, composerTopY: composerTopY)
+      }
+      .onChange(of: composerTopY) { _, nextY in
+        engine.rebuildLedges(size: proxy.size, composerTopY: nextY)
       }
       .onChange(of: sentTick) { _, _ in
         if !hidden && listed { engine.onChatSent() }
@@ -86,7 +116,7 @@ struct CompanionAcrobatOverlay: View {
         guard phase == .active else { return }
         let entry = try? await CompanionStore.shared.entry(for: context.key)
         guard !Task.isCancelled else { return }
-        listed = entry != nil || CompanionRoomEligibility.isSupported(context.key)
+        listed = entry != nil || CompanionAcrobatTheme.isSupported(context.key)
         guard let entry, !hidden else { return }
         if assets?.pack.matches(entry) == true { return }
         if let loaded = try? await CompanionStore.shared.load(entry), !Task.isCancelled {
@@ -97,32 +127,34 @@ struct CompanionAcrobatOverlay: View {
   }
 
   private func drawProp(_ key: String, in ctx: inout GraphicsContext, rect: CGRect) -> Bool {
-    guard let cg = CompanionAcrobatPropAtlas.shared.image(for: key) else { return false }
+    let baseName = CompanionAcrobatTheme.theme(for: context.key)?.propAtlasBaseName ?? "acrobat-props"
+    guard let cg = CompanionAcrobatPropAtlas.atlas(for: baseName).image(for: key) else { return false }
     ctx.draw(Image(decorative: cg, scale: 2), in: rect)
     return true
   }
 
   private func drawStage(ctx: inout GraphicsContext, size: CGSize) {
-    // 1. Antique carved rosewood ledges (left & right visible shelves; top perch stays subtle)
-    for l in engine.ledges where l.visibleShelf && l.id != 3 {
-      let drawW = (l.b - l.a) + 8
-      let drawH = min(42, max(26, drawW * (98.0 / 420.0)))
-      let rect = CGRect(x: l.a - 4, y: l.y - 3, width: drawW, height: drawH)
-      if !drawProp("shelf", in: &ctx, rect: rect) {
-        let fallback = CGRect(x: l.a, y: l.y - 2, width: l.b - l.a, height: 9)
-        ctx.fill(Path(roundedRect: fallback, cornerRadius: 4), with: .color(Color(red: 0.56, green: 0.34, blue: 0.22).opacity(0.88)))
+    // 1–3. Side shelves, corner curtains & toys soften automatically during multi-turn reading/scrolling
+    ctx.drawLayer { ambient in
+      ambient.opacity = ambientOpacity
+      for l in engine.ledges where l.visibleShelf && l.id != 3 {
+        let drawW = (l.b - l.a) + 8
+        let drawH = min(42, max(26, drawW * (98.0 / 420.0)))
+        let rect = CGRect(x: l.a - 4, y: l.y - 3, width: drawW, height: drawH)
+        if !drawProp("shelf", in: &ambient, rect: rect) {
+          let fallback = CGRect(x: l.a, y: l.y - 2, width: l.b - l.a, height: 9)
+          ambient.fill(Path(roundedRect: fallback, cornerRadius: 4), with: .color(Color(red: 0.56, green: 0.34, blue: 0.22).opacity(0.88)))
+        }
       }
-    }
 
-    // 2. Corner pine-teal silk curtains (matching Maomao's hair palette)
-    for k in [1, 2] where engine.ledges.indices.contains(k) {
-      if engine.hidingLedge == k { continue }
-      drawCurtain(ctx: &ctx, ledgeIndex: k)
-    }
+      for k in [1, 2] where engine.ledges.indices.contains(k) {
+        if engine.hidingLedge == k { continue }
+        drawCurtain(ctx: &ambient, ledgeIndex: k)
+      }
 
-    // 3. Inline apothecary toys (octagonal firefly lantern, hanging herb doll, spinning paper windmill)
-    if engine.showToys {
-      drawToys(ctx: &ctx)
+      if engine.showToys {
+        drawToys(ctx: &ambient)
+      }
     }
 
     // 4. Maomao with drop shadow + parabolic jump squash/stretch using Folio's approved atlas!
@@ -294,6 +326,11 @@ struct CompanionAcrobatOverlay: View {
         let idx = engine.currentFrameIndex(frameCount: assets.frames.count)
         let cg = assets.frames.indices.contains(idx) ? assets.frames[idx] : assets.still
         layer.draw(Image(decorative: cg, scale: 1), in: CGRect(x: -46, y: -90, width: 92, height: 92))
+      } else if !bundledFrames.isEmpty {
+        if engine.face < 0 { layer.scaleBy(x: -1, y: 1) }
+        let idx = engine.currentFrameIndex(frameCount: bundledFrames.count)
+        let cg = bundledFrames.indices.contains(idx) ? bundledFrames[idx] : bundledFrames[0]
+        layer.draw(Image(decorative: cg, scale: 1), in: CGRect(x: -46, y: -90, width: 92, height: 92))
       } else {
         layer.fill(Path(roundedRect: CGRect(x: -16, y: -58, width: 32, height: 54), cornerRadius: 12),
                    with: .color(Color(red: 0.25, green: 0.46, blue: 0.38)))
@@ -412,20 +449,24 @@ struct CompanionAcrobatOverlay: View {
 
 private struct AcrobatPassthroughTouchLayer: UIViewRepresentable {
   let engine: CompanionAcrobatEngine
+  let onInteract: () -> Void
 
   func makeUIView(context: Context) -> AcrobatPassthroughUIView {
     let view = AcrobatPassthroughUIView()
     view.engine = engine
+    view.onInteract = onInteract
     return view
   }
 
   func updateUIView(_ uiView: AcrobatPassthroughUIView, context: Context) {
     uiView.engine = engine
+    uiView.onInteract = onInteract
   }
 }
 
 private final class AcrobatPassthroughUIView: UIView {
   weak var engine: CompanionAcrobatEngine?
+  var onInteract: (() -> Void)?
   private var lastPoint = CGPoint.zero
   private var lastTime: TimeInterval = 0
   private var velocity = CGPoint.zero
@@ -449,7 +490,9 @@ private final class AcrobatPassthroughUIView: UIView {
     lastPoint = pt
     lastTime = t.timestamp
     velocity = .zero
-    _ = engine.handleTouchBegan(pt)
+    if engine.handleTouchBegan(pt) {
+      onInteract?()
+    }
   }
 
   override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {

@@ -15,6 +15,7 @@ import type {
   AcrobatTrailDot,
   AcrobatTrayState,
 } from './types'
+import { MAOMAO_APOTHECARY_THEME, type AcrobatCharacterTheme } from './themes'
 
 const BASE_GRAVITY = 1700
 const JUMP_GRAVITY = 2050
@@ -136,17 +137,20 @@ export class ChatAcrobatEngine {
 
   private rng: SeededRng
   private callbacks: AcrobatCallbacks
+  private theme: AcrobatCharacterTheme
 
   constructor(options: {
     viewport: AcrobatViewportHints
     seed?: number
     reducedMotion?: boolean
     showToys?: boolean
+    theme?: AcrobatCharacterTheme
     callbacks?: AcrobatCallbacks
   }) {
     this.rng = new SeededRng(options.seed ?? 20261227)
     this.calm = Boolean(options.reducedMotion)
     this.showToys = options.showToys ?? true
+    this.theme = options.theme ?? MAOMAO_APOTHECARY_THEME
     this.callbacks = options.callbacks ?? {}
     this.buildLedges(options.viewport)
     this.resetWorld()
@@ -272,7 +276,7 @@ export class ChatAcrobatEngine {
       stride: 0,
       cycle: 0,
       pass: false,
-      text: '嘘…别跑，让我抓这颗种子！',
+      text: this.theme.lines.debut,
       until: this.T + 2.6,
       thought: this.T + 5,
     }
@@ -415,14 +419,15 @@ export class ChatAcrobatEngine {
     const nextK = this.actor.base === 0 ? (this.rng.chance(0.5) ? 1 : 2) : this.actor.base === 1 ? 2 : 1
     const l = this.ledges[nextK]
     this.jump((l.a + l.b) * 0.5, nextK)
-    this.say('让我听听看！', 1.5)
+    const sentLines = this.theme.lines.chatSent
+    this.say(sentLines[Math.floor(this.rng.next() * sentLines.length)] ?? sentLines[0], 1.5)
   }
 
   onChatReplyArrived(mood?: string): void {
     if (this.calm) return
     if (mood === 'flustered') {
       this.actor.react = this.T
-      this.say('别突然说这个啦……', 1.8)
+      this.say(this.theme.lines.chatReplyBashful, 1.8)
       return
     }
     // Celebrate with a quick tumble roll if room allows!
@@ -474,9 +479,9 @@ export class ChatAcrobatEngine {
     this.actor.call = 0
     if (wasFlower) {
       this.actor.learn = 0
-      this.say('再来一颗！', 1.6)
+      this.say(this.theme.lines.tossAgain, 1.6)
     } else {
-      this.say('飞起来啦！', 1.3)
+      this.say(this.theme.lines.tossSeed, 1.3)
     }
     this.callbacks.onStateChange?.()
   }
@@ -491,7 +496,7 @@ export class ChatAcrobatEngine {
     if (this.seed.floor === 99 && !this.tray.soft) {
       this.releaseSeed(this.tray.x, this.tray.y - SEED_RADIUS - 2, (this.W * 0.5 - this.tray.x) * 0.9, -920)
       this.burst(this.tray.x, this.tray.y, 15, '#ffe391', 160)
-      this.say('哇！弹起来了！', 1.5)
+      this.say(this.theme.lines.trayFlipBounce, 1.5)
     }
     this.callbacks.onStateChange?.()
   }
@@ -508,7 +513,7 @@ export class ChatAcrobatEngine {
     this.actor.next = this.T
     this.actor.stun = this.T
     this.actor.mode = 'play'
-    const lines = ['来啦！', '等一下！', '看我的！']
+    const lines = [this.theme.lines.called, this.theme.lines.teaseBusy, '看我的！']
     this.say(lines[Math.floor(this.rng.next() * lines.length)], 1.0)
     this.pitch(540, 0.11, 810, 0.045)
   }
@@ -537,7 +542,7 @@ export class ChatAcrobatEngine {
         !direct
           ? '找我呀？'
           : !known
-            ? '被你发现了！'
+            ? this.theme.lines.foundHiding
             : found.trick
               ? '连假动作都骗不过你？'
               : known === side
@@ -549,7 +554,7 @@ export class ChatAcrobatEngine {
     }
 
     if (this.actor.jump || this.actor.coil || this.actor.skid || this.actor.settle || (this.actor.tumble !== null && this.T - this.actor.tumble < 0.96)) {
-      this.say('等我一下！', 1.0)
+      this.say(this.theme.lines.teaseBusy, 1.0)
       return
     }
 
@@ -570,7 +575,7 @@ export class ChatAcrobatEngine {
       this.actor.lastTap = -9
       this.actor.react = -9
       this.actor.next = this.T + 0.98
-      this.say(this.familiarTapCount > 1 ? '这招你倒是记得。' : '就这一次哦！', 1.3)
+      this.say(this.familiarTapCount > 1 ? '这招你倒是记得。' : this.theme.lines.doubleTapRoll, 1.3)
     } else {
       this.familiarTapCount += 1
       this.actor.lastTap = this.T
@@ -585,7 +590,7 @@ export class ChatAcrobatEngine {
         }
         this.say(invited ? '抓到我算你赢！' : '想看翻滚？我偏要跳！', 1.4)
       } else {
-        this.say(invited ? '抓到啦！' : this.familiarTapCount > 1 ? '又是你呀。' : '在研究药草呢。', 1.4)
+        this.say(invited ? this.theme.lines.caught : this.familiarTapCount > 1 ? '又是你呀。' : this.theme.lines.teaseGrounded, 1.4)
       }
     }
   }
@@ -608,7 +613,7 @@ export class ChatAcrobatEngine {
     this.toys.lampLit = !this.toys.lampLit
     this.burst(this.toys.lampX, this.toys.lampY - 8, this.toys.lampLit ? 12 : 4, this.toys.lampLit ? '#f4ff78' : '#a8b5ab', 90)
     this.pitch(this.toys.lampLit ? 560 : 320, 0.14, this.toys.lampLit ? 820 : 220, 0.045)
-    this.say(this.toys.lampLit ? '灯亮起来，帘上的影子回来了。' : '灯灭了，影子藏起来咯。', 1.9)
+    this.say(this.toys.lampLit ? this.theme.lines.lampOn : this.theme.lines.lampOff, 1.9)
     this.callbacks.onStateChange?.()
   }
 
@@ -635,7 +640,7 @@ export class ChatAcrobatEngine {
         span: this.small ? 1.5 : 2.1,
       }
       this.callToPoint(l1.b - 48, 1)
-      this.say('折纸燕飞过去啦，快追！', 1.7)
+      this.say(this.theme.lines.windmillSpin, 1.7)
     }
     this.callbacks.onStateChange?.()
   }
@@ -645,7 +650,7 @@ export class ChatAcrobatEngine {
     this.burst(this.toys.dollX, this.toys.dollY, 7, '#ffcf7d', 85)
     this.pitch(420, 0.1, 300, 0.04)
     if (this.toys.lampLit) {
-      this.say('看帘子上的影子在点头！', 1.6)
+      this.say(this.theme.lines.dollNudge, 1.6)
     }
   }
 
@@ -929,7 +934,7 @@ export class ChatAcrobatEngine {
     this.burst(this.seed.x, this.seed.y, 32, '#ffae95', 240)
     this.burst(this.seed.x, this.seed.y, 16, '#fff6a3', 180)
     this.loosePetals()
-    this.say(this.seed.help === 'tray' ? '你把盘子挪得正好！' : this.seed.help === 'seed' ? '是你帮我接住的！' : '真的开花了！', 2.2)
+    this.say(this.seed.help === 'tray' ? '你把盘子挪得正好！' : this.seed.help === 'seed' ? '是你帮我接住的！' : this.theme.lines.bloom, 2.2)
     this.pitch(660, 0.42, 1320, 0.055)
     this.requestKind = 'flower'
     this.callbacks.onStateChange?.()
@@ -1002,7 +1007,7 @@ export class ChatAcrobatEngine {
           b.rest = 0
           this.burst(b.x, b.y, 10, '#b5ff99', 120)
           this.pitch(550, 0.16, 700, 0.045)
-          this.say('轻轻的…', 1.0)
+          this.say(this.theme.lines.traySoftLand, 1.0)
           return
         }
         // Hard red bounce pad launches the seed sky-high!
@@ -1013,7 +1018,7 @@ export class ChatAcrobatEngine {
         this.burst(b.x, b.y, 14, '#ffcc71', 150)
         this.actor.next = this.T
         this.actor.call = 0
-        this.say('咦？盘子！', 0.9)
+        this.say(this.theme.lines.trayHardBounce, 0.9)
         this.pitch(300, 0.22, 950, 0.05)
       } else {
         b.hand = -1
@@ -1703,7 +1708,7 @@ export class ChatAcrobatEngine {
       a.call = 0
       a.next = this.T + 0.34
       this.burst(a.x, a.y - 46, 5, '#ffae8c', 90)
-      this.say('抓到你啦！', 0.9)
+      this.say(this.theme.lines.caught, 0.9)
     }
 
     // Gentle tiptoe catch & pass of seed into tray once learned!

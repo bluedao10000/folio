@@ -555,20 +555,21 @@ const metricsReport = {}
 
 try {
   // =========================================================================
-  // 1. Default-OFF production build: zero companion assets, clocks, or extra requests
+  // 1. Kill-switch OFF (`?companion=0`) & non-allowlisted character: zero companion assets, clocks, or extra requests
   // =========================================================================
   {
     resetServerState()
     const { context, page, assetResponses } = await openContext()
     serverState.phase = 'off-open'
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&latestRevision=1&roleCharacter=${maomaoCast}#episode-roleplay`, { waitUntil: 'domcontentloaded' })
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?companion=0&roleplay=1&latestRevision=1&roleCharacter=${maomaoCast}#episode-roleplay`, { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: '看完了，开始聊' }).click()
     const box = page.getByRole('textbox', { name: '想对猫猫说什么？' })
     await box.waitFor()
     await page.waitForTimeout(250)
 
     assert.equal(await page.locator('[data-companion-stage]').count(), 0)
-    assert.equal(assetResponses.some(r => r.path.includes('atlas-') || r.path.includes('fallback-') || r.path.includes('maomao-')), false)
+    assert.equal(await page.locator('[data-acrobat-stage]').count(), 0)
+    assert.equal(assetResponses.some(r => r.path.includes('atlas-') || r.path.includes('fallback-') || r.path.includes('maomao-') || r.path.includes('acrobat-props')), false)
     const clocks = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks ?? 0)
     assert.equal(clocks, 0)
 
@@ -589,7 +590,7 @@ try {
     assert.equal(offRerollWrites, 1) // POST /sessions/:id (reroll)
     metricsReport.off = { offFirstReplyMs, offSendWrites, offRerollWrites, downloadedCompanionAssets: 0 }
     await context.close()
-    console.log('PASS 1: default-off prod build downloads zero companion packs, zero clocks, zero extra writes')
+    console.log('PASS 1: kill-switch OFF downloads zero companion/acrobat packs, zero clocks, zero extra writes')
   }
 
   // =========================================================================
