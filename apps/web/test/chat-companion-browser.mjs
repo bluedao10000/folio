@@ -1005,14 +1005,15 @@ try {
     const manifestUrl = `${base}/published/v1/companions/manifest.json`
     remoteManifestEnabled = true
 
-    // 7a. Character NOT in frontend static registry (jinshi) loads & renders directly from Ops CDN manifest!
+    // Jinshi now defaults to the bundled acrobat stage, tested in chat-acrobat-browser.
+    // Use the loopback switch to exercise the separate CDN renderer and its kill switch.
     {
       resetServerState()
       serverState.watched.add('apothecary-diaries-s3-2026/episode-12')
       const { context, page, assetResponses } = await openContext()
       await page.context().addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
       await page.goto(
-        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&acrobat=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
         { waitUntil: 'domcontentloaded' },
       )
       await page.getByRole('button', { name: '找壬氏聊聊' }).click()
@@ -1038,7 +1039,7 @@ try {
       const { context, page, assetResponses } = await openContext()
       await page.context().addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
       await page.goto(
-        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&acrobat=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
         { waitUntil: 'domcontentloaded' },
       )
       await page.getByRole('button', { name: '找壬氏聊聊' }).click()
@@ -1059,7 +1060,7 @@ try {
       const { context, page, assetResponses } = await openContext()
       await page.context().addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
       await page.goto(
-        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=0&acrobat=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
         { waitUntil: 'domcontentloaded' },
       )
       await page.getByRole('button', { name: '找壬氏聊聊' }).click()
@@ -1070,7 +1071,7 @@ try {
       await context.close()
     }
 
-    console.log('PASS 7: Remote Ops CDN manifest loads non-bundled character (zero rebuild), live kill-switch, and default-off zero-fetch')
+    console.log('PASS 7: Remote Ops CDN manifest loads Jinshi via the companion renderer (zero rebuild), live kill-switch, and default-off zero-fetch')
   }
 
   if (screenshotDir && !existsSync(screenshotDir)) {

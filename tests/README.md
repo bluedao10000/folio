@@ -21,6 +21,8 @@
 npm ci
 # 指向已有的专用本地测试数据库和真正的浏览器可执行文件。
 export KNOWLEDGE_TEST_DATABASE_URL='postgres://postgres:local-test-only@127.0.0.1:5432/postgres?sslmode=disable'
+# 部分 Go 包会创建并删除同名的 PostgreSQL 集群角色。与 CI 一致，按包串行运行。
+export GOFLAGS='-p=1'
 export CHROME_BIN='/path/to/chromium'
 npm run check
 ```
