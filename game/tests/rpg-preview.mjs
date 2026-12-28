@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { bindLedger } from './rpg-night.mjs'
@@ -18,7 +19,7 @@ try{
     assert.equal(await page.evaluate(k=>localStorage.getItem(k),key),old)
   }
   const url=new URL('../build/bookshop/index.html?preview=page7',import.meta.url)
-  await page.goto(url.href)
+  await openGame(page, url.href)
   await check()
   await page.screenshot({path:'build/chapter/preview.png'})
   const act=s=>page.locator(s).click()
@@ -28,7 +29,7 @@ try{
   await page.reload()
   await check()
   url.search=''
-  await page.goto(url.href)
+  await openGame(page, url.href)
   await page.locator('body[data-map=alley][data-stars="2"] #guide').waitFor()
   assert.deepEqual(errors,[])
   console.log('OK isolated page 7 preview, reduced motion, replay, main campaign unchanged')

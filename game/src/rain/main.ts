@@ -1,3 +1,4 @@
+import { initNavigation } from '../navigation/runtime.ts'
 import * as Phaser from 'phaser'
 import { createCourt } from './court.ts'
 import { RainRun } from './scene.ts'
@@ -15,7 +16,7 @@ class Court extends Phaser.Scene{
 const map=new Image(),atlas=new Image()
 map.src=RAIN_MAP
 atlas.src=MAO_ATLAS
-Promise.all([map.decode(),atlas.decode()]).then(()=>new Phaser.Game({
+Promise.all([map.decode(),atlas.decode(),initNavigation()]).then(()=>new Phaser.Game({
   type:Phaser.CANVAS,scene:Court,parent:world,banner:false,input:false,audio:{noAudio:true},
   scale:{mode:Phaser.Scale.RESIZE,width:world.clientWidth,height:world.clientHeight},
   backgroundColor:'#0d1730',fps:{target:60,smoothStep:false}

@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 // A returning player already has all three stamps. Start from the old save shape,
 // then use only the UI, including partial reads, both bindings and the shop sign.
 import assert from 'node:assert/strict'
@@ -48,7 +49,7 @@ try{
       await page.addInitScript(([k,save])=>{
         if(!localStorage.getItem(k))localStorage.setItem(k,JSON.stringify(save))
       },[key,saved])
-      await page.goto(url)
+      await openGame(page, url)
       await loaded()
       await snapshot('desk',330)
       await open()

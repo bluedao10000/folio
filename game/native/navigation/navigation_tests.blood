@@ -1,0 +1,71 @@
+namespace nav
+
+test "the lamp corner blocks diagonal travel" {
+    assert walk_map_inside(MAP_COURT, 1017.0, 516.0)
+    assert !visible(MAP_COURT, 1017.0, 516.0, 1018.0, 517.0)
+    assert visible(MAP_COURT, 1017.0, 516.0, 1018.0, 516.0)
+}
+
+test "the boat interaction stops at the waterline" {
+    let end = advance_no_slide(MAP_HARBOR, 682.0, 380.0, 682.0, 204.0)
+    assert end.0 == 682.0
+    assert end.1 == 266.0
+}
+
+test "walkable matches map boundaries and NPCs" {
+    assert nav_walkable(MAP_LIBRARY, 768.0, 598.0) == 1i32
+    assert nav_walkable(MAP_LIBRARY, 608.0, 524.0) == 0i32
+    assert nav_walkable(MAP_HARBOR, 768.0, 658.0) == 1i32
+    assert nav_walkable(MAP_HARBOR, 415.0, 523.0) == 0i32
+    assert nav_walkable(MAP_HARBOR, 1166.0, 365.0) == 0i32
+    assert nav_walkable(MAP_HARBOR, 634.0, 520.0) == 0i32
+    assert nav_walkable(MAP_ALLEY, 758.0, 770.0) == 1i32
+    assert nav_walkable(MAP_ALLEY, 369.0, 517.0) == 1i32
+    assert nav_walkable(MAP_ALLEY, 834.0, 198.0) == 0i32
+    assert nav_walkable(MAP_ALLEY, 690.0, 516.0) == 0i32
+    assert nav_walkable(MAP_COURT, 645.0, 615.0) == 1i32
+    assert nav_walkable(MAP_COURT, 1046.0, 535.0) == 0i32
+    assert nav_walkable(MAP_COURT, 100.0, 500.0) == 0i32
+    assert nav_walkable(99i32, 768.0, 598.0) == 0i32
+}
+
+test "dist matches V8 Math.hypot scaling" {
+    let d1 = dist(0.0, 0.0, 3.0, 4.0)
+    assert d1 == 5.0
+    let d2 = dist(768.0, 598.0, 768.0, 598.0)
+    assert d2 == 0.0
+    let d3 = dist(0.0, 0.0, 8.0, 8.0)
+    assert d3 == DIAG_STEP
+}
+
+test "route and slide work inside native workspace" {
+    let ws = Box.new(Workspace {
+        out_pts: [0.0; 49152]
+        costs: [0.0; 24576]
+        heap_score: [0.0; 65536]
+        stamp: [0u32; 24576]
+        parent: [0i32; 24576]
+        heap_id: [0i32; 65536]
+        rev_id: [0i32; 24576]
+        gen: 0u32
+    })
+    let s = ws.view_of_mut()
+    assert nav_init(mut s[0]) == 0i32
+    // Direct route in library
+    let n1 = nav_route(mut s[0], MAP_LIBRARY, 768.0, 598.0, 768.0, 483.0, 0.0)
+    assert n1 == 1i32
+    assert s[0].out_pts[0] == 768.0
+    assert s[0].out_pts[1] == 483.0
+    // Blocked across alley central pillar requires multi-hop A*
+    let n2 = nav_route(mut s[0], MAP_ALLEY, 560.0, 516.0, 820.0, 516.0, 0.0)
+    assert n2 >= 2i32
+    assert s[0].out_pts[(n2 - 1i32).to_u64() * 2u64] == 820.0
+    assert s[0].out_pts[(n2 - 1i32).to_u64() * 2u64 + 1u64] == 516.0
+    // Slide stops before lamp in court
+    assert nav_slide(mut s[0], MAP_COURT, 1005.0, 535.0, 90.0, 0.0) == 1i32
+    assert s[0].out_pts[0] < 1018.0
+    assert s[0].out_pts[1] == 535.0
+    // Invalid radius returns empty path
+    assert nav_route(mut s[0], MAP_LIBRARY, 768.0, 598.0, 776.0, 598.0, -1.0) == 0i32
+    assert nav_route(mut s[0], MAP_LIBRARY, 768.0, 598.0, 776.0, 598.0, std.f64.INFINITY) == 0i32
+}

@@ -1,3 +1,4 @@
+import { navigationDefine } from './navigation-asset.mjs'
 import { build } from 'esbuild'
 import { copyFile, mkdir, stat, readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
@@ -30,12 +31,13 @@ const courtStyles=(await rainSource('rain.css')).replace(':root{',':host{')
 const courtTemplate='<style>'+courtStyles+':host{background:transparent}</style>'+courtLayout
 for (const file of ['index.html','adventure.css']) bytes += await copy(join(root,'src/rpg',file),file)
 for (const file of ['index.html', 'style.css', 'counter.css']) bytes += await copy(join(root, 'src/browser', file), file === 'index.html' ? 'archive.html' : file)
+const nav = await navigationDefine()
 for (const entry of ['main', 'stage', 'adventure']) {
   const outfile = join(out, entry + '.js')
   await build({
     absWorkingDir: root, entryPoints: [entry === 'adventure' ? 'src/rpg/main.ts' : 'src/browser/' + entry + '.ts'],
     bundle: true, format: 'iife', outfile, target: 'es2022', minify: true,
-    define: { BOOKSHOP_PACKS: JSON.stringify(books), COURT_TEMPLATE:JSON.stringify(courtTemplate) },
+    define: { ...(entry === 'adventure' ? nav : {}), BOOKSHOP_PACKS: JSON.stringify(books), COURT_TEMPLATE:JSON.stringify(courtTemplate) },
   })
   const size = (await stat(outfile)).size
   bytes += size

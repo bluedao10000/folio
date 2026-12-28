@@ -1,5 +1,7 @@
 // Gameplay is independent of the renderer. All positions are feet in the 1536 × 1024 apothecary courtyard.
-import { route, slide, type Point } from '../rpg/navigation.ts'
+import type { Point } from '../rpg/navigation.ts'
+import { navigation } from '../navigation/runtime.ts'
+import { COURT_LAMP, walkCourt } from '../navigation/rules.ts'
 import type { ActorPose } from './cast.ts'
 import type { DogPose } from './dog.ts'
 import type { Cue } from './audio.ts'
@@ -9,7 +11,7 @@ export type Stage = 'meet'|'borrow'|'trace'|'lure'|'home'|'together'
 export type Effect = 'step'|'paw'|'heart'|'gold'|'shake'|'voice'|'touch'|'bark'|'spark'|'scoop'|'bump'
 type Contact = 'dog'|'lamp'|'maomao'|'clue'
 type Facing = ActorPose['dir']
-export const lamp={x:1046,y:535}, wick={x:1046,y:436}, counter={x:764,y:420}
+export const lamp=COURT_LAMP, wick={x:1046,y:436}, counter={x:764,y:420}
 export const traces=[{x:927,y:641},{x:594,y:604},{x:743,y:518}]
 export const bowl={x:764,y:694}
 const seedBounds={left:527,right:983,top:471,bottom:786}
@@ -28,11 +30,7 @@ function direction(d:Facing){
   return {x:d==='right'?1:d==='left'?-1:0,y:d==='down'?1:d==='up'?-1:0}
 }
 export function road({x,y}:Point){
-  if(y<397||y>955||x<148||x>1392)return false
-  if(y>685&&(x<252||x>1290))return false
-  if(y>834&&(x<389||x>1165))return false
-  if(Math.abs(x-lamp.x)<29 && Math.abs(y-lamp.y)<19)return false
-  return true
+  return walkCourt(x,y)
 }
 type Body = Point & {vx:number,vy:number,phase:number,dir:Facing,pace:number}
 type Person = Body & {action:ActorPose['action'],age:number}
@@ -142,7 +140,7 @@ export class RainRun {
     if(goal==='lamp'&&this.nearLamp){this.light();return}
     if(goal==='maomao'&&length(p,this.maomao)<171){this.greet();return}
     const r=goal==='dog'?74:goal==='lamp'?124:goal==='maomao'?(this.stage==='home'?6:97):goal==='clue'?165:0
-    this.path=route(p,q,road,r)
+    this.path=navigation.route('court',p,q,r)
     this.marker=this.path.at(-1)??null
     this.goal=this.path.length?goal:null
     if(this.marker){this.effect('touch',this.marker,1);this.sound('tap',p,.5)}
@@ -346,7 +344,7 @@ export class RainRun {
     const before={x:b.x,y:b.y}
     let dx=b.vx*dt,dy=b.vy*dt
     if(dest&&length(dest,b)<Math.max(2,Math.hypot(dx,dy)+.4)){dx=dest.x-b.x;dy=dest.y-b.y}
-    const after=slide(before,{x:dx,y:dy},road)
+    const after=navigation.slide('court',before,{x:dx,y:dy})
     b.x=after.x;b.y=after.y
     const d=length(before,after)
     b.pace=d/dt
@@ -454,7 +452,7 @@ export class RainRun {
     if(q===d){this.pupPath=[];this.repath=0}
     else if(this.time>this.repath&&(!this.pupPath.length||length(this.pupGoal,q)>17)){
       this.pupGoal={x:q.x,y:q.y}
-      this.pupPath=route(d,q,road,7)
+      this.pupPath=navigation.route('court',d,q,7)
       this.repath=this.time+.16
     }
     const node=this.pupPath[0]

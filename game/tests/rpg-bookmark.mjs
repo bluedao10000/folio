@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 // Walk into the book, fold the page, reload both inside and outside the story, then revisit.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -26,7 +27,7 @@ const tag=async()=>{
   await page.mouse.click(r.x+r.width/2,r.y+r.height/2)
 }
 try{
-  await page.goto(new URL('../build/潮汐书局.html',import.meta.url).href)
+  await openGame(page, new URL('../build/潮汐书局.html',import.meta.url).href)
   await hall('new')
   await click('#hall #sound')
   await page.locator('#hall #sound[aria-pressed=true]').waitFor()

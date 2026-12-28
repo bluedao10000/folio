@@ -1,0 +1,10 @@
+{
+  "nav.wasm": "cf920915f806aa52ff699f9879cb05489dc4762be3adb7e459c25b2195396b5a",
+  "src/navigation/rules.ts": "1e113a3e70f4292aecf63d09d12effca3dcaeaad47240e4439a1c8d89ada63b8",
+  "src/rpg/maps.ts": "a761a8661d8f7bc04a7f464c70329c4b4f6044cc10f4ef73930011f44e264995",
+  "src/navigation/optimized.ts": "2bd4a492d4ed214d4d630462d93eee009cfc715487a65fa1fad3c2b3bc5392c6",
+  "src/navigation/wasm.ts": "2e856aa4e34724b929802317ce03753dccb82f406b4cac78a37bac1284704f97",
+  "native/navigation/nav.blood": "080f944770612a0d160553e199d58b0f3d827a36252b5f3ce05171c9060a22c5",
+  "native/navigation/package.blood": "704e4e79a7108a9c73b6c8ef33079ec7162637819d2361a4ba8f24dca0790ae6",
+  "native/navigation/rules_gen.blood": "a786dc68263c629dc8ea842d7bc836229369e6b990fc53c7c0b3aa7614667303"
+}

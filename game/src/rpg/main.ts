@@ -1,3 +1,4 @@
+import { campaignStore } from './bookmark.ts'
 import { createPostcard } from './postcard.ts'
 import { createLedger } from './ledger.ts'
 import { nightLog, balance } from './night.ts'
@@ -10,8 +11,9 @@ import { Courier } from './companion.ts'
 import { setHallAudible, sfx, soundOn, switchSound } from './sound.ts'
 import * as Phaser from 'phaser'
 import { drawPerson, type Facing } from './actors.ts'
-import { maps, distance, walkable, type Region, type Spot } from './maps.ts'
-import { route, slide, type Point } from './navigation.ts'
+import { maps, distance, type Region, type Spot } from './maps.ts'
+import type { Point } from './navigation.ts'
+import { initNavigation, navigation } from '../navigation/runtime.ts'
 import { paint, type Camera, type Pose } from './paint.ts'
 import { resume, returnFromCourt, interact, objective, visibleSpots, type Reply } from './story.ts'
 import type { Portal } from '../core/journey.ts'
@@ -26,16 +28,13 @@ const world = $('world'), tags = $('targets')
 const talk = $<HTMLDialogElement>('talk'), menu = $<HTMLDialogElement>('menu'), book = $<HTMLDialogElement>('book')
 const inputText = $('use').querySelector('span')!
 const paused = () => trip.inCourt || talk.open || menu.open || book.open || ledger.open || postcard.open
-const store = 'folio.game.rpg.1'
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const clamp = (n:number,l:number,r:number) => Math.max(l,Math.min(n,r))
 const sayDisabled = () => { $('saving').textContent='浏览器禁用了本地存储，本次进度只保留至刷新。' }
-function read() {
-  try { return localStorage.getItem(store) } catch { sayDisabled(); return null }
-}
+const bookmark = campaignStore(sayDisabled)
 // An opt-in chapter preview can be replayed without reading or writing the campaign.
 const preview=new URLSearchParams(location.search).get('preview')==='page7'
-const raw=preview?null:read()
+const raw=preview?null:bookmark.read()
 const trip = resume(raw)
 if(preview){
   trip.inCourt=true
@@ -74,7 +73,7 @@ function toast(message:string) {
 function persist() {
   if(preview)return
   if(trip.inCourt&&court)trip.court=saveCourt(court.run)
-  try {localStorage.setItem(store,JSON.stringify({version:1,...trip,stars:bird.marks}))} catch {sayDisabled()}
+  bookmark.write({version:1,...trip,stars:bird.marks})
 }
 function turn(dx:number,dy:number):Facing {
   return Math.abs(dx)>Math.abs(dy) ? dx<0?'left':'right' : dy<0?'up':'down'
@@ -187,7 +186,7 @@ function starCount() {
 function pick(p:Point) {
   return {x:p.x/cam.scale+cam.x,y:p.y/cam.scale+cam.y}
 }
-const canWalk = (p:Point)=>walkable(trip.map,p)
+const canWalk = (p:Point)=>navigation.walkable(trip.map,p)
 const idle = () => {
   keys.clear(); path=[]; target=undefined; player.moving=false
   thumb=undefined; bird.aim=null; press=undefined; stride=0; dashing=false; $('stick').hidden=true
@@ -350,7 +349,7 @@ function go(s:Spot) {
   if(paused()) return
   idle(); first=false
   if(resting(s)) return activate(s)
-  path=route(player,s,canWalk,Math.min(s.radius??94,s.id==='signal'?111:76))
+  path=navigation.route(trip.map,player,s,Math.min(s.radius??94,s.id==='signal'?111:76))
   target=path.length?s:undefined
   if(!target) toast('试试从另一边靠近')
 }
@@ -374,7 +373,7 @@ function tap(p:Point) {
   if(trip.map==='alley'&&Math.abs(p.x-1045)<46&&Math.abs(p.y-715)<61) return go(spots.find(s=>s.id==='lamp')!)
   if(trip.map==='harbor'&&Math.abs(p.x-1350)<70&&Math.abs(p.y-441)<54) return go(spots.find(s=>s.id==='bench')!)
   sfx('tap',trip.map)
-  path=route(player,p,canWalk)
+  path=navigation.route(trip.map,player,p)
   target=undefined;first=false
 }
 
@@ -520,7 +519,7 @@ function step(ms:number, dt:number) {
   stride=(dx||dy||path.length)?Math.min(1,stride+dt/85):0
   const pace=(running?390:245)*dt/1000*(.38+.62*stride)
   let dest:Point=player
-  if(dx||dy) dest=slide(player,{x:dx/length*pace,y:dy/length*pace},canWalk)
+  if(dx||dy) dest=navigation.slide(trip.map,player,{x:dx/length*pace,y:dy/length*pace})
   else if(path.length){
     const p=path[0]!, d=distance(p,player)
     if(d<=pace) {dest=p;path.shift()}
@@ -646,7 +645,7 @@ class Field extends Phaser.Scene {
 async function boot() {
   courtMap.src=imagePath('art/court.png')
   atlas.src=imagePath('art/maomao.png')
-  await Promise.all([courtMap.decode(),atlas.decode()])
+  await Promise.all([courtMap.decode(),atlas.decode(),initNavigation()])
   await Promise.all((['library','harbor','alley'] as Region[]).map(async id=>{
     const picture=new Image()
     picture.src=imagePath('art/'+id+'.png')

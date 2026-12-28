@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -23,7 +24,7 @@ async function drag(x,y,toX,toY) {
   await page.mouse.move(toX,toY,{steps:12})
 }
 try {
-  await page.goto(new URL('../build/潮汐书局.html',import.meta.url).href)
+  await openGame(page, new URL('../build/潮汐书局.html',import.meta.url).href)
   await waitStars(0)
   assert.equal(await page.locator('#sound').getAttribute('aria-pressed'),'false')
   await sound(true)

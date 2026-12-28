@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
@@ -31,7 +32,8 @@ async function run({ tag, width, height, touch }) {
   page.on('requestfailed', r => issues.push(r.url() + ' ' + r.failure()?.errorText))
   const act = selector => touch ? page.locator(selector).tap() : page.locator(selector).click()
   const inspect = async (map, stage, capture = false) => {
-    await page.locator('body[data-map="' + map + '"] #world canvas').first().waitFor({ state: 'visible' })
+    // A restored scene can mark its map before the renderer publishes the feet.
+    await page.locator('body[data-map="' + map + '"][data-x][data-y] #world canvas').first().waitFor({ state: 'visible' })
     const state = await page.evaluate(async () => {
       await document.fonts.ready
       const { x, map, done, night } = document.body.dataset
@@ -45,6 +47,7 @@ async function run({ tag, width, height, touch }) {
       }
     })
     assert.equal(state.map, map)
+    assert.ok(Number.isFinite(state.x), stage + ' has no rendered position')
     assert.equal(state.online, false)
     assert(state.content <= state.width + 1, stage + ' horizontal overflow ' + state.content + ' > ' + state.width)
     assert.deepEqual(issues, [], stage + ': ' + issues.join(', '))
@@ -74,7 +77,7 @@ async function run({ tag, width, height, touch }) {
     return state
   }
   try {
-    await page.goto(url)
+    await openGame(page, url)
     await page.waitForFunction(() => Number.isFinite(Number(document.body.dataset.x)))
     const opening = await inspect('library', 'opening', true)
     assert.notEqual(opening.done, 'yes')

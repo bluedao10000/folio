@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && node tools/nav-gen.mjs --check",
     "build": "node tools/build.mjs && node tools/rain.mjs",
     "test": "node --test tests/*.test.mjs",
     "simulate": "node tools/playtest.mjs",
@@ -11,7 +11,12 @@
     "smoke": "npm run rpg && node tests/browser.mjs && node tests/shop-browser.mjs && npm run test:rain",
     "verify": "npm run check && npm test && npm run simulate && npm run build && npm run smoke",
     "build:rain": "node tools/rain.mjs",
-    "test:rain": "node tests/rain-browser.mjs"
+    "test:rain": "node tests/rain-browser.mjs",
+    "test:nav:blood": "FOLIO_TEST_NAV=blood npm run rpg && FOLIO_TEST_NAV=blood npm run test:rain",
+    "test:nav:offline": "node tests/navigation-offline.mjs",
+    "nav:build": "node tools/nav-build.mjs",
+    "test:ledger": "node tests/ledger-recovery.mjs",
+    "test:nav:ts": "FOLIO_TEST_NAV=ts npm run rpg && FOLIO_TEST_NAV=ts npm run test:rain"
   },
   "dependencies": {
     "phaser": "4.3.0"

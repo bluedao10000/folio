@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 import { chromium } from 'playwright-core'
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
@@ -26,7 +27,7 @@ async function play(width,height,touch){
   const z=Math.max(width/1536,height/1024,Math.min(width/1260,height/800),Math.min(.88,width/490,height/620))
   const at=({x,y})=>({x:Math.round(width/2+(x-763)*z),y:Math.round(height/z>=787?y*z:height/2+(y-518)*z)})
   try{
-    await p.goto(new URL('../build/药屋少女的呢喃·月下寻籽.html',import.meta.url).href)
+    await openGame(p, new URL('../build/药屋少女的呢喃·月下寻籽.html',import.meta.url).href)
     await wait('meet')
     await p.waitForTimeout(850)
     await shot('open')

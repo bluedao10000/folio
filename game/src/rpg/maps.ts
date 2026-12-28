@@ -1,5 +1,11 @@
 import type { Person } from './actors.ts'
 import type { Point } from './navigation.ts'
+import {
+  insideNpc,
+  terrainAlley,
+  terrainHarbor,
+  terrainLibrary,
+} from '../navigation/rules.ts'
 
 export type Region = 'library' | 'harbor' | 'alley'
 export type Place = 'sign'|'signal'|'pharmacy'|'keeper'|'harbor'|'alley'|'chest'|'desk'|'exit'|'mio'|'captain'|'ticket'|'bench'|'dog'|'lamp'|'traveler'|'stall'
@@ -39,36 +45,18 @@ export const maps: Record<Region, Layout> = {
   }
 }
 
-export function terrain(region: Region, {x,y}: Point) {
-  if (x < 27 || x > 1509 || y < 92 || y > 998) return false
-  if (region === 'library') {
-    if(y<356||x<56||x>1472)return false
-    if(x<194&&y<596||x<134&&y<624)return false
-    if(x>1328&&y<498||x>1429&&y<548)return false
-    if(x<136&&y>759||x<282&&y>884)return false
-    if(x>1375&&y>767||x>1212&&y>866)return false
-    return true
-  }
-  if (region === 'harbor') {
-    if (y < 266 || y < 307 && x > 245 && x < 418 || y < 289 && Math.abs(x-517) < 27) return false
-    if (x < 247 && y < 462 || x < 186 && y < 509 || x < 80 && y < 548) return false
-    if (x > 1331 && y < 388 || x > 1280 && y > 402 && y < 494 || x>1390 && y<537) return false
-    if (x > 1208 && x < 1318 && y < 307) return false
-    if (y > 624 && (x < 123 + (y-624)*1.46 || x > 1465 - (y-624)*1.85)) return x>597 && x<852
-    if (y > 850 && (x < 591 || x > 856)) return false
-    // Stacks of cargo in the square.
-    if (x > 565 && x < 703 && y > 475 && y < 566) return false
-    if (x > 951 && x < 1061 && y > 596 && y < 683) return false
-    return true
-  }
-  if (y < 382) return x > (y < 204 ? 603 : 549) && x < 982
-  if (y > 662) return x > 551 && x < 968
-  if (x > 1380 && y > 590 || x > 1138 && y > 638 || x < 343 && y > 625) return false
-  return !(x > 645 && x < 738 && y > 465 && y < 567)
+export function terrain(region: Region, { x, y }: Point) {
+  if (region === 'library') return terrainLibrary(x, y)
+  if (region === 'harbor') return terrainHarbor(x, y)
+  return terrainAlley(x, y)
+}
+
+export function blocksMovement(spot: Spot) {
+  return !!spot.role && spot.role !== 'dog'
 }
 
 export function walkable(region: Region, p: Point) {
-  return terrain(region, p) && !maps[region].spots.some(s => s.role && s.role !== 'dog' &&
-    Math.abs(s.y-p.y) < 21 && Math.abs(s.x-p.x) < 35)
+  return terrain(region, p) && !maps[region].spots.some(s =>
+    blocksMovement(s) && insideNpc(s.x - p.x, s.y - p.y))
 }
 export const distance = (a:Point,b:Point) => Math.hypot(a.x-b.x,a.y-b.y)

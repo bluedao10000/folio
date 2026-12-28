@@ -1,3 +1,4 @@
+import { openGame } from './navigation-page.mjs'
 import {chromium} from 'playwright-core'
 import {strict as assert} from 'node:assert'
 import {fileURLToPath} from 'node:url'
@@ -34,7 +35,7 @@ async function response(contains) {
   return text
 }
 try {
-  await page.goto(new URL('../build/bookshop/index.html',import.meta.url).href)
+  await openGame(page, new URL('../build/bookshop/index.html',import.meta.url).href)
   await waitMap('library')
   await shot('library')
   await move('a','x',369,-1)

@@ -1,0 +1,96 @@
+// Generated from src/navigation/rules.ts and src/rpg/maps.ts by npm run nav:build.
+// Do not edit by hand.
+namespace nav
+
+const NPC_HALF_WIDTH: f64 = 35.0
+const NPC_HALF_HEIGHT: f64 = 21.0
+const COURT_LAMP_X: f64 = 1046.0
+const COURT_LAMP_Y: f64 = 535.0
+const COURT_LAMP_HALF_WIDTH: f64 = 29.0
+const COURT_LAMP_HALF_HEIGHT: f64 = 19.0
+
+@inline(always)
+priv fn inside_npc(x: f64, y: f64) -> bool {
+    std.f64.abs(y) < NPC_HALF_HEIGHT && std.f64.abs(x) < NPC_HALF_WIDTH
+}
+
+@inline(always)
+priv fn outside_rpg_bounds(x: f64, y: f64) -> bool {
+    x < 27.0 || x > 1509.0 || y < 92.0 || y > 998.0
+}
+
+@inline(always)
+priv fn terrain_library(x: f64, y: f64) -> bool {
+    if outside_rpg_bounds(x, y) { return false }
+    if y < 356.0 || x < 56.0 || x > 1472.0 { return false }
+    if (x < 194.0 && y < 596.0) || (x < 134.0 && y < 624.0) { return false }
+    if (x > 1328.0 && y < 498.0) || (x > 1429.0 && y < 548.0) { return false }
+    if (x < 136.0 && y > 759.0) || (x < 282.0 && y > 884.0) { return false }
+    if (x > 1375.0 && y > 767.0) || (x > 1212.0 && y > 866.0) { return false }
+    true
+}
+
+@inline(always)
+priv fn terrain_harbor(x: f64, y: f64) -> bool {
+    if outside_rpg_bounds(x, y) { return false }
+    if y < 266.0 || (y < 307.0 && x > 245.0 && x < 418.0) || (y < 289.0 && std.f64.abs(x - 517.0) < 27.0) { return false }
+    if (x < 247.0 && y < 462.0) || (x < 186.0 && y < 509.0) || (x < 80.0 && y < 548.0) { return false }
+    if (x > 1331.0 && y < 388.0) || (x > 1280.0 && y > 402.0 && y < 494.0) || (x > 1390.0 && y < 537.0) { return false }
+    if x > 1208.0 && x < 1318.0 && y < 307.0 { return false }
+    if y > 624.0 && (x < 123.0 + (y - 624.0) * 1.46 || x > 1465.0 - (y - 624.0) * 1.85) { return x > 597.0 && x < 852.0 }
+    if y > 850.0 && (x < 591.0 || x > 856.0) { return false }
+    if x > 565.0 && x < 703.0 && y > 475.0 && y < 566.0 { return false }
+    if x > 951.0 && x < 1061.0 && y > 596.0 && y < 683.0 { return false }
+    true
+}
+
+@inline(always)
+priv fn terrain_alley(x: f64, y: f64) -> bool {
+    if outside_rpg_bounds(x, y) { return false }
+    if y < 382.0 { return x > (if y < 204.0 { 603.0 } else { 549.0 }) && x < 982.0 }
+    if y > 662.0 { return x > 551.0 && x < 968.0 }
+    if (x > 1380.0 && y > 590.0) || (x > 1138.0 && y > 638.0) || (x < 343.0 && y > 625.0) { return false }
+    !(x > 645.0 && x < 738.0 && y > 465.0 && y < 567.0)
+}
+
+@inline(always)
+priv fn walk_court(x: f64, y: f64) -> bool {
+    if y < 397.0 || y > 955.0 || x < 148.0 || x > 1392.0 { return false }
+    if y > 685.0 && (x < 252.0 || x > 1290.0) { return false }
+    if y > 834.0 && (x < 389.0 || x > 1165.0) { return false }
+    if std.f64.abs(x - COURT_LAMP_X) < COURT_LAMP_HALF_WIDTH && std.f64.abs(y - COURT_LAMP_Y) < COURT_LAMP_HALF_HEIGHT { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_library(x: f64, y: f64) -> bool {
+    if !terrain_library(x, y) { return false }
+    if inside_npc(608.0 - x, 524.0 - y) { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_harbor(x: f64, y: f64) -> bool {
+    if !terrain_harbor(x, y) { return false }
+    if inside_npc(415.0 - x, 523.0 - y) { return false }
+    if inside_npc(1166.0 - x, 365.0 - y) { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_alley(x: f64, y: f64) -> bool {
+    if !terrain_alley(x, y) { return false }
+    if inside_npc(834.0 - x, 198.0 - y) { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_map_raw(map_id: i32, x: f64, y: f64) -> bool {
+    match map_id {
+        0i32 => walk_library(x, y)
+        1i32 => walk_harbor(x, y)
+        2i32 => walk_alley(x, y)
+        3i32 => walk_court(x, y)
+        _ => false
+    }
+}
