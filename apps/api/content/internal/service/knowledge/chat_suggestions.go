@@ -39,36 +39,36 @@ type ChatSuggestionTask struct {
 }
 
 type ChatSuggestionPlan struct {
-	Market                  string         `json:"market"`
-	Locale                  string         `json:"locale"`
-	PolicyVersion           string         `json:"policyVersion"`
-	WorkFilter              string         `json:"workFilter,omitempty"`
-	CharactersTotal         int            `json:"charactersTotal"`
-	CharactersCached        int            `json:"charactersCached"`
-	CharactersReady         int            `json:"charactersReady"`
-	CharactersMissing       int            `json:"charactersMissing"`
-	CharacterMissingReasons map[string]int `json:"characterMissingReasons,omitempty"`
-	ScenesTotal             int            `json:"scenesTotal"`
-	ScenesCached            int            `json:"scenesCached"`
-	ScenesReady             int            `json:"scenesReady"`
-	ScenesMissing           int            `json:"scenesMissing"`
-	SceneMissingReasons     map[string]int `json:"sceneMissingReasons,omitempty"`
-	EstimatedModelCalls     int            `json:"estimatedModelCalls"`
-	EstimatedCostUSD        float64        `json:"estimatedCostUSD"`
+	Market                  string               `json:"market"`
+	Locale                  string               `json:"locale"`
+	PolicyVersion           string               `json:"policyVersion"`
+	WorkFilter              string               `json:"workFilter,omitempty"`
+	CharactersTotal         int                  `json:"charactersTotal"`
+	CharactersCached        int                  `json:"charactersCached"`
+	CharactersReady         int                  `json:"charactersReady"`
+	CharactersMissing       int                  `json:"charactersMissing"`
+	CharacterMissingReasons map[string]int       `json:"characterMissingReasons,omitempty"`
+	ScenesTotal             int                  `json:"scenesTotal"`
+	ScenesCached            int                  `json:"scenesCached"`
+	ScenesReady             int                  `json:"scenesReady"`
+	ScenesMissing           int                  `json:"scenesMissing"`
+	SceneMissingReasons     map[string]int       `json:"sceneMissingReasons,omitempty"`
+	EstimatedModelCalls     int                  `json:"estimatedModelCalls"`
+	EstimatedCostUSD        float64              `json:"estimatedCostUSD"`
 	Tasks                   []ChatSuggestionTask `json:"-"`
 }
 
 type ChatSuggestionBuildOptions struct {
-	Work           string
-	Market         string
-	Locale         string
-	DryRun         bool
-	Force          bool
+	Work            string
+	Market          string
+	Locale          string
+	DryRun          bool
+	Force           bool
 	RateLimitPerSec float64
-	Concurrency    int
-	Limit          int
-	CheckpointPath string
-	ModelName      string
+	Concurrency     int
+	Limit           int
+	CheckpointPath  string
+	ModelName       string
 }
 
 type ChatSuggestionBuildSummary struct {
