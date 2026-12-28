@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { playPharmacy } from './rpg-pharmacy.mjs'
+import { bindLedger, visitNightSpot } from './rpg-night.mjs'
 
 const dir = fileURLToPath(new URL('../build/rpg-screens/', import.meta.url))
 const url = new URL('../build/bookshop/index.html', import.meta.url).href
@@ -16,6 +17,7 @@ await mkdir(dir, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 
 async function run({ tag, width, height, touch }) {
+  const binding = touch ? 'keep' : 'loan'
   const page = await browser.newPage({
     viewport: { width, height }, hasTouch: touch, isMobile: touch, offline: true,
   })
@@ -32,9 +34,9 @@ async function run({ tag, width, height, touch }) {
     await page.locator('body[data-map="' + map + '"] #world canvas').first().waitFor({ state: 'visible' })
     const state = await page.evaluate(async () => {
       await document.fonts.ready
-      const { x, map, done } = document.body.dataset
+      const { x, map, done, night } = document.body.dataset
       return {
-        x: Number(x), map, done, online: navigator.onLine,
+        x: Number(x), map, done, night, online: navigator.onLine,
         width: innerWidth, content: document.documentElement.scrollWidth,
         message: document.querySelector('#talk[open]')?.innerText.trim(),
         guide: (map === 'pharmacy'
@@ -113,13 +115,31 @@ async function run({ tag, width, height, touch }) {
     assert.notEqual(returned.done, 'yes')
     const blossom = await converse('library', 'moon-seal', true)
     assert.match(blossom.message, /月露花印/)
-    assert.match(blossom.guide, /白帆港/)
+    assert.match(blossom.guide, /借书簿/)
     assert.notEqual(blossom.done, 'yes')
+    step = 'ledger / ' + binding
+    await bindLedger(page, act, binding, name => inspect('library', name, true))
     await enterMap('harbor', 'harbor', !touch)
     await converse('harbor', 'mio', true)
     await converse('harbor', 'ticket')
-    await converse('harbor', 'captain', true)
+    const captain = await converse('harbor', 'captain', true)
+    assert.match(captain.guide, binding === 'loan' ? /引航灯/ : /纸船/)
+    step = 'signal / ' + binding
+    await visitNightSpot(page, act, 'signal')
+    assert.match(await page.locator('#hall #toast').innerText(), binding === 'loan' ? /灯亮/ : /纸船/)
+    // Photograph the response while the lamp swings or the paper boat drifts.
+    await page.waitForTimeout(binding === 'loan' ? 320 : 720)
+    await inspect('harbor', binding === 'loan' ? 'lamp-signal' : 'boat-signal', true)
     await enterMap('exit', 'library')
+    const promise = await converse('library', 'promise', true)
+    assert.match(promise.message, /营业牌/)
+    step = 'closing sign'
+    await visitNightSpot(page, act, 'sign')
+    const coda = page.locator('#coda')
+    await coda.waitFor()
+    await coda.evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)))
+    assert.match(await coda.innerText(), binding === 'loan' ? /阿澪/ : /纸船/)
+    await inspect('library', 'shared', true)
     await enterMap('alley', 'alley')
     await converse('alley', 'dog', true)
     await converse('alley', 'lamp')
@@ -132,10 +152,17 @@ async function run({ tag, width, height, touch }) {
     step = 'persistence'
     await page.reload()
     await page.locator('body[data-map="library"][data-done="yes"]').waitFor({ state: 'attached' })
-    assert.equal((await inspect('library', 'restored', true)).done, 'yes')
+    const restored = await inspect('library', 'restored', true)
+    assert.equal(restored.done, 'yes')
+    assert.equal(restored.night, 'shared')
+    await act('#hall #bag')
+    const journal = await page.locator('#book[open] #notes').innerText()
+    assert.match(journal, binding === 'loan' ? /汐的船票/ : /窗边的纸船/)
+    assert.match(journal, /余 1 币/)
+    assert.match(journal, /潮汐书局馆印/)
     assert.deepEqual(issues, [])
-    checks.push({ tag, width, height, movement, events, captures, issues })
-    console.log('OK', tag, 'offline RPG, pharmacy round trip, movement, 8 dialogues, settlement, reload')
+    checks.push({ tag, width, height, binding, movement, events, captures, issues })
+    console.log('OK', tag, binding, 'offline RPG, pharmacy round trip, movement, ledger, signal, closing sign, 9 dialogues, settlement, reload')
   } catch (error) {
     await page.screenshot({ path: dir + tag + '-error.png', timeout: 3000 }).catch(() => {})
     throw new Error(tag + ' / ' + step + ': ' + error.message + ' ' + issues.join(', '), { cause: error })

@@ -48,10 +48,33 @@
     </div>
     <div class="actions"><a id="archive" href="archive.html" hidden>翻开旧账本</a><button id="dismiss">继续　▸</button></div>
   </dialog>
+  <dialog id="ledger" aria-labelledby="nightTitle">
+    <button id="ledgerClose" aria-label="收起借书簿">×</button>
+    <strong id="nightTitle"></strong>
+    <div class="legend"><span id="ledgerHint"></span><button id="nextInk">照下一处 <kbd>E</kbd></button></div>
+    <div class="writing"></div>
+    <div id="written" aria-live="polite"></div>
+    <div id="bindings" hidden>
+      <div class="routes">
+        <button data-bind="loan"><b></b><span></span></button>
+        <button data-bind="keep"><b></b><span></span></button>
+      </div>
+      <div class="legend"><span id="total"></span><button id="bind" hidden>定下这页 · 入夜</button></div>
+    </div>
+    <span id="account" hidden></span>
+    <button id="fromPage" hidden>翻看夹在第七页的合照</button>
+  </dialog>
+  <div id="coda" role="status" hidden><small></small><strong></strong><span></span><button id="shore">和汐去看海　›</button></div>
+  <dialog id="postcard" aria-label="白帆港的合照">
+    <button class="x" aria-label="回书局">×</button>
+    <figure><figcaption></figcaption></figure>
+    <button id="shutter"></button>
+  </dialog>
   <dialog id="book"><button class="x" aria-label="关闭">×</button><h2>冒险手记</h2><div id="notes"></div></dialog>
   <dialog id="menu">
     <button class="x" aria-label="关闭">×</button><h2>冒险指南</h2>
     <p>你是红围巾还书人。走到发光的书架，进入不同作品，第一站是月窗下的绿皮书。帮猫猫找回金籽，带月露花笺回书局交给汐。</p>
+    <p>把花笺交给汐后，到柜台把花笺滑过三处水印。确认外借或留店前可以改选。打烊后可从手记再去看海。</p>
     <p>点击地面走动，点人物或物品自动走近互动。按住屏幕拖动可以连续行走。点左上角的目标可以自动寻路。</p>
     <p>按住纸鸟，拖向浮灯后松手。也可点「放飞点灯」或按 F。在书里放飞，纸鸟会去探查隐藏物品。</p>
     <p class="keys">WASD 或方向键走动，Shift 快跑，E 或空格互动，J 打开手记，Esc 关闭窗口。</p>

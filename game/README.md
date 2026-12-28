@@ -1,10 +1,14 @@
 # Folio 时光 · 潮汐书局
 
-[从书局开始试玩](build/潮汐书局.html) · [目录版](build/bookshop/index.html) · [地图、存档与测试](docs/rpg/MAP.md) · [单独练习月下寻籽](build/药屋少女的呢喃·月下寻籽.html)
+[从第七页试读](build/bookshop/index.html?preview=page7) · [六章剧情与制作计划](docs/production/SEASON.md) · [从书局开始试玩](build/潮汐书局.html) · [目录版](build/bookshop/index.html) · [地图、存档与测试](docs/rpg/MAP.md) · [单独练习月下寻籽](build/药屋少女的呢喃·月下寻籽.html)
+
+**第一章《打烊以后，还有船吗？》**　想直接尝试新段落，可以用上方试读入口。你已从药院带回花笺，直接找汐。试读不读写主线存档，刷新即可换一条路。想保存合照，使用正常的书局入口。
 
 你是站在星图地毯上的红围巾还书人。走进正前方月窗下的光圈，或点「药屋少女的呢喃」。猫猫的金籽掉了，先摸摸那只小狗，再去右边的灯笼借火。观察它停在哪里，把纸鸟的光照过去。金籽会跟光走，把它引到青瓷碟上，最后点猫猫。
 
-选「带花笺回书局」，找到汐。她会把花笺夹进书里，月窗下开出一簇小花。中途离开也能从同一书架继续。两边书架分别通往白帆港和唐人街。三本书都走完，再找汐领取馆印。
+选「带花笺回书局」，找到汐。她会把花笺夹进书里，月窗下开出一簇小花。中途离开也能从同一书架继续。到左边柜台打开第七页，拖动花笺、点水印或按 E 显出三行旧墨。选好书的去处再确认。
+
+第二夜去白帆港，拿到船票交给船长。外借要点亮引航灯，留书要放流纸船。已交船票的老玩家可直接去栈桥。回店找汐，点营业牌打烊，选「和汐去看海」，按快门留下合照。错过时打开手记也能补拍。唐人街仍能自由探索，三本书都走完再找汐领取馆印。
 
 | 操作 | 键鼠或触屏 |
 | --- | --- |
@@ -22,7 +26,7 @@
 
 [打开旧账本](build/bookshop/archive.html) · [三夜试营业](docs/design/GAMEPLAY.md) · [玩法验证](docs/design/PLAYTEST.md) · [自由阅读设计](docs/PLAN.md) · [后续接入 Folio](docs/FOLIO.md)
 
-也可以从项目目录版的菜单或书局左侧柜台进入。
+也可以从目录版的菜单进入。未拿到花印时，还可以在书局左侧柜台翻开旧账本。
 
 - **三夜试营业**。每晚从两封信中选一份，带一枚书签去另一本书找回签。第三夜收灯前，亲手配对至少两种、至少留店一单、结余至少 1 币。点「营业簿」看规则与收支。合订前可改选，刷新后点「继续营业」回到原步骤。结账后可任选一位旧友陪你再开三夜。
 - **自由阅读**。任选一本书，进入一幕找角色互动。两部作品各获一枚书签后，可以从「回响簿」里读信。支持鼠标、触屏、Tab、Enter 和 Esc。
@@ -39,7 +43,7 @@ npm run verify
 open build/bookshop/index.html
 ```
 
-`npm run verify` 顺序执行类型检查、Node 单元测试、选择路径推演、构建、Chrome 离线交互测试。只更新预览使用 `npm run build`。浏览器测试使用机器已安装的 Chrome，分别输出[主线截图](build/rpg-screens/)、[书架往返截图](build/bookmark/)、[阅读截图](build/screens/)与[经营截图](build/shop-screens/)。单独执行 `npm run simulate` 会重新生成[推演数据](evidence/three-nights.json)。无须启动 Folio、数据库或任何模型服务。
+`npm run verify` 顺序执行类型检查、Node 单元测试、选择路径推演、构建、Chrome 离线交互测试。只更新预览使用 `npm run build`。浏览器测试使用机器已安装的 Chrome，分别输出[第七页与合照](build/chapter/)、[主线截图](build/rpg-screens/)、[书架往返截图](build/bookmark/)、[阅读截图](build/screens/)与[经营截图](build/shop-screens/)。单独执行 `npm run simulate` 会重新生成[推演数据](evidence/three-nights.json)。无须启动 Folio、数据库或任何模型服务。
 
 | 扩展点 | 责任 |
 | --- | --- |

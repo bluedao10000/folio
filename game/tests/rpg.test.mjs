@@ -4,6 +4,7 @@ import { distance, maps, walkable } from '../src/rpg/maps.ts'
 import { route, slide } from '../src/rpg/navigation.ts'
 import { initial, interact, objective, resume, returnFromCourt, transfer, visibleSpots } from '../src/rpg/story.ts'
 import { bowl, loadCourt, quiet, saveCourt, traces, wick } from '../src/rain/scene.ts'
+import { balance, bind, expose, lines } from '../src/rpg/night.ts'
 
 const encode = trip => JSON.stringify({ version: 1, ...trip })
 const restore = trip => resume(encode(trip))
@@ -119,7 +120,7 @@ test('月窗书架是第一站，交还金籽后带花笺回馆盖印，回程�
   assert.match(visit(trip, 'keeper').reward, /月露花印/)
   assert.equal(trip.flags.bloom, true)
   assert.equal(trip.flags.done, false)
-  assert.equal(target(trip), 'harbor')
+  assert.equal(target(trip), 'desk')
 })
 
 test('药院查错线索后可回书局换书，入碟未交还也能跨读档继续', () => {
@@ -172,7 +173,7 @@ test('回访完成的药院不重复领花笺或花印，小狗的点心也被�
     assert.equal(trip.inCourt, false)
     assert.equal(visit(trip, 'keeper').reward, undefined)
     assert.deepEqual(trip.flags, progress)
-    assert.equal(target(trip), 'harbor')
+    assert.equal(target(trip), 'desk')
   }
 })
 
@@ -317,21 +318,81 @@ for (const worlds of [['harbor', 'alley'], ['alley', 'harbor']]) {
       visit(trip, 'exit')
       trip = restore(trip)
       if (index === 0) {
-        assert.equal(target(trip), worlds[1])
+        assert.equal(target(trip), 'desk')
+        assert.ok(contains(trip, worlds[1]))
         assert.equal(visit(trip, 'keeper').reward, undefined)
         assert.equal(visit(trip, 'chest').reward, undefined)
         assert.equal(trip.flags.done, false)
         assert.equal(trip.flags.chest, false)
       }
     }
-    assert.equal(target(trip), 'keeper')
+    assert.equal(target(trip), 'desk')
     assert.ok(visit(trip, 'keeper').reward)
     assert.equal(trip.flags.done, true)
     assert.equal(visit(trip, 'keeper').reward, undefined)
-    assert.equal(target(trip), 'chest')
+    assert.equal(target(trip), 'desk')
+    assert.equal(trip.night.binding, null)
     assert.ok(visit(trip, 'chest').reward)
     assert.equal(trip.flags.chest, true)
     assert.equal(visit(restore(trip), 'chest').reward, undefined)
+  })
+}
+
+for (const binding of ['loan', 'keep']) {
+  test(binding + ' · 首次交笺和已拿馆印的旧存档均能补完打烊，过程中可读档', () => {
+    for (const imported of [false, true]) {
+      let trip = initial()
+      playMoon(trip)
+      if (imported) {
+        for (const id of ['harbor', 'ticket', 'captain', 'bench', 'exit', 'alley', 'dog', 'traveler', 'stall', 'exit']) visit(trip, id)
+        assert.match(visit(trip, 'keeper').reward, /馆印/)
+        const { night, ...beforeChapter } = trip
+        trip = restore(beforeChapter)
+        assert.deepEqual(trip.night, night)
+        assert.ok(trip.flags.done)
+      }
+      assert.equal(target(trip), 'desk')
+      visit(trip, 'desk')
+      for (const mark of lines) {
+        assert.ok(expose(trip.night, mark))
+        assert.deepEqual(restore(trip), trip)
+      }
+      assert.ok(bind(trip.night, binding))
+      trip = restore(trip)
+      assert.equal(balance(trip.night), binding === 'loan' ? 4 : 1)
+      assert.equal(target(trip), 'harbor')
+      visit(trip, 'harbor')
+      if (!imported) {
+        assert.equal(contains(trip, 'signal'), false)
+        for (const id of ['mio', 'ticket', 'captain']) {
+          assert.equal(target(trip), id)
+          visit(trip, id)
+        }
+      }
+      assert.equal(target(trip), 'signal')
+      assert.match(objective(trip)[1], binding === 'loan' ? /引航灯/ : /纸船/)
+      assert.equal(visit(trip, 'signal'), null)
+      assert.equal(balance(trip.night), 1)
+      assert.equal(contains(trip, 'signal'), false)
+      assert.equal(target(trip), 'exit')
+      visit(trip, 'exit')
+      assert.equal(target(trip), 'keeper')
+      assert.equal(contains(trip, 'sign'), false)
+      assert.doesNotMatch(visit(trip, 'keeper').reward, /馆印/)
+      assert.equal(target(trip), 'sign')
+      trip = restore(trip)
+      assert.equal(visit(trip, 'sign'), null)
+      assert.equal(trip.night.shared, true)
+      assert.equal(contains(trip, 'sign'), false)
+      assert.equal(target(trip), imported ? 'chest' : 'alley')
+      if (!imported) {
+        for (const id of ['alley', 'dog', 'lamp', 'traveler', 'exit']) visit(trip, id)
+        assert.equal(target(trip), 'keeper')
+        assert.match(visit(trip, 'keeper').reward, /馆印/)
+      }
+      assert.equal(visit(trip, 'keeper').reward, undefined)
+      assert.equal(restore(trip).flags.done, true)
+    }
   })
 }
 
@@ -370,4 +431,19 @@ test('恢复时清除缺少前置条件的奖励，非布尔值不能解锁剧�
     seed: 'true', bloom: true, asked: 1, ticket: 'true', sailed: true, dog: {}, found: true, done: true, chest: true, shell: true
   } })
   assert.deepEqual(trip.flags, { ...initial().flags, shell: true })
+})
+
+test('损坏的借书簿只能恢复有前置依据的夜间进度', () => {
+  const flags = { seed: true, bloom: true, ticket: true, sailed: true }
+  const night = { ink: 7, binding: 'loan', sent: true, promised: true, shared: true }
+  const read = (changes, progress) => restore({
+    ...initial(), flags: { ...flags, ...progress }, night: { ...night, ...changes }
+  }).night
+  assert.deepEqual(read({}, { seed: false }), initial().night)
+  for (const ink of [-1, 8, 2.5, '7']) assert.deepEqual(read({ ink }), initial().night)
+  assert.deepEqual(read({ ink: 3 }), { ...initial().night, ink: 3 })
+  assert.deepEqual(read({ binding: 'other' }), { ...initial().night, ink: 7 })
+  assert.deepEqual(read({}, { ticket: false }), { ...night, sent: false, promised: false, shared: false })
+  assert.deepEqual(read({ promised: 'true' }), { ...night, promised: false, shared: false })
+  assert.deepEqual(read({ shared: 1 }), { ...night, shared: false })
 })

@@ -100,7 +100,8 @@ export class Courier {
     })
     if(this.aim) return
     // Idle changes between following a shoulder, exploring a nearby light and perching.
-    const side=player.x>1170?-1:1
+    const nearKeeper=this.room==='library'&&Math.abs(player.x-608)<162&&Math.abs(player.y-524)<130
+    const side=player.x>1170||nearKeeper&&player.x<608?-1:1
     const float=calm?0:Math.sin(this.age*2.7)*8
     const curious=!moving && this.hush<=0 && this.room==='library' && !calm &&
       lights.find((l,i)=>!(this.marks&(1<<i))&&distance(l,player)<260)

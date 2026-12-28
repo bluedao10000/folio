@@ -2,7 +2,7 @@ import type { Person } from './actors.ts'
 import type { Point } from './navigation.ts'
 
 export type Region = 'library' | 'harbor' | 'alley'
-export type Place = 'pharmacy'|'keeper'|'harbor'|'alley'|'chest'|'desk'|'exit'|'mio'|'captain'|'ticket'|'bench'|'dog'|'lamp'|'traveler'|'stall'
+export type Place = 'sign'|'signal'|'pharmacy'|'keeper'|'harbor'|'alley'|'chest'|'desk'|'exit'|'mio'|'captain'|'ticket'|'bench'|'dog'|'lamp'|'traveler'|'stall'
 export type Spot = Point & { id: Place, name: string, role?: Person, radius?: number }
 type Layout = { title: string, subtitle: string, spawn: Point, spots: Spot[] }
 export const maps: Record<Region, Layout> = {

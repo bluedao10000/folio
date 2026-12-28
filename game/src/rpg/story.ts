@@ -1,3 +1,4 @@
+import { blankNight, restoreNight, portObject, type Night } from './night.ts'
 import { loadCourt, saveCourt, type RainRun, type CourtSave } from '../rain/scene.ts'
 import { maps, walkable, type Region, type Place, type Spot } from './maps.ts'
 import type { Point } from './navigation.ts'
@@ -5,10 +6,10 @@ import type { Point } from './navigation.ts'
 const flags = ['seed','bloom','asked','ticket','sailed','dog','lit','found','shell','petal','chest','done'] as const
 export type Flag = typeof flags[number]
 export type Progress = { [f in Flag]: boolean }
-export type Trip = { map:Region, feet:Point, flags:Progress, inCourt:boolean, court?:CourtSave }
+export type Trip = { map:Region, feet:Point, flags:Progress, night:Night, inCourt:boolean, court?:CourtSave }
 export type Reply = { title:string, text:string, reward?:string, archive?:boolean }
 export function initial(): Trip {
-  return { map:'library', inCourt:false, feet:{...maps.library.spawn}, flags:{
+  return { map:'library', night:blankNight(), inCourt:false, feet:{...maps.library.spawn}, flags:{
     seed:false, bloom:false, asked:false, ticket:false, sailed:false, dog:false, lit:false, found:false,
     shell:false, petal:false, chest:false, done:false
   }}
@@ -26,6 +27,7 @@ export function resume(raw: string | null): Trip {
     if (!f.found || !f.sailed) f.done = false
     if (!f.shell || !f.petal) f.chest = false
     if(!f.seed)f.bloom=false
+    trip.night=restoreNight(data.night,f.bloom,f.sailed)
     trip.map = data.map
     trip.inCourt = data.inCourt===true && trip.map==='library'
     if(data.court)trip.court=saveCourt(loadCourt(data.court))
@@ -40,6 +42,10 @@ export function objective(t:Trip): [Place, string] {
   if (t.map === 'library') {
     if (!f.seed) return ['pharmacy',t.court?'回到月窗书架，继续寻籽':'点月窗下的书架，去药屋找猫猫']
     if (!f.bloom) return ['keeper','把月露花笺交给馆主汐']
+    if (!t.night.binding) return ['desk','去左边的柜台，照亮借书簿']
+    if (t.night.promised&&!t.night.shared) return ['sign','翻过营业牌，替汐打烊']
+    if (t.night.sent&&!t.night.shared) return ['keeper','回到汐身边，陪她打烊']
+    if (!t.night.sent) return ['harbor','第二夜 · 去白帆港赶末班船']
     if (!f.sailed) return ['harbor', '去左上金色书架，前往白帆港']
     if (!f.found) return ['alley', '去右上蓝色书架，前往唐人街']
     if (!f.done) return ['keeper', '三枚印记已集齐，去见馆主汐']
@@ -47,6 +53,8 @@ export function objective(t:Trip): [Place, string] {
     return ['keeper', '三界已连通 · 自由探索']
   }
   if (t.map === 'harbor') {
+    if (f.sailed&&t.night.binding&&!t.night.sent) return ['signal',t.night.binding==='loan'?'去东栈桥，付 3 币点亮引航灯':'把纸船放进西栈桥的海里']
+    if (t.night.sent&&!t.night.shared)return ['exit','末班船会等 · 回书局找汐']
     if (f.sailed) return ['exit','沿南边的光圈返回书局']
     if (f.ticket) return ['captain','把船票送给东边的船长']
     if (!f.asked) return ['mio','向红邮筒旁的阿澪打听消息']
@@ -60,9 +68,20 @@ export function objective(t:Trip): [Place, string] {
 
 export function visibleSpots(t:Trip): Spot[] {
   const f = t.flags
-  return maps[t.map].spots
+  const list=maps[t.map].spots
     .filter(s => !(s.id === 'ticket' && f.ticket || s.id === 'dog' && f.dog))
-    .map(s => s.id === 'lamp' && f.lit ? {...s,name:'巷口路灯'} : s)
+    .map(s => {
+      if(s.id==='desk'&&f.bloom)return {...s,name:'第七页 · 借书簿'}
+      if(s.id==='lamp'&&f.lit)return {...s,name:'巷口路灯'}
+      return s
+    })
+  if(t.map==='library'&&t.night.promised&&!t.night.shared)
+    list.push({id:'sign',name:'翻过营业牌',x:334,y:614,radius:100})
+  const signal=portObject(t.night)
+  if(t.map==='harbor'&&f.sailed&&signal&&!t.night.sent){
+    list.push({id:'signal',name:signal.name,x:signal.x,y:signal.y,radius:signal.reach})
+  }
+  return list
 }
 
 // The courtyard runs its own free-moving scene. The library bookmark stays underneath it.
@@ -109,17 +128,32 @@ export function interact(t:Trip, id:Place): Reply | null {
         f.bloom=true
         const finished=f.sailed&&f.found&&!f.done
         if(finished)f.done=true
-        return say('纸上有个小爪印……你瞧，把花笺夹回书里，连窗边的花都开了。'+(f.sailed?'':'左边那本书里，末班船还在等一位乘客。'),
+        return say('你瞧，窗边开花了。阿澪说要来借《潮汐表》，我得赶紧记上……咦，花笺沾湿了借书簿。第七页明明是空的，怎么会有字？',
           finished?'番外完成 · 获得「潮汐书局」馆印与月露花印':'月下寻籽完成 · 获得月露花印')
       }
-      if(f.done)return say('窗边的花又长高了。再去药院坐坐吧，猫猫和小狗都记得你。')
-      if(f.sailed&&f.found){
+      if(t.night.sent&&!t.night.shared){
+        t.night.promised=true
+        const also=f.sailed&&f.found&&!f.done
+        if(also)f.done=true
+        return say(t.night.binding==='loan'?
+          '阿澪把我推到门外，说柜台有她。原来从外面看，书局的灯是这样暖的。我去拿围巾，能替我翻一下营业牌吗？':
+          '我折的船漂回来了。你看，我写的是「明天见」。我把「明天」划掉，好不好？帮我翻一下营业牌。',
+          '借书人 · 汐'+(also?' · 获得「潮汐书局」馆印':''))
+      }
+      if(!f.done&&f.sailed&&f.found){
         f.done=true
         return say('窗边有草木香，远处响起汽笛，门口还留着小爪印。三本书都记得你了。','番外完成 · 获得「潮汐书局」馆印')
       }
-      return say(f.sailed?'还差一枚铜铃。去右边的蓝色书架看看吧。':
-        f.found?'还差一张船票。金色书架通向白帆港。':'月露花印已经夹进手记了。去左边的金色书架，找白帆港的邮差吧。')
+      if(t.night.shared)return say(t.night.binding==='loan'?'阿澪说，下次换我替她送一天信。那天你也一起吧。':'昨晚那只纸船，今天早上还系在窗外。下次我们再折一只。')
+      if(!t.night.binding)return say('借书簿就在左手的柜台。拿花笺贴近那些小水印，或许能看清。')
+      return say(t.night.binding==='loan'?'阿澪真说要来替班？那我把钥匙放在窗台上。你先去白帆港，我很快就来。':'这次我会把店门关上。给，带上我折的小船，去白帆港试试风向吧。')
     }
+    case 'sign':
+      t.night.shared=true
+      return null
+    case 'signal':
+      t.night.sent=true
+      return null
     case 'desk': return { ...say('这是书局的旧账本。翻开它，可以去自由阅读，也可以重温三夜试营业。'), archive:true }
     case 'chest':
       if (f.chest) return say('几粒星砂落在红围巾上，像小小的星星一路跟着你。')
@@ -130,14 +164,18 @@ export function interact(t:Trip, id:Place): Reply | null {
       if (f.sailed) return say('终于赶上了！下一班潮水来之前，记得去长椅下瞧瞧。')
       if (f.ticket) return say('你找到了！船长就在东边，白色渡船的舷梯旁。')
       f.asked = true
+      if(t.night.binding)return say(t.night.binding==='loan'?'谢谢你借我书。今晚我来替汐看店。她的船票被风吹到了西边的渔网下，捡来交给船长吧。':'刚才在窗边读书，汐一直在折纸船。她自己的船票倒被风吹走了。快去西边的渔网下找找，拿给船长。')
       return say('末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？')
     case 'ticket':
       f.ticket = true
+      if(t.night.binding)return say('票角被磨得很薄。日期改了六次，每次都改成了「明天」。','拾取 · 末班船票')
       return say('你从渔网下抽出一张被海水打湿的船票。背面写着「还差一个夏天」。','拾取 · 末班船票')
     case 'captain':
+      if (f.sailed&&t.night.binding&&!t.night.sent)return say(t.night.binding==='loan'?'汐的票改了六次，还算数。去东栈桥点灯吧，我替她留个座。':'汐的票改了六次，还算数。把纸船放到西栈桥吧，我替她留个座。')
       if (f.sailed) return say('名册上的人都到齐了。南边的发光书页能带你回家。')
-      if (!f.ticket) { f.asked = true; return say('还少一位小乘客。去西边栈道，找找渔网旁边有没有掉落的船票。') }
+      if (!f.ticket) { f.asked = true; return say(t.night.binding?'汐的船票又丢了？去西边栈道上的渔网找找。':'还少一位小乘客。去西边栈道，找找渔网旁边有没有掉落的船票。') }
       f.sailed = true
+      if(t.night.binding)return say(t.night.binding==='loan'?'第七次了。以前她总说，店里还有人。去东栈桥点亮引航灯，灯亮着，我就等。':'这张票我认得。把写着「明天见」的纸船放到西栈桥，潮水会把它送回那扇窗。我等你们。','任务完成 · 白帆港的票根')
       return say('对，就是这张！我再点一次名。听，水面下有人答「到」了。把这半张票根带回书局吧。', '任务完成 · 白帆港的票根')
     case 'bench':
       if (f.shell) return say('潮水漫过石阶，椅子底下只剩一小圈细沙。')

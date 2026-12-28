@@ -196,3 +196,83 @@ body[data-map=library] #toast{top:auto;bottom:17%;text-align:center;white-space:
  #hint .touch {font-size:12px}
  #hint {padding-inline:8px}
 }
+
+/* Chapter I, the closed book and the two ways to send a reply. */
+#ledger {
+ width:min(96vw,940px);max-height:98dvh;overscroll-behavior:contain;text-align:center;
+ border:none;padding:10px 4px;overflow:auto;background:none;box-shadow:none;color:#ffefce;
+}
+#ledger::backdrop {background:radial-gradient(ellipse at 50% 45%,#051721b8,#05161ded 82%);backdrop-filter:blur(7px)}
+#ledgerClose {position:absolute;right:6px;top:5px;border-radius:50%;border:var(--line);width:42px;height:42px;background:#15373b;font-size:23px}
+#nightTitle {display:block;font:700 clamp(20px,2.4vw,32px)/1.5 var(--serif);letter-spacing:.09em;padding:0 38px}
+.legend {min-height:44px;display:flex;align-items:center;justify-content:center;gap:16px;font-size:15px}
+#nextInk,#bind {min-height:40px;border-radius:28px;padding:5px 16px;border:1px solid #f2cb7c99;background:#0b3839;color:var(--gold);font-weight:600}
+#nextInk kbd {font-size:11px;margin:0 0 0 4px}
+#ledger canvas {width:min(94vw,900px,calc((98dvh - 236px)*1.527));height:auto;display:block;touch-action:none;cursor:crosshair;max-width:100%;margin:auto}
+#ledger .writing{position:relative;filter:drop-shadow(0 7px 10px #0b10125a)}
+#ledger.single canvas {width:min(94vw,calc((98dvh - 226px)*.7945));min-width:226px}
+#written {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#bindings {max-width:740px;margin:0 auto}
+.routes {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px auto 11px}
+.routes button {background:linear-gradient(135deg,#194241f7,#072529f5);padding:12px;border:1px solid #ddc3859c;border-radius:12px;color:#ffefc6;text-align:center}
+.routes b {display:block;letter-spacing:.05em;font:700 18px var(--serif);margin-bottom:4px}
+.routes span {font-size:14px}
+.routes button[aria-pressed=true],#bind {color:#402a1e;background:linear-gradient(120deg,#fff2cb,#f5cb87);border-color:#fff3cd}
+#account {display:block;padding:10px;color:#ffefce}
+#coda {position:fixed;z-index:3;left:50%;transform:translateX(-50%);bottom:15%;pointer-events:none;
+  background:linear-gradient(90deg,transparent,#071d27f2 14%,#071d27f2 86%,transparent);
+  width:min(94vw,630px);text-align:center;padding:17px 5px;text-shadow:0 2px 3px #0d101a}
+#coda small {display:block;color:#f6c97d;letter-spacing:.2em}
+#coda strong {display:block;font:700 clamp(20px,2vw,27px)/1.95 var(--serif)}
+#coda span {font-size:14px;color:#cbefeb}
+body:has(dialog[open]) #coda {display:none}
+body[data-night=page] .spot[data-spot=desk],.spot[data-spot=signal],.spot[data-spot=sign]{background:#fff0c7;color:#4f301d;border-radius:23px;padding:9px 14px}
+body[data-night=page] .spot[data-spot=desk] i,.spot[data-spot=signal] i,.spot[data-spot=sign] i{color:#924717}
+@media(max-width:610px),(max-height:600px){
+ #ledger {width:98vw;padding:5px 6px}
+ #ledgerClose {height:35px;width:35px;top:1px}
+ #ledger .legend {font-size:13px;gap:7px;min-height:38px}
+ .routes{gap:6px;margin:4px auto 7px}
+ .routes b{font-size:15px}
+ .routes span{font-size:12px;line-height:1.4}
+ .routes button{padding:9px 5px}
+ #bind,#nextInk{padding:5px 10px;min-height:36px;flex-shrink:0}
+ #nextInk kbd{display:none}
+ #coda span{font-size:12px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #ledger{width:98vw;padding:0 6px;display:none}
+ #ledger[open]{display:grid;grid-template-columns:58% 42%;align-content:center;align-items:center}
+ #ledger .writing{grid-row:1/5;grid-column:1}
+ #ledger canvas{width:min(55vw,137dvh)}
+ #ledgerClose{position:fixed;right:6px;top:4px}
+ #nightTitle{font-size:18px;padding:2px 18px 2px 0}
+ #ledger .legend {flex-wrap:wrap}
+ .routes{grid-template-columns:1fr}
+ .routes button{padding:5px 2px}
+ .routes b{margin:0;font-size:14px}
+ #coda {bottom:20%;padding:6px}
+}
+body[data-map=harbor][data-night=sent] #toast{top:auto;bottom:22%;max-width:92vw}
+#shore,#shutter,#fromPage {margin:10px auto 0;display:block;border:1px solid #f5e5aa;background:linear-gradient(120deg,#fff4d8,#f6c165);color:#40241a;padding:8px 24px;font-weight:700;border-radius:24px}
+#notes button {display:block}
+#postcard {width:min(92vw,850px,calc((96dvh - 155px)*1.63));max-height:97dvh;border:none;background:transparent;padding:0;box-shadow:none;text-align:center;overflow:auto}
+#postcard::backdrop {background:#020e1cde;backdrop-filter:blur(7px)}
+#postcard figure {margin:0;padding:clamp(7px,1.5vw,18px);background:linear-gradient(112deg,#e6cb94,#fff6db 31%,#fae9bc 85%,#e2b86b);color:#3d281b;border-radius:3px}
+#postcard canvas {width:100%;height:auto;display:block}
+#postcard .x {background:#142e36df;color:#fff6d4;top:12px;right:12px;height:40px;width:40px;border-radius:50%;z-index:1}
+#postcard figcaption {font:600 clamp(16px,1.5vw,21px)/1.5 var(--serif);padding:15px 8px 5px;text-wrap:balance}
+#postcard[data-kept=true] figcaption {color:#873617}
+@media(max-width:610px){
+ .routes span{text-wrap:balance}
+ #coda {bottom:11%;padding:8px 4px}
+ #coda strong {font-size:clamp(16px,5.2vw,20px)}
+}
+@media(max-height:540px) and (orientation:landscape){
+ #coda{bottom:12%;width:82vw;padding:6px}
+ #coda small{display:none}
+ #coda strong{font-size:18px;line-height:1.35}
+ #postcard{width:min(96vw,calc((98dvh - 68px)*1.63 + 240px))}
+ #postcard figure{padding:7px;display:grid;grid-template-columns:1fr 200px;align-items:center}
+ #postcard .x {top:0;right:0}
+}

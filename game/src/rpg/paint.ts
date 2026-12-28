@@ -1,3 +1,6 @@
+import { portObject } from './night.ts'
+import { drawSignal, type Signal } from './signal.ts'
+import { drawSign } from './sign.ts'
 import { drawVisitor } from '../rain/visitor.ts'
 import { drawKeeper } from './keeper.ts'
 import { hallLight, moonShelf } from './hall.ts'
@@ -177,7 +180,7 @@ function floor(c:C,t:Trip,ms:number,player:Pose) {
 }
 
 export function paint(c:C, background:HTMLImageElement, t:Trip, cam:Camera, player:Pose, dog:Pose,
-  spots:Spot[], ms:number, path:Point[], first:boolean, calm:boolean,bird:Courier,dashing:boolean,reaction:string,still:number) {
+  spots:Spot[], ms:number, path:Point[], first:boolean, calm:boolean,bird:Courier,dashing:boolean,reaction:string,still:number,signal:Signal,signAge:number) {
   c.save()
   c.imageSmoothingEnabled = true
   c.scale(cam.scale,cam.scale)
@@ -206,7 +209,18 @@ export function paint(c:C, background:HTMLImageElement, t:Trip, cam:Camera, play
     oval(c,end.x,end.y,19,8,gold)
   }
   const draws:{depth:number, run:()=>void}[]=[]
+  if(t.map==='library'&&t.night.promised){
+    draws.push({depth:614,run:()=>drawSign(c,334,614,tick/1000,signAge,t.night.binding==='loan')})
+  }
   if (t.map==='harbor') {
+    const prop=portObject(t.night)
+    if(prop&&t.flags.sailed) {
+      draws.push({depth:prop.y,run:()=>drawSignal(c,prop.type,prop.x,prop.y,signal,tick/1000,calm)})
+      if(t.night.sent&&prop.type==='lamp'){
+        glow(c,793,106,42,'#ffc658ae')
+        sparkle(c,793,106,6+Math.sin(tick/330),'#fff5be')
+      }
+    }
     draws.push({depth:551,run:()=>{crate(c,581,504,67,47);crate(c,640,499,48,52);crate(c,614,463,51,39)}})
     draws.push({depth:671,run:()=>{crate(c,968,627,77,44);crate(c,976,586,48,45)}})
   } else if (t.map==='alley') {
@@ -235,7 +249,7 @@ export function paint(c:C, background:HTMLImageElement, t:Trip, cam:Camera, play
     }
   }
   draws.push({depth:player.y,run:()=>{
-    if(t.map==='library'){
+    if(t.map!=='alley'){
       c.save();c.translate(player.x,player.y)
       c.fillStyle='#1d132e80';c.beginPath();c.ellipse(0,-1,32,10,0,0,tau);c.fill()
       const action=player.moving?dashing?'run':'walk':still<150&&!first?'brake':
