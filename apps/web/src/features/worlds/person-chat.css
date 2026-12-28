@@ -1,0 +1,342 @@
+/* A short stage lives above the conversation. Only the transcript scrolls
+   inside the card. The biography and episode list remain in document flow. */
+.person-chat {
+  --accent: #ffd99d;
+  --sky: #a2e2ca;
+  --sky-line: #40685e;
+  --text: #f5f3e9;
+  --muted: #b1c5c0;
+  --surface: #14272a;
+  --raised: #213638;
+  --paper: #102022;
+  --line: #334643;
+  --font: "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 1000px;
+  margin: 24px auto 0;
+  font-family: var(--font);
+  color: var(--text);
+}
+.person-chat [hidden] { display: none !important }
+.person-chat[data-mode="role"] {
+  border-radius: 24px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px #9ab7a036, 0 20px 48px #0309115c;
+}
+.person-chat-card {
+  display: flex;
+  flex: none;
+  gap: 11px;
+  align-items: center;
+  padding: 14px 18px;
+  background: linear-gradient(110deg, #1e3635, var(--paper));
+  border-radius: 24px 24px 0 0;
+}
+.person-chat-card > div:first-of-type { min-width: 0 }
+.person-chat-card h1 { font: 650 22px/1.3 var(--font); letter-spacing: .04em }
+.person-chat-avatar {
+  display: grid;
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #d7b984;
+}
+.person-chat .wc-avatar {
+  flex: none;
+  border-radius: 50%;
+  overflow: hidden;
+  background: #91bba9 url('./companion/packs/apothecary-diaries-s3-2026/maomao/fallback.png') 50% 18% / 218% auto no-repeat;
+  color: transparent;
+}
+.person-chat .wc-avatar:has(img) { background-image: none }
+.person-chat .wc-avatar img { width: 100%; height: 100%; object-fit: cover }
+.person-chat-work {
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.person-chat-modes {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  margin-left: auto;
+  background: #0b191bc4;
+  border-radius: 30px;
+  box-shadow: inset 0 0 0 1px #aac7bc30;
+}
+.person-chat-modes button {
+  flex: none;
+  padding: 0 12px;
+  min-height: 36px;
+  background: none;
+  color: var(--muted);
+  font: 500 14px/1.35 var(--font);
+  border-radius: 24px;
+  border: none;
+}
+.person-chat-modes [aria-pressed="true"] { color: #112e29; background: #b7e6cb; font-weight: 600 }
+.person-chat-about .person-work-link { display: inline-flex; gap: 6px; align-items: center; margin-top: 14px }
+.person-chat-role {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 41%) minmax(0, 1fr);
+  align-items: center;
+  min-height: 0;
+}
+.apothecary-room {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  height: 270px;
+  border-radius: 0 18px 18px 0;
+  background: #193032 url('./apothecary-night.svg') center / 100% 100% no-repeat;
+}
+.person-chat-role > p[role="status"] { align-self: center; padding: 24px; color: var(--muted); text-align: center }
+.person-chat-role .episode-roleplay { min-height: 0; height: 100% }
+.person-chat-role .episode-roleplay .scene-stage {
+  display: flex;
+  flex-direction: column;
+  height: clamp(510px, 64dvh, 750px);
+  gap: 0;
+  padding: 0;
+}
+.person-chat-role .scene-stage:not([data-embedded]) .scene-chat {
+  flex: 1;
+  border: 0;
+  border-radius: 0 0 22px 22px;
+  background: none;
+  box-shadow: none;
+}
+.person-chat-role .scene-chat .scene-toolbar {
+  padding: 3px 14px;
+  min-height: 36px;
+  border-bottom: 1px solid #92b7a51e;
+  gap: 5px;
+  background: #15292a;
+}
+.person-chat-role .scene-toolbar h2 {
+  flex: 1;
+  font: 500 13px/1.5 var(--font);
+  color: #edc996;
+}
+.person-chat-role .scene-toolbar > button {
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 6px;
+  border: 0;
+  color: #b8c9c3;
+  font-size: 12px;
+}
+.person-chat-role .scene-chat .scene-role {
+  flex: 1;
+  min-height: 0;
+  padding: 0 15px;
+  overscroll-behavior-y: auto;
+  overflow-anchor: none;
+}
+.person-chat-role .scene-role .scene-start { padding: 13px 0 4px }
+.person-chat-role .scene-start .scene-speaker { gap: 8px; display: flex; align-items: center }
+.person-chat-role .scene-start .scene-speaker .wc-avatar { width: 30px !important; height: 30px !important }
+.person-chat-role .scene-speaker > div { display: flex; align-items: center; gap: 9px }
+.person-chat-role .scene-speaker strong { font: 600 15px var(--font); color: var(--sky) }
+.person-chat-role .scene-speaker small { font-size: 11.5px; color: var(--muted); margin: 0 }
+.person-chat-role .scene-role :is(.wc-roleplay-text, .scene-line) {
+  margin: 7px 0 8px;
+  font: 400 16px/1.6 var(--font);
+  border: 1px solid #9dd3b520;
+  border-radius: 4px 17px 17px;
+  background: #203637;
+  color: #f7f5e9;
+  padding: 10px 13px;
+  max-width: 96%;
+  width: fit-content;
+}
+.person-chat-role .scene-role .scene-options {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.person-chat-role .scene-options small { flex-basis: 100%; font-size: 12px; color: var(--muted) }
+.person-chat-role .scene-options button,
+.person-chat-role .scene-compose .scene-next-chip {
+  min-height: 36px;
+  border: 1px solid #82bdab5e;
+  color: #c6eedb;
+  font: 500 14px/1.45 var(--font);
+  text-align: left;
+  padding: 6px 12px;
+  background: #172d2e;
+  border-radius: 15px;
+  width: auto;
+}
+.person-chat-role .scene-options button::after { content: none }
+.person-chat-role .scene-role .scene-compose {
+  flex: none;
+  padding: 9px 0 12px;
+  background: var(--paper);
+  box-shadow: 0 -8px 12px var(--paper);
+}
+.person-chat-role .scene-role .scene-compose .conversation-input {
+  padding: 7px 8px 7px 13px;
+  background: #1c3132;
+  align-items: center;
+  border: 1px solid #496860;
+  border-radius: 20px;
+  gap: 5px;
+}
+.person-chat-role .scene-role .scene-compose .conversation-input:focus-within { border-color: #adedc4; box-shadow: 0 0 0 2px #7cd3b518 }
+.person-chat-role .conversation-input label { flex: 1; min-width: 0 }
+.person-chat-role .scene-role .conversation-input textarea {
+  display: block;
+  font: 400 16px/1.42 var(--font);
+  width: 100%;
+  min-height: 24px;
+  padding: 0;
+  height: 2.84em;
+  background: none;
+  color: var(--text);
+  resize: none;
+}
+.person-chat-role .conversation-input textarea:placeholder-shown { height: 24px }
+@supports (field-sizing: content) {
+  .person-chat-role .scene-role .conversation-input textarea:not(:placeholder-shown) {
+    field-sizing: content;
+    height: auto;
+    max-height: 5.68em;
+  }
+}
+.person-chat-role .conversation-input textarea::placeholder { color: #b5c6bd }
+.person-chat-role .conversation-input .episode-roleplay-actions { gap: 6px; margin: 0; flex-wrap: nowrap }
+.person-chat-role .scene-role .conversation-input .episode-roleplay-enter {
+  min-width: 38px;
+  width: 38px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0;
+  background: #a9eac9;
+  color: #122622;
+  border-radius: 50%;
+  font: 600 23px/1 var(--font);
+}
+.person-chat-role .scene-role .conversation-input .episode-roleplay-enter:disabled { opacity: .54 }
+.person-chat-role .scene-role .conversation-input .episode-roleplay-enter:hover:not(:disabled) { transform: none }
+.person-chat-role .scene-compose .scene-next-trigger {
+  font-size: 13px;
+  color: #ffda9f;
+  border-color: #d8b37759;
+  background: #ffe6b00c;
+  padding: 0 8px;
+  white-space: nowrap;
+  min-height: 36px;
+}
+.person-chat-role .scene-compose .scene-next-tray { margin: 0 0 9px; padding: 0; border: none; background: transparent }
+.person-chat-role .scene-watch-hint { display: block; margin: 0 0 6px; font-size: 12px; color: var(--muted) }
+.person-chat-role .scene-watch-hint a { color: var(--sky) }
+.person-chat-role .scene-role .episode-roleplay-turns { padding: 0 0 4px; margin: 0 }
+.person-chat-role .episode-roleplay-turns > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 38px;
+  grid-auto-rows: auto;
+  align-items: center;
+  margin: 0;
+  padding: 12px 0 0;
+}
+.person-chat-role .episode-roleplay-turns > div > :is(.conversation-reader, .scene-cue, .wc-roleplay-text, .scene-reroll) {
+  grid-column: 1 / -1;
+}
+.person-chat-role .episode-roleplay-turns > div > .conversation-reader { grid-row: 1 }
+.person-chat-role .episode-roleplay-turns > div > .conversation-speaker { grid-area: 2 / 1; margin: 0 }
+.person-chat-role .episode-roleplay-turns > div > .wc-regenerate {
+  grid-area: 2 / 3;
+  min-height: 36px;
+  min-width: 36px;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  place-content: center;
+  color: var(--muted);
+  font-size: 0;
+  gap: 0;
+}
+.person-chat-role .episode-roleplay-turns > div > .wc-regenerate svg { width: 17px; height: 17px }
+.person-chat-role .episode-roleplay-turns > div > .scene-reroll {
+  justify-self: start;
+  min-height: 32px;
+  font-size: 13px;
+}
+.person-chat-role .episode-roleplay-turns > div > .scene-cue {
+  border-color: #b2dbbc75;
+  padding: 1px 0 1px 10px;
+  margin: 6px 0 3px;
+}
+.person-chat-role .episode-roleplay-turns > div:last-child:not(:first-child) { border-top: 1px solid #9dd3b522 }
+.person-chat-role .episode-roleplay .conversation-reader {
+  color: #0c2825;
+  background: #b2e1cc;
+  border: none;
+  padding: 10px 14px;
+  font-size: 16px;
+  max-width: 89%;
+  margin-bottom: 8px;
+}
+.person-chat-role .conversation-speaker { margin: 8px 0; color: var(--sky); gap: 7px }
+.person-chat-role .conversation-speaker .conversation-mood { color: #f3ca94; padding: 1px 6px; background: #e7c28812 }
+.person-chat-role .scene-role .scene-cue { color: #b2c3bf; font-size: 14px; margin: 6px 0; line-height: 1.5 }
+.person-chat-role .scene-role .scene-milestone {
+  font: 600 14px/1.45 var(--font);
+  grid-area: 2 / 2;
+  display: block;
+  color: #ffe1a2;
+  background: linear-gradient(90deg, transparent, #cc8f3724, transparent);
+  letter-spacing: .09em;
+  text-align: center;
+  padding: 4px;
+  margin: 0;
+}
+.person-chat-role .scene-role .scene-pending { margin-top: 6px }
+.person-chat-role .scene-role .scene-latest { bottom: 88px }
+@media (max-width: 850px) {
+  .person-chat { margin: 12px auto 0; max-width: 480px }
+  .person-chat[data-mode="role"] {
+    height: clamp(600px, calc(100svh - 155px - env(safe-area-inset-bottom)), 820px);
+  }
+  .person-chat-role {
+    flex: 1;
+    grid-template-columns: 100%;
+    grid-template-rows: clamp(196px, 28svh, 256px) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .person-chat-role .episode-roleplay .scene-stage { height: 100% }
+  .person-chat-card { padding: 11px 14px; gap: 9px }
+  .person-chat-card h1 { font-size: 20px }
+  .person-chat .apothecary-room { border-radius: 0; height: 100% }
+  .person-chat-about .world-section:first-child { margin-top: 72px }
+  .person-chat-modes button { padding: 0 9px; font-size: 13px }
+}
+@media (max-width: 680px) {
+  .mast:has(+ .wrap .person-chat) .mast-inner { min-height: 47px }
+  .wrap:has(> .person-chat) { width: calc(100% - 20px) }
+  body:has(.person-chat-role textarea:focus) .bottom-nav { display: none }
+  .person-chat[data-mode="role"]:has([data-keyboard]) {
+    height: auto;
+    min-height: 0;
+  }
+  .person-chat-role .scene-stage[data-keyboard] { height: max(300px, calc(var(--scene-height) - 10px)) }
+  .person-chat-role:has([data-keyboard]) { grid-template-rows: 196px auto }
+}
+@media (max-width: 680px) and (max-height: 754px) {
+  .person-chat[data-mode="role"] { height: max(444px, calc(100svh - 134px - env(safe-area-inset-bottom))) }
+  .person-chat-role { grid-template-rows: clamp(160px, 27svh, 196px) minmax(0, 1fr) }
+}
+@media (max-width: 364px) {
+  .person-chat-card { padding-inline: 9px; gap: 6px }
+  .person-chat-modes button { font-size: 12px; padding-inline: 6px }
+  .person-chat-work { font-size: 11px }
+  .person-chat-role .scene-chat .scene-role { padding-inline: 11px }
+  .person-chat-role .scene-toolbar h2 { font-size: 12px }
+  .person-chat-role .scene-role :is(.scene-line, .wc-roleplay-text) { font-size: 15px }
+}

@@ -53,6 +53,7 @@ type Context = (
   chapter?: ChapterCard
   scene?: SceneCard
   person?: CharacterCard
+  active?: boolean
   characterTopics?: string[]
   chapters?: ChapterCard[]
   scenes?: SceneCard[]
@@ -97,7 +98,7 @@ export function Exploration(props: Context) {
 }
 
 function ExplorationPanel({
-  work, overview, chatView: WorkChat, chapter, scene, person, characterTopics, chapters, scenes, workEntry, stageKey, readerId: accountId, requestedSession, accountPending, accountError,
+  work, overview, chatView: WorkChat, chapter, scene, person, active = true, characterTopics, chapters, scenes, workEntry, stageKey, readerId: accountId, requestedSession, accountPending, accountError,
 }: Context & {
   readerId?: string
   requestedSession?: string
@@ -160,7 +161,7 @@ function ExplorationPanel({
   const [hasSelection, setHasSelection] = useState(false)
   const [clientMounted, setClientMounted] = useState(false)
   useEffect(() => { setClientMounted(true) }, [])
-  const showPersonCompanion = Boolean(person && !isWorkPage && !stageKey)
+  const showPersonCompanion = Boolean(active && person && !isWorkPage && !stageKey)
   const acrobatAssetKey = showPersonCompanion && person ? `${work.slug}/${person.slug}` : ''
   const acrobatActive = Boolean(clientMounted && acrobatAssetKey && !accountPending && !accountError && isAcrobatStageEnabled(acrobatAssetKey))
   const [acrobatSentTick, setAcrobatSentTick] = useState(0)

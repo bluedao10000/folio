@@ -23,6 +23,16 @@ export interface AcrobatThemeLines {
   chatSent: string[]
   chatReply: string[]
   chatReplyBashful: string
+  chatReplyWarm: string
+  chatReplyDry: string
+  familiarTap: string
+  hidingAgain: string
+  chase: string
+  seedEscaped: string
+  seedSlower: string
+  seedCaught: string
+  examine: string
+  butterfly: string
 }
 
 export interface AcrobatThemePalette {
@@ -107,28 +117,38 @@ export const MAOMAO_APOTHECARY_THEME: AcrobatCharacterTheme = {
     rollWeight: 0.14,
   },
   lines: {
-    debut: '嘘…别跑，让我抓这颗种子！',
-    tossSeed: '飞起来啦！',
-    tossAgain: '再来一颗！',
-    trayFlipBounce: '哇！弹起来了！',
-    trayHardBounce: '咦？盘子！',
-    traySoftLand: '轻轻的…',
-    bloom: '真的开花了！',
-    sneeze: '阿嚏！',
-    called: '来啦！',
-    caught: '抓到你啦！',
-    teaseGrounded: '在研究药草呢。',
-    teaseBusy: '等一下！',
-    doubleTapRoll: '就这一次哦！',
-    foundHiding: '被你发现了！',
-    perchHigh: '站高处视野真好！',
-    lampOn: '灯亮了，影子回来了。',
-    lampOff: '灯灭了，影子藏起来咯。',
-    windmillSpin: '借点风来！',
-    dollNudge: '影子在点头！',
-    chatSent: ['让我听听看！', '有意思的问题…', '嗯，翻翻药方！'],
-    chatReply: ['说完了，你看！', '记下来了哦。', '这味药挺有意思！'],
-    chatReplyBashful: '哼，才不是专门告诉你的…',
+    debut: '……那颗籽能入药？',
+    tossSeed: '别滚进灰里。',
+    tossAgain: '再看一眼胚芽。',
+    trayFlipBounce: '药末都震散了。',
+    trayHardBounce: '当心磕裂种皮。',
+    traySoftLand: '接稳了。',
+    bloom: '这花萼……有微毒？',
+    sneeze: '阿嚏……花粉太冲。',
+    called: '又怎么了。',
+    caught: '……有事快说。',
+    teaseGrounded: '别戳，药粉要洒了。',
+    teaseBusy: '腾不出手。',
+    doubleTapRoll: '……就翻这一次。',
+    foundHiding: '躲清静而已，别声张。',
+    perchHigh: '站高点，没人来烦。',
+    lampOn: '借光看看叶脉。',
+    lampOff: '正好，歇会儿。',
+    windmillSpin: '药渣都吹过来了。',
+    dollNudge: '别碰，里面是驱虫香。',
+    chatSent: ['说吧，我听着。', '……最好别太麻烦。', '嗯，接着说。'],
+    chatReply: ['就知道你会问这个。', '姑且信你一回。', '……还有别的？'],
+    chatReplyBashful: '别拿那种眼神看我。',
+    chatReplyWarm: '嗯……这倒有点意思。',
+    chatReplyDry: '……你想多了。',
+    familiarTap: '说好就一次的。',
+    hidingAgain: '这里也不清静了。',
+    chase: '先别动那颗籽。',
+    seedEscaped: '啧，又滚走了。',
+    seedSlower: '脚步轻点。',
+    seedCaught: '种皮还完好。',
+    examine: '让我看看叶脉。',
+    butterfly: '……我又不是花。',
   },
 }
 
@@ -193,6 +213,16 @@ export const JINSHI_IMPERIAL_THEME: AcrobatCharacterTheme = {
     chatSent: ['且听你细说。', '哦？有意思的话。', '说来听听。'],
     chatReply: ['话已至此，可还满意？', '记在心上了。', '这件事，交给我便是。'],
     chatReplyBashful: '别、别突然这么说啊……',
+    chatReplyWarm: '嗯，我很高兴。',
+    chatReplyDry: '此话当真？',
+    familiarTap: '此事请替我保密。',
+    hidingAgain: '又被你识破了。',
+    chase: '随我来。',
+    seedEscaped: '月华珠又滚远了。',
+    seedSlower: '且放轻脚步。',
+    seedCaught: '月华珠完好无损。',
+    examine: '这花香倒也清雅。',
+    butterfly: '这蝶倒不避人。',
   },
 }
 

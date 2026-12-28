@@ -129,38 +129,51 @@ export async function workRoleplayLinks(
   return links
 }
 
-export async function resolveCharacterRoleplay(
+export async function resolveCharacterTarget(
   work: string,
   character: Pick<CharacterCard, 'slug' | 'name'>,
   appearances: ChapterCard[],
   signal?: AbortSignal,
-): Promise<{ href: string; episode?: number } | undefined> {
+) {
   if (!roleplaySlug(work) || !roleplaySlug(character.slug)) return undefined
   const scope = await characterScope(work, character.slug, appearances, signal)
   if (!scope) return undefined
   const cast = scope.ids
-  const recent = recentChapters(scope.source, 12)
+  // Character credits and the public work catalogue may arrive in different orders.
+  const source = scope.source.every(chapter => chapter.episode)
+    ? [...scope.source].sort((a, b) => (a.episode ?? 0) - (b.episode ?? 0))
+    : scope.source
+  const recent = recentChapters(source, 12)
   for (let i = 0; i < recent.length && !signal?.aborted; i += 4) {
     const batch = recent.slice(i, i + 4)
-    const statuses = await Promise.all(
-      batch.map(chapter => publicRoleplayStatus(work, chapter.slug, 2500, signal, cast)),
-    )
+    // Launch in parallel, but only wait for chapters newer than a match.
+    // A slow older release must not delay opening an available latest scene.
+    const statuses = batch.map(chapter => publicRoleplayStatus(work, chapter.slug, 2500, signal, cast))
     for (let idx = 0; idx < statuses.length; idx++) {
-      const status = statuses[idx]
+      const status = await statuses[idx]
+      if (signal?.aborted) return
       const chapter = batch[idx]
       if (status?.status !== 'aired' || status.revision === undefined ||
           (chapter.episode && chapter.episode !== status.episode)) continue
       const matched = cast.find(id => status.characters?.includes(id))
       if (!matched) continue
       return {
-        href: episodeRoleplayHref(roleplayChapterHref(work, chapter.slug), {
-          kind: 'character',
-          revision: status.revision,
-          character: matched,
-        }),
+        chapter: chapter.slug,
+        target: { kind: 'character' as const, revision: status.revision, character: matched },
         episode: status.episode,
       }
     }
   }
   return undefined
+}
+
+export async function resolveCharacterRoleplay(
+  work: string,
+  character: Pick<CharacterCard, 'slug' | 'name'>,
+  appearances: ChapterCard[],
+  signal?: AbortSignal,
+) {
+  const match = await resolveCharacterTarget(work, character, appearances, signal)
+  if (!match) return
+  return { href: episodeRoleplayHref(roleplayChapterHref(work, match.chapter), match.target), episode: match.episode }
 }

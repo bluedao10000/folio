@@ -184,7 +184,7 @@ async function run() {
     page.on('pageerror', err => errors.push(String(err)))
 
     // Visit Maomao's production character chat URL with production-matching `companionAllow=manifest` (the exact flag in deploy/production.sh!)
-    const url = `${harness.origin}/work/apothecary-diaries-s3-2026/character/maomao?companionAllow=manifest&companionManifest=off&companionSeed=2026`
+    const url = `${harness.origin}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companionAllow=manifest&companionManifest=off&companionSeed=2026`
     await page.goto(url, { waitUntil: 'networkidle' })
 
     // 1. Verify full-screen in-page acrobatic stage boots lazily & directly ON the chat page (zero modal, zero dark-launch flag!)
@@ -257,7 +257,7 @@ async function run() {
     // 4. Verify inline buttons (`抛种子`, `软垫/硬弹`, `逗猫猫`, `收起`/`唤出猫猫`) right on chat page!
     await page.getByRole('button', { name: '软垫' }).click()
     await page.getByRole('button', { name: '硬弹' }).waitFor({ state: 'visible', timeout: 3000 })
-    await page.getByRole('button', { name: '抛种子' }).click()
+    await page.getByRole('button', { name: '抛药籽' }).click()
 
     // 5. Verify mobile 390x844 layout & capture mobile screenshot
     await page.setViewportSize({ width: 390, height: 844 })
@@ -272,6 +272,7 @@ async function run() {
     }
 
     // 6. Hide & re-show cleanly on Maomao
+    await page.getByRole('button', { name: '更多互动' }).click()
     await page.getByRole('button', { name: '隐藏猫猫' }).click()
     await canvas.waitFor({ state: 'detached', timeout: 3000 })
     await page.getByRole('button', { name: '唤出猫猫' }).click()

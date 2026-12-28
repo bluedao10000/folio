@@ -131,11 +131,15 @@ export function ChatAcrobatStage({
   const [traySoft, setTraySoft] = useState(() => readPersistedPrefs(themeId).traySoft ?? true)
   const [flowerCount, setFlowerCount] = useState(() => Math.max(0, readPersistedPrefs(themeId).flowers ?? 0))
   const [showToys, setShowToys] = useState(() => readPersistedPrefs(themeId).showToys ?? true)
-  const [mounted, setMounted] = useState(false)
+  const [host, setHost] = useState<HTMLElement | null>(null)
+  const room = host?.hasAttribute('data-acrobat-room') ?? false
+  const [expanded, setExpanded] = useState(false)
+  const toolbarRef = useRef<HTMLDivElement | null>(null)
+  const moreRef = useRef<HTMLButtonElement | null>(null)
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const engineRef = useRef<ChatAcrobatEngine | null>(null)
-  const rendererRef = useRef<AcrobatCanvasRenderer | null>(null)
+  const observedTicks = useRef({ sentTick, replyTick })
   const audioRef = useRef<AudioContext | null>(null)
   const soundOnRef = useRef(soundOn)
   soundOnRef.current = soundOn
@@ -149,16 +153,58 @@ export function ChatAcrobatStage({
   const lastInteractMsRef = useRef(0)
 
   useEffect(() => {
-    setMounted(true)
+    const owner = composerRef?.current ?? headerRef?.current
+    const page = owner?.closest('[data-acrobat-page]')
+    const syncHost = () => {
+      if (owner?.closest('[hidden]')) {
+        setHost(null)
+        return
+      }
+      setHost(page ? page.querySelector<HTMLElement>('[data-acrobat-room]') : document.body)
+    }
+    syncHost()
+    const observer = new MutationObserver(syncHost)
+    if (page) observer.observe(page, { attributes: true, attributeFilter: ['hidden'] })
     const onStorage = (ev: StorageEvent) => {
       if (ev.key === COMPANION_HIDDEN_STORAGE_KEY) setHidden(readCompanionHidden())
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
-  }, [])
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('storage', onStorage)
+      void audioRef.current?.close().catch(() => {})
+      audioRef.current = null
+    }
+  }, [composerRef, headerRef])
+
+  useEffect(() => {
+    if (!expanded) return
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !toolbarRef.current?.contains(event.target)) setExpanded(false)
+    }
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.stopPropagation()
+      setExpanded(false)
+      moreRef.current?.focus({ preventScroll: true })
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('focusin', dismiss)
+    document.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('focusin', dismiss)
+      document.removeEventListener('keydown', escape, true)
+    }
+  }, [expanded])
+
+  useEffect(() => {
+    if (hidden || !host) setExpanded(false)
+  }, [hidden, host])
 
   // Measure live DOM ledges using visualViewport so Safari address bar & soft keyboards stay aligned!
   function measureViewport(): AcrobatViewportHints {
+    if (host && room) return { width: host.clientWidth, height: host.clientHeight, room: true }
     const vv = window.visualViewport
     const w = vv ? Math.round(vv.width) : window.innerWidth
     const h = vv ? Math.round(vv.height) : window.innerHeight
@@ -176,7 +222,7 @@ export function ChatAcrobatStage({
   }
 
   useEffect(() => {
-    if (!mounted || !enabled || hidden || !theme) return
+    if (!host || !enabled || hidden || !theme) return
     const canvas = canvasRef.current
     if (!canvas) return
 
@@ -233,10 +279,10 @@ export function ChatAcrobatStage({
     loadAcrobatPropAtlas(theme, atlas => {
       if (!alive) return
       renderer.setPropAtlas(atlas)
+      canvas.dataset.acrobatProps = 'ready'
       renderer.render(engine)
     })
     engineRef.current = engine
-    rendererRef.current = renderer
 
     // Load Folio's approved character sprite pack lazily
     const abort = new AbortController()
@@ -257,6 +303,8 @@ export function ChatAcrobatStage({
           baseFacing: decoded.pack.config.baseFacing,
           fallbackOnly: isFallback,
         })
+        canvas.dataset.acrobatSprite = isFallback ? 'fallback' : 'ready'
+        renderer.render(engine)
       })
       .catch(() => {})
 
@@ -264,14 +312,21 @@ export function ChatAcrobatStage({
     let activePointerId: number | null = null
     let dragHist: Array<[number, number, number]> = []
 
+    const point = (ev: PointerEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      return { x: ev.clientX - rect.left, y: ev.clientY - rect.top }
+    }
+
     const onPointerDown = (ev: PointerEvent) => {
+      if (room && (!(ev.target instanceof Node) || !host.contains(ev.target))) return
       if (ev.button !== 0 && ev.pointerType === 'mouse') return
       if (activePointerId !== null) return
       if (isInteractiveChatElement(ev.target) || hasActiveTextSelection()) return
-      const hit = engine.pointerDown(ev.clientX, ev.clientY)
+      const { x, y } = point(ev)
+      const hit = engine.pointerDown(x, y)
       if (!hit) return
       lastInteractMsRef.current = performance.now()
-      if (hit.kind === 'seed' || hit.kind === 'tray') {
+      if (engine.grip && (hit.kind === 'seed' || hit.kind === 'tray')) {
         activePointerId = ev.pointerId
         dragHist = [[ev.clientX, ev.clientY, ev.timeStamp]]
         ev.preventDefault()
@@ -282,7 +337,8 @@ export function ChatAcrobatStage({
       if (activePointerId === null || ev.pointerId !== activePointerId) return
       dragHist.push([ev.clientX, ev.clientY, ev.timeStamp])
       while (dragHist.length > 2 && ev.timeStamp - dragHist[0][2] > 90) dragHist.shift()
-      engine.pointerMove(ev.clientX, ev.clientY)
+      const { x, y } = point(ev)
+      engine.pointerMove(x, y)
       ev.preventDefault()
     }
 
@@ -313,21 +369,28 @@ export function ChatAcrobatStage({
 
     const onResize = () => {
       const next = measureViewport()
+      if (next.width < 2 || next.height < 2) return
       engine.resize(next)
       renderer.resize(engine.W, engine.H)
     }
 
+    let scrollTimer = 0
+    const toolbar = toolbarRef.current
     const onScroll = () => {
       lastScrollMsRef.current = performance.now()
+      toolbar?.setAttribute('data-scrolling', 'true')
+      window.clearTimeout(scrollTimer)
+      scrollTimer = window.setTimeout(() => toolbar?.removeAttribute('data-scrolling'), 850)
+      if (room) return
       const next = measureViewport()
       if (Math.abs(next.composerTopY! - engine.ledges[0].y) > 4) {
         engine.resize(next)
       }
     }
 
-    const composerEl = composerRef?.current
-    const ro = typeof ResizeObserver !== 'undefined' && composerEl ? new ResizeObserver(onResize) : null
-    if (ro && composerEl) ro.observe(composerEl)
+    const resizeTarget = room ? host : composerRef?.current
+    const ro = typeof ResizeObserver !== 'undefined' && resizeTarget ? new ResizeObserver(onResize) : null
+    if (ro && resizeTarget) ro.observe(resizeTarget)
 
     window.addEventListener('pointerdown', onPointerDown, { passive: false })
     window.addEventListener('pointermove', onPointerMove, { passive: false })
@@ -335,7 +398,7 @@ export function ChatAcrobatStage({
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerCancel)
     window.addEventListener('resize', onResize)
-    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('scroll', onScroll, { passive: true, capture: true })
     window.visualViewport?.addEventListener('resize', onResize)
     window.visualViewport?.addEventListener('scroll', onScroll)
 
@@ -372,7 +435,7 @@ export function ChatAcrobatStage({
         // snapping back to crisp 1.0 whenever user interacts directly with toys or in fresh empty state!
         const scrollingNow = now - lastScrollMsRef.current < 1600
         const interactedRecently = now - lastInteractMsRef.current < 4500
-        const targetAmbient = interactedRecently
+        const targetAmbient = room || interactedRecently
           ? 1
           : scrollingNow || readingHistoryRef.current
             ? 0.44
@@ -400,37 +463,39 @@ export function ChatAcrobatStage({
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerCancel)
       window.removeEventListener('resize', onResize)
-      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('scroll', onScroll, true)
+      window.clearTimeout(scrollTimer)
+      toolbar?.removeAttribute('data-scrolling')
       window.visualViewport?.removeEventListener('resize', onResize)
       window.visualViewport?.removeEventListener('scroll', onScroll)
       if (isLoopbackHost() && window.__FOLIO_ACROBAT_DEBUG__) {
         delete window.__FOLIO_ACROBAT_DEBUG__
       }
       engineRef.current = null
-      rendererRef.current = null
     }
-  }, [mounted, enabled, hidden, assetKey])
+  }, [host, enabled, hidden, assetKey])
 
   // Sync typing yield & toys toggle dynamically
   useEffect(() => {
     engineRef.current?.setQuietTyping(quietTyping || readingHistory)
-  }, [quietTyping, readingHistory])
+  }, [quietTyping, readingHistory, host, hidden, assetKey])
 
   useEffect(() => {
     engineRef.current?.setShowToys(showToys)
     if (theme) writePersistedPrefs(theme.id, { showToys })
   }, [showToys, theme])
 
-  // React to live chat turns right on the chat page!
+  // Resume and tab switches can mount with nonzero counters. Only react to
+  // fresh increments, after the portal and its local engine have mounted.
   useEffect(() => {
-    if (sentTick > 0) engineRef.current?.onChatMessageSent()
-  }, [sentTick])
+    const previous = observedTicks.current
+    const engine = engineRef.current
+    if (engine && sentTick > previous.sentTick) engine.onChatMessageSent()
+    if (engine && replyTick > previous.replyTick) engine.onChatReplyArrived(replyMood)
+    if (host || hidden) observedTicks.current = { sentTick, replyTick }
+  }, [host, hidden, sentTick, replyTick, replyMood])
 
-  useEffect(() => {
-    if (replyTick > 0) engineRef.current?.onChatReplyArrived(replyMood)
-  }, [replyTick, replyMood])
-
-  if (!mounted || !enabled || !theme || typeof document === 'undefined') return null
+  if (!host || !enabled || !theme) return null
 
   const toggleSound = () => {
     const next = !soundOn
@@ -448,6 +513,7 @@ export function ChatAcrobatStage({
 
   const toggleHidden = () => {
     const next = !hidden
+    setExpanded(false)
     setHidden(next)
     writeCompanionHidden(next)
   }
@@ -465,6 +531,9 @@ export function ChatAcrobatStage({
       )}
       <div
         className="folio-acrobat-bar"
+        ref={toolbarRef}
+        data-expanded={expanded}
+        data-reading={readingHistory}
         role="toolbar"
         aria-label={`${characterName}互动栏`}
         data-acrobat-hidden={hidden ? '1' : '0'}
@@ -482,21 +551,9 @@ export function ChatAcrobatStage({
                 lastInteractMsRef.current = performance.now()
                 engineRef.current?.tossSeed()
               }}
-              title="抛起金色种子让角色满屏追跳"
+              title={theme.characterSlug === 'maomao' ? '抛起药籽，试试接在软垫上' : '抛起月华珠'}
             >
-              抛种子
-            </button>
-            <button
-              type="button"
-              className="folio-acrobat-pill"
-              onClick={() => {
-                lastInteractMsRef.current = performance.now()
-                engineRef.current?.flipTray()
-              }}
-              aria-pressed={!traySoft}
-              title="切换绿软垫（接花）或红硬面（高弹）"
-            >
-              {traySoft ? '软垫' : '硬弹'}
+              {theme.characterSlug === 'maomao' ? '抛药籽' : '抛种子'}
             </button>
             <button
               type="button"
@@ -510,44 +567,66 @@ export function ChatAcrobatStage({
               逗{characterName}
             </button>
             <button
+              ref={moreRef}
               type="button"
-              className="folio-acrobat-pill"
-              aria-pressed={showToys}
-              onClick={() => {
-                lastInteractMsRef.current = performance.now()
-                setShowToys(v => !v)
-              }}
-              title="显示或收起两侧药架与小物"
-            >
-              {showToys ? theme.toysLabel : '仅种子'}
-            </button>
-            {flowerCount > 0 && (
-              <span className="folio-acrobat-flower-badge" aria-label={`已开 ${flowerCount} 朵花`}>
-                ✿ {flowerCount}
-              </span>
-            )}
-            <button
-              type="button"
-              className="folio-acrobat-pill folio-acrobat-pill-quiet"
-              aria-pressed={soundOn}
-              onClick={toggleSound}
-              aria-label={soundOn ? '静音' : '开启声音'}
-            >
-              {soundOn ? '声开' : '静音'}
-            </button>
-            <button
-              type="button"
-              className="folio-acrobat-pill folio-acrobat-pill-quiet"
-              onClick={toggleHidden}
-              aria-label={`隐藏${characterName}`}
-            >
-              收起
-            </button>
+              className="folio-acrobat-pill folio-acrobat-more"
+              aria-label="更多互动"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(v => !v)}
+            >⋯</button>
+            <div className="folio-acrobat-extra">
+              <button
+                type="button"
+                className="folio-acrobat-pill"
+                onClick={() => {
+                  lastInteractMsRef.current = performance.now()
+                  engineRef.current?.flipTray()
+                }}
+                aria-pressed={!traySoft}
+                title="切换绿软垫（接花）或红硬面（高弹）"
+              >
+                {traySoft ? '软垫' : '硬弹'}
+              </button>
+              <button
+                type="button"
+                className="folio-acrobat-pill"
+                aria-pressed={showToys}
+                onClick={() => {
+                  lastInteractMsRef.current = performance.now()
+                  setShowToys(v => !v)
+                }}
+                title="显示或收起两侧药架与小物"
+              >
+                {showToys ? theme.toysLabel : '仅种子'}
+              </button>
+              {flowerCount > 0 && (
+                <span className="folio-acrobat-flower-badge" aria-label={`已开 ${flowerCount} 朵花`}>
+                  ✿ {flowerCount}
+                </span>
+              )}
+              <button
+                type="button"
+                className="folio-acrobat-pill folio-acrobat-pill-quiet"
+                aria-pressed={soundOn}
+                onClick={toggleSound}
+                aria-label={soundOn ? '静音' : '开启声音'}
+              >
+                {soundOn ? '声开' : '静音'}
+              </button>
+              <button
+                type="button"
+                className="folio-acrobat-pill folio-acrobat-pill-quiet"
+                onClick={toggleHidden}
+                aria-label={`隐藏${characterName}`}
+              >
+                收起
+              </button>
+            </div>
           </>
         )}
       </div>
     </>,
-    document.body,
+    host,
   )
 }
 

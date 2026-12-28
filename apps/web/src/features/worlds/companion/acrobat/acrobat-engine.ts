@@ -52,6 +52,8 @@ export type AcrobatCallbacks = {
 }
 
 export type AcrobatViewportHints = {
+  /** Confine the actor, toys and speech to the character page's own stage. */
+  room?: boolean
   width: number
   height: number
   /** Top Y coordinate of the chat composer box (used as primary ground ledge). */
@@ -74,13 +76,19 @@ export class ChatAcrobatEngine {
   W = 1280
   H = 820
   small = false
+  room = false
   scaleM = 1
+  get rollDuration(): number { return this.room ? 0.72 : 0.96 }
+  private pendingReaction: 'listen' | 'roll' | 'seed' | null = null
+  private aimedToss = false
   trayHalfW = 58
   T = 0
   calm = false
   showToys = true
   quietTyping = false
   flowers = 0
+  interestedAt = -9
+  guardedAt = -9
 
   ledges: AcrobatLedge[] = []
   actor!: AcrobatActorState
@@ -157,6 +165,22 @@ export class ChatAcrobatEngine {
   }
 
   private buildLedges(v: AcrobatViewportHints): void {
+    this.room = Boolean(v.room)
+    if (this.room) {
+      this.W = Math.max(1, Math.floor(v.width))
+      this.H = Math.max(1, Math.floor(v.height))
+      this.small = true
+      this.scaleM = clamp((this.H - 72) / 185, 0.58, 1.1)
+      this.trayHalfW = Math.min(this.W * 0.12, 44)
+      const width = Math.min(235, this.W * 0.33)
+      // The room has no chat-card rim. Its central window isn't a landing surface.
+      this.ledges = [
+        { id: 0, kind: 'ground', a: 6, b: this.W - 6, y: this.H - 14, visibleShelf: false },
+        { id: 1, kind: 'left-shelf', a: 6, b: 6 + width, y: this.H * 0.69, visibleShelf: true },
+        { id: 2, kind: 'right-shelf', a: this.W - 6 - width, b: this.W - 6, y: this.H * 0.60, visibleShelf: true },
+      ]
+      return
+    }
     this.W = Math.max(300, Math.floor(v.width))
     this.H = Math.max(420, Math.floor(v.height))
     this.small = this.W < 690
@@ -195,10 +219,12 @@ export class ChatAcrobatEngine {
   resize(v: AcrobatViewportHints): void {
     const oldW = this.W
     const oldH = this.H
+    const ground = this.ledges[0].y
+    const perch = this.ledges[3]?.y
     this.buildLedges(v)
-    if (!this.actor) return
+    if (!this.actor || (oldW === this.W && oldH === this.H && ground === this.ledges[0].y && perch === this.ledges[3]?.y)) return
 
-    const base = this.ledges[this.actor.base] ? this.actor.base : 0
+    const base = this.ledges[this.actor.jump?.k ?? this.actor.base]?.id ?? 0
     const l = this.ledges[base]
     const [lo, hi] = this.bounds(base)
     this.actor.x = clamp((this.actor.x / Math.max(1, oldW)) * this.W, lo, hi)
@@ -207,6 +233,7 @@ export class ChatAcrobatEngine {
     this.actor.jump = null
     this.actor.coil = null
     this.actor.skid = null
+    this.actor.tumble = null
     this.actor.settle = 0
     this.actor.vx = 0
     this.actor.vy = 0
@@ -218,14 +245,18 @@ export class ChatAcrobatEngine {
       this.seed.x = this.tray.x
       this.seed.y = this.tray.y - SEED_RADIUS
     }
+    if (this.ledges[this.seed.floor]) this.seed.y = this.ledges[this.seed.floor].y - SEED_RADIUS
     this.syncToyPositions()
   }
 
   resetWorld(): void {
-    const l0 = this.ledges[0]
+    this.interestedAt = -9
+    this.guardedAt = -9
     const l1 = this.ledges[1]
     this.tray = { x: 0, y: 0, base: 0, soft: true, flipT: -5, bump: -5 }
-    this.setTray(this.W * 0.74, 0)
+    this.pendingReaction = null
+    this.aimedToss = false
+    this.setTray(this.W * (this.room ? 0.61 : 0.74), 0)
 
     const l2 = this.ledges[2]
     this.seed = {
@@ -244,7 +275,13 @@ export class ChatAcrobatEngine {
       help: null,
     }
 
-    const startX = clamp(l1.b - 48, ...this.bounds(1))
+    if (this.room) {
+      this.seed.x = l2.a + 20
+      this.seed.y = l2.y - SEED_RADIUS
+      this.seed.vx = this.seed.vy = 0
+      this.seed.floor = 2
+    }
+    const startX = this.room ? this.bounds(1)[1] : clamp(l1.b - 48, ...this.bounds(1))
     this.actor = {
       x: startX,
       y: l1.y,
@@ -254,7 +291,7 @@ export class ChatAcrobatEngine {
       face: 1,
       mode: 'watch',
       learn: 0,
-      next: this.T + 0.5,
+      next: this.T + (this.room ? 2.6 : 0.5),
       land: 0,
       call: 0,
       callAt: -5,
@@ -304,7 +341,7 @@ export class ChatAcrobatEngine {
     }
     this.syncToyPositions()
 
-    this.moth = this.calm ? null : { x: this.W * 0.56, y: Math.max(120, this.H * 0.32), k: 2 }
+    this.moth = this.calm || this.room ? null : { x: this.W * 0.56, y: Math.max(120, this.H * 0.32), k: 2 }
     this.flight = null
     this.plan = null
     this.particles = []
@@ -312,7 +349,7 @@ export class ChatAcrobatEngine {
     this.trail = []
     this.grip = null
     this.restUntil = this.T + 0.35
-    this.flyAt = this.T + 1.2
+    this.flyAt = this.T + (this.room ? 3.4 : 1.2)
     this.hideAt = this.T + 3.2
     this.perchAt = this.T + 3.5
   }
@@ -326,11 +363,18 @@ export class ChatAcrobatEngine {
     this.toys.dollY = l1.y - 64
     this.toys.millX = clamp(l2.a + 38, l2.a + 24, l2.b - 24)
     this.toys.millY = l2.y - 22
+    if (this.room) {
+      this.toys.lampX = l1.a + 27
+      this.toys.dollX = l1.a + 20
+      this.toys.dollY = l1.y - Math.min(94, l1.y - 48) + 32
+      this.toys.millX = l2.b - 30
+    }
   }
 
   setReducedMotion(value: boolean): void {
     this.calm = value
     if (value) {
+      this.pendingReaction = null
       this.moth = null
       this.flight = null
       this.particles = []
@@ -340,11 +384,15 @@ export class ChatAcrobatEngine {
 
   setQuietTyping(value: boolean): void {
     this.quietTyping = value
-    // When user actively types in the composer, Maomao hops up onto an upper shelf out of the cursor's way!
-    if (value && this.actor.base === 0 && !this.actor.jump && !this.actor.coil && !this.calm) {
-      const targetLedge = this.actor.x < this.W * 0.5 ? 1 : 2
-      const l = this.ledges[targetLedge]
-      this.jump((l.a + l.b) * 0.5, targetLedge)
+    if (!value || this.calm || this.pendingReaction) return
+    if (this.room) {
+      this.stopPlay()
+      this.actor.dare = null
+      this.actor.call = 0
+      this.actor.next = this.T
+    } else if (this.actor.base === 0 && !this.actor.jump && !this.actor.coil) {
+      const shelf = this.ledges[this.actor.x < this.W * 0.5 ? 1 : 2]
+      this.jump((shelf.a + shelf.b) * 0.5, shelf.id)
     }
   }
 
@@ -414,34 +462,68 @@ export class ChatAcrobatEngine {
 
   onChatMessageSent(): void {
     if (this.calm) return
-    this.stopPlay(0.4)
-    // Vault energetically onto a visible upper ledge or do a playful hop!
-    const nextK = this.actor.base === 0 ? (this.rng.chance(0.5) ? 1 : 2) : this.actor.base === 1 ? 2 : 1
-    const l = this.ledges[nextK]
-    this.jump((l.a + l.b) * 0.5, nextK)
-    const sentLines = this.theme.lines.chatSent
-    this.say(sentLines[Math.floor(this.rng.next() * sentLines.length)] ?? sentLines[0], 1.5)
+    this.notifyPlayerAction()
+    this.pendingReaction = 'listen'
+    const lines = this.theme.lines.chatSent
+    this.say(lines[Math.floor(this.rng.next() * lines.length)], 1.25)
   }
 
   onChatReplyArrived(mood?: string): void {
     if (this.calm) return
-    if (mood === 'flustered') {
-      this.actor.react = this.T
-      this.say(this.theme.lines.chatReplyBashful, 1.8)
+    this.notifyPlayerAction()
+    const lines = this.theme.lines
+    this.actor.next = this.T + 1.8
+    this.actor.call = 0
+    this.actor.react = this.T
+    if (mood === 'warm') {
+      this.say(lines.chatReplyWarm, 1.9)
+      this.pendingReaction = 'roll'
+      if (this.seed.flower) this.loosePetals()
+    } else if (mood === 'flustered') {
+      this.say(lines.chatReplyBashful, 1.8)
+    } else if (mood === 'sharp' || mood === 'guarded') {
+      this.guardedAt = this.T
+      this.say(lines.chatReplyDry, 1.6)
+    } else {
+      this.say(lines.chatReply[Math.floor(this.rng.next() * lines.chatReply.length)], 1.65)
+    }
+  }
+
+  // Never start a second jump or look up ledge -1 while in the air. Reactions
+  // triggered during an existing jump/tumble get the next stable foothold.
+  private playReaction(): void {
+    const action = this.pendingReaction
+    this.pendingReaction = null
+    const a = this.actor
+    a.call = 0
+    a.mode = 'play'
+    if (action === 'roll') {
+      const [lo, hi] = this.bounds(a.base)
+      const dir = hi - a.x > a.x - lo ? 1 : -1
+      const clearance = this.tray.base === a.base && dir * (this.tray.x - a.x) > 0
+        ? Math.max(10, Math.abs(this.tray.x - a.x) - this.trayHalfW - 24)
+        : Infinity
+      this.startRoll(dir, Math.min(86 * this.scaleM, Math.max(hi - a.x, a.x - lo), clearance))
+      this.interestedAt = this.T + this.rollDuration
+      a.next = this.T + this.rollDuration + 1.1
       return
     }
-    // Celebrate with a quick tumble roll if room allows!
-    const l = this.ledges[this.actor.base]
-    const dir: 1 | -1 = l.b - this.actor.x > this.actor.x - l.a ? 1 : -1
-    const space = dir > 0 ? l.b - this.actor.x - 36 : this.actor.x - l.a - 36
-    if (!this.actor.jump && !this.actor.coil && space > 72) {
-      this.startRoll(dir, Math.min(82 * this.scaleM, space))
+    const landing = this.tray.x > this.W / 2 ? this.tray.x - 68 : this.tray.x + 68
+    if (this.room) {
+      this.jump(action === 'seed' ? landing : this.W * 0.28, 0)
+    } else {
+      const k = a.base === 0 ? (a.x < this.W * 0.5 ? 1 : 2) : 0
+      this.jump((this.ledges[k].a + this.ledges[k].b) / 2, k)
     }
+    a.next = this.T + (action === 'seed' ? 1.6 : 1.2)
   }
 
   // ---- Direct Player Actions ----
 
   private notifyPlayerAction(): void {
+    this.pendingReaction = null
+    this.interestedAt = -9
+    this.guardedAt = -9
     this.actor.dare = null
     this.requestKind = null
     if (this.plan?.kind === 'roll') this.actor.tumble = null
@@ -470,9 +552,21 @@ export class ChatAcrobatEngine {
     this.seed.flower = false
     const x = this.seed.x
     const y = this.seed.y
-    const vx = (this.W * 0.5 - x) * 0.65 + this.rng.range(-180, 180)
-    const vy = -Math.min(1040, Math.sqrt(2 * BASE_GRAVITY * Math.max(120, y - this.H * 0.14)))
-    this.releaseSeed(x, y, vx, vy)
+    if (this.room) {
+      // The button tosses in front of the wall shelves, towards the tray.
+      // Drag throws still bounce off any platform under the release point.
+      const apex = Math.min(76, y - 3, this.tray.y - SEED_RADIUS - 3)
+      const vy = -Math.sqrt(2 * BASE_GRAVITY * (y - apex))
+      const flight = (-vy + Math.sqrt(2 * BASE_GRAVITY * (this.tray.y - SEED_RADIUS - apex))) / BASE_GRAVITY
+      const vx = (this.tray.x - x) * 0.12 / (1 - Math.exp(-0.12 * flight))
+      this.releaseSeed(x, y, vx, vy)
+      this.aimedToss = true
+      if (!this.calm) this.pendingReaction = 'seed'
+    } else {
+      const vx = (this.W * 0.5 - x) * 0.65 + this.rng.range(-180, 180)
+      const vy = -Math.min(1040, Math.sqrt(2 * BASE_GRAVITY * Math.max(120, y - this.H * 0.14)))
+      this.releaseSeed(x, y, vx, vy)
+    }
     this.burst(x, y, 14, '#fff3a1', 160)
     this.pitch(430, 0.22, 1080, 0.05)
     this.actor.next = this.T
@@ -513,7 +607,7 @@ export class ChatAcrobatEngine {
     this.actor.next = this.T
     this.actor.stun = this.T
     this.actor.mode = 'play'
-    const lines = [this.theme.lines.called, this.theme.lines.teaseBusy, '看我的！']
+    const lines = [this.theme.lines.called, this.theme.lines.teaseBusy, this.theme.lines.chase]
     this.say(lines[Math.floor(this.rng.next() * lines.length)], 1.0)
     this.pitch(540, 0.11, 810, 0.045)
   }
@@ -538,29 +632,18 @@ export class ChatAcrobatEngine {
       this.actor.lastTap = -9
       this.hideAt = this.T + this.rng.range(4, 8)
       this.burst(this.actor.x + this.actor.face * 34, this.actor.y - 72, 12, '#ffe59b', 140)
-      this.say(
-        !direct
-          ? '找我呀？'
-          : !known
-            ? this.theme.lines.foundHiding
-            : found.trick
-              ? '连假动作都骗不过你？'
-              : known === side
-                ? '这边也藏不住了。'
-                : '换了边你也能找到！',
-        1.8,
-      )
+      this.say(known && direct ? this.theme.lines.hidingAgain : this.theme.lines.foundHiding, 1.8)
       return
     }
 
-    if (this.actor.jump || this.actor.coil || this.actor.skid || this.actor.settle || (this.actor.tumble !== null && this.T - this.actor.tumble < 0.96)) {
+    if (this.actor.jump || this.actor.coil || this.actor.skid || this.actor.settle || (this.actor.tumble !== null && this.T - this.actor.tumble < this.rollDuration)) {
       this.say(this.theme.lines.teaseBusy, 1.0)
       return
     }
 
     const l = this.ledges[this.actor.base]
     const dx: 1 | -1 = l.b - this.actor.x > this.actor.x - l.a ? 1 : -1
-    const margin = 38
+    const margin = this.room ? Math.min(34, (l.b - l.a) * 0.25) : 38
     const roomForRoll = dx > 0 ? l.b - this.actor.x - margin : this.actor.x - l.a - margin
     this.actor.vx = 0
     this.actor.call = 0
@@ -569,13 +652,13 @@ export class ChatAcrobatEngine {
     this.actor.mode = 'play'
     this.burst(this.actor.x, this.actor.y - 74, 9, '#ffae85', 130)
 
-    if (!this.calm && this.T - this.actor.lastTap < 1.6 && roomForRoll >= 35 * this.scaleM) {
+    if (!this.calm && this.T - this.actor.lastTap < 1.6 && roomForRoll >= (this.room ? 10 : 35 * this.scaleM)) {
       this.familiarTapCount += 1
       this.startRoll(dx, Math.min(82 * this.scaleM, roomForRoll))
       this.actor.lastTap = -9
       this.actor.react = -9
       this.actor.next = this.T + 0.98
-      this.say(this.familiarTapCount > 1 ? '这招你倒是记得。' : this.theme.lines.doubleTapRoll, 1.3)
+      this.say(this.familiarTapCount > 2 ? this.theme.lines.familiarTap : this.theme.lines.doubleTapRoll, 1.3)
     } else {
       this.familiarTapCount += 1
       this.actor.lastTap = this.T
@@ -588,9 +671,9 @@ export class ChatAcrobatEngine {
           x: this.actor.x + dx * Math.min(roomForRoll, this.rng.range(76, 140)),
           k: this.actor.base,
         }
-        this.say(invited ? '抓到我算你赢！' : '想看翻滚？我偏要跳！', 1.4)
+        this.say(invited ? this.theme.lines.chase : this.theme.lines.teaseGrounded, 1.4)
       } else {
-        this.say(invited ? this.theme.lines.caught : this.familiarTapCount > 1 ? '又是你呀。' : this.theme.lines.teaseGrounded, 1.4)
+        this.say(invited ? this.theme.lines.caught : this.theme.lines.teaseGrounded, 1.4)
       }
     }
   }
@@ -658,6 +741,8 @@ export class ChatAcrobatEngine {
 
   hitTest(x: number, y: number): AcrobatHitTarget | null {
     const h = this.hiding()
+    if (this.room && Math.abs(x - this.actor.x) < 30 * this.scaleM &&
+        y > this.actor.y - 91 * this.scaleM && y < this.actor.y) return { kind: 'cat' }
     if (h) {
       const lx = this.actor.x + this.lookOutOffset(h)
       if (Math.abs(x - lx) < 46 && y > this.actor.y - 118 && y < this.actor.y + 8) {
@@ -719,7 +804,7 @@ export class ChatAcrobatEngine {
         this.notifyPlayerAction()
         this.actor.react = this.T
         this.actor.next = this.T + 0.85
-        this.say('哎呀，飞了！', 1.2)
+        this.say(this.theme.lines.butterfly, 1.2)
         this.burst(x, y, 10, '#baffee', 110)
       } else {
         this.burst(x, y, 16, '#82ffe6', 140)
@@ -852,7 +937,7 @@ export class ChatAcrobatEngine {
       !this.actor.skid &&
       !this.actor.coil &&
       !this.actor.settle &&
-      (this.actor.tumble === null || this.T - this.actor.tumble >= 0.96) &&
+      (this.actor.tumble === null || this.T - this.actor.tumble >= this.rollDuration) &&
       Math.abs(this.actor.x - oldX) > dt * 9
 
     const sprint = this.actor.moving && Math.abs(this.actor.vx) > (this.actor.running ? 156 : 210)
@@ -905,6 +990,7 @@ export class ChatAcrobatEngine {
   }
 
   private releaseSeed(x: number, y: number, vx: number, vy: number, protect = 0.28): void {
+    this.aimedToss = false
     this.seed.help = null
     this.seed.offered = -1
     this.seed.hand = -1
@@ -931,10 +1017,10 @@ export class ChatAcrobatEngine {
     this.seed.open = this.T
     this.flowers += 1
     this.seed.vx = 0
-    this.burst(this.seed.x, this.seed.y, 32, '#ffae95', 240)
-    this.burst(this.seed.x, this.seed.y, 16, '#fff6a3', 180)
+    this.burst(this.seed.x, this.seed.y, this.room ? 14 : 32, '#ffae95', 240)
+    this.burst(this.seed.x, this.seed.y, this.room ? 9 : 16, '#fff6a3', 180)
     this.loosePetals()
-    this.say(this.seed.help === 'tray' ? '你把盘子挪得正好！' : this.seed.help === 'seed' ? '是你帮我接住的！' : this.theme.lines.bloom, 2.2)
+    this.say(this.theme.lines.bloom, 2.2)
     this.pitch(660, 0.42, 1320, 0.055)
     this.requestKind = 'flower'
     this.callbacks.onStateChange?.()
@@ -948,7 +1034,7 @@ export class ChatAcrobatEngine {
       b.y = this.tray.y - SEED_RADIUS
       if (!b.flower && this.grip?.kind !== 'tray' && this.T - this.tray.flipT > 0.25) {
         b.rest += dt
-        if (b.rest > 0.92) this.bloomSeed()
+        if (b.rest > (this.room ? 0.32 : 0.92)) this.bloomSeed()
       }
       return
     }
@@ -983,6 +1069,7 @@ export class ChatAcrobatEngine {
         hitY = this.tray.y
       }
       for (const l of this.ledges) {
+        if (this.aimedToss && l.id !== 0) continue
         if (b.x >= l.a && b.x <= l.b && prevBottom <= l.y + 4 && b.y + SEED_RADIUS >= l.y && l.y < hitY) {
           hitKind = l.id
           hitY = l.y
@@ -992,6 +1079,7 @@ export class ChatAcrobatEngine {
 
     b.floor = -1
     if (hitKind >= 0) {
+      this.aimedToss = false
       b.y = hitY - SEED_RADIUS
       if (hitKind === 99) {
         this.tray.bump = this.T
@@ -1007,7 +1095,7 @@ export class ChatAcrobatEngine {
           b.rest = 0
           this.burst(b.x, b.y, 10, '#b5ff99', 120)
           this.pitch(550, 0.16, 700, 0.045)
-          this.say(this.theme.lines.traySoftLand, 1.0)
+          if (!this.room) this.say(this.theme.lines.traySoftLand, 1.0)
           return
         }
         // Hard red bounce pad launches the seed sky-high!
@@ -1062,7 +1150,7 @@ export class ChatAcrobatEngine {
     a.call = 0
     this.burst(b.x, b.y, 13, '#ffed8d', 175)
     this.pitch(340, 0.22, 950, 0.045)
-    this.say(a.learn === 1 ? '欸？跑了！' : a.learn === 2 ? '是我的脚步声？' : '这回轻一点…', 1.4)
+    this.say(a.learn === 1 ? this.theme.lines.seedEscaped : this.theme.lines.seedSlower, 1.4)
   }
 
   // ---- Acrobatic Locomotion Primitives (`brake`, `jump`, `takeOff`, `advanceMotion`) ----
@@ -1090,7 +1178,7 @@ export class ChatAcrobatEngine {
     const targetK = this.ledges[k] ? k : 0
     const end = clamp(x, ...this.bounds(targetK))
     const face: 1 | -1 = end >= a.x ? 1 : -1
-    const duration = Math.abs(a.vx) > 188 ? 0.104 : 0.145
+    const duration = this.room ? 0.095 : Math.abs(a.vx) > 188 ? 0.104 : 0.145
     a.coil = { end, k: targetK, start: this.T, duration, carry: Math.max(0, a.vx * face) * face }
     a.face = face
     a.running = false
@@ -1101,7 +1189,9 @@ export class ChatAcrobatEngine {
     const a = this.actor
     const dy = this.ledges[c.k].y - a.y
     const dx = c.end - a.x
-    const rise = dy === 0 ? Math.min(78, 45 + Math.abs(dx) * 0.28) : dy > 0 ? 58 : Math.min(118, this.H * 0.14)
+    const arc = dy === 0 ? Math.min(78, 45 + Math.abs(dx) * 0.28) : dy > 0 ? 58 : Math.min(118, this.H * 0.14)
+    const clearance = Math.min(a.y, this.ledges[c.k].y) - (48 + 109 * this.scaleM)
+    const rise = this.room ? Math.min(arc, Math.max(4, clearance)) : arc
     const v = Math.sqrt(2 * JUMP_GRAVITY * (Math.max(0, -dy) + rise))
     const t = (v + Math.sqrt(Math.max(0, v * v + 2 * JUMP_GRAVITY * dy))) / JUMP_GRAVITY
     a.jump = { x: c.end, k: c.k, t, startX: a.x, startY: a.y, v, age: 0 }
@@ -1153,7 +1243,7 @@ export class ChatAcrobatEngine {
         a.x = j.x
         a.land = this.T
         a.jump = null
-        a.settle = clamp(0.08 + a.vy * 0.000112, 0.12, 0.2)
+        a.settle = this.room ? 0.10 : clamp(0.08 + a.vy * 0.000112, 0.12, 0.2)
         a.vx = clamp(a.vx * 0.21, -104, 104)
         a.vy = 0
         this.jumpsCompleted += 1
@@ -1196,7 +1286,7 @@ export class ChatAcrobatEngine {
 
   private flutterAway(): void {
     if (!this.moth) return
-    const k = this.actor.base === 1 ? 2 : this.actor.base === 2 ? 3 : 1
+    const k = this.actor.base === 1 ? 2 : this.actor.base === 2 && this.ledges[3] ? 3 : 1
     const l = this.ledges[k]
     this.flyTo(this.rng.range(l.a + 44, l.b - 44), l.y - 84, k, this.rng.range(1.1, 2.1), this.rng.range(54, 108), 0.35)
     this.dodgeUntil = this.T + 1.5
@@ -1217,7 +1307,7 @@ export class ChatAcrobatEngine {
   }
 
   private loosePetals(): void {
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < (this.room ? 7 : 11); i++) {
       this.petals.push({
         x: this.tray.x,
         y: this.tray.y - 42,
@@ -1232,7 +1322,7 @@ export class ChatAcrobatEngine {
 
   private stepSenses(dt: number): void {
     const a = this.actor
-    if (a.running || a.jump || a.coil || a.skid || a.settle || Math.abs(a.vx) > 9 || (a.tumble !== null && this.T - a.tumble < 0.96)) {
+    if (a.running || a.jump || a.coil || a.skid || a.settle || Math.abs(a.vx) > 9 || (a.tumble !== null && this.T - a.tumble < this.rollDuration)) {
       this.stillSince = this.T
     }
     this.energy = clamp(this.energy + dt * (a.running ? -0.15 : a.jump ? -0.1 : Math.abs(a.vx) > 12 ? -0.04 : 0.12), 0, 1)
@@ -1283,7 +1373,7 @@ export class ChatAcrobatEngine {
         this.plan.end = this.T + this.rng.range(1.6, 2.9)
         this.missCount = 0
         this.burst(v.x, v.y, 5, '#abfff4', 45)
-        this.notice(this.rng.chance(0.5) ? '……别动。' : '它把我当花了？', 1.6)
+        this.notice(this.theme.lines.butterfly, 1.6)
         this.pitch(960, 0.22, 1180, 0.025)
       }
     }
@@ -1301,7 +1391,7 @@ export class ChatAcrobatEngine {
         if (this.missCount > 1 || this.rng.chance(0.45)) {
           this.stopPlay(this.rng.range(0.18, 0.45))
           if (a.running && !a.skid) this.brake()
-          if (this.missCount > 1) this.notice('得换个办法…', 1.4)
+          if (this.missCount > 1) this.notice(this.theme.lines.teaseBusy, 1.4)
         }
       }
     }
@@ -1374,7 +1464,7 @@ export class ChatAcrobatEngine {
     }
 
     // Encourage exciting multi-ledge vault up to top perch!
-    if (a.base !== 3 && !this.quietTyping) {
+    if (this.ledges[3] && a.base !== 3 && !this.quietTyping) {
       const top = this.ledges[3]
       offer('race', 1.6 + fresh * 1.6, 6.0, 3.2, {
         k: 3,
@@ -1408,8 +1498,8 @@ export class ChatAcrobatEngine {
     } else if (p.kind === 'roll' && p.dir && p.space) {
       this.startRoll(p.dir, Math.min(84 * this.scaleM, p.space - 36))
     } else if (p.kind === 'race' && p.k !== undefined && p.x !== undefined) {
-      if (p.k === 3) this.notice('站高处视野真好！', 1.4)
-      else this.notice('这次换你追！', 1.3)
+      if (p.k === 3) this.notice(this.theme.lines.perchHigh, 1.4)
+      else this.notice(this.theme.lines.chase, 1.3)
       if (this.moth) this.flyTo(p.x, this.ledges[p.k].y - 92, p.k, 1.3, 38, 0.5)
     }
   }
@@ -1539,7 +1629,7 @@ export class ChatAcrobatEngine {
         p.examined = true
         if (this.rng.chance(0.68)) {
           this.loosePetals()
-          this.notice('阿嚏！', 1.4)
+          this.notice(this.theme.lines.sneeze, 1.4)
           a.react = this.T
           const hopX = a.x - a.face * 68
           const l = this.ledges[a.base]
@@ -1549,7 +1639,7 @@ export class ChatAcrobatEngine {
             return { stay: true }
           }
         } else {
-          this.notice('嗯，花粉是甜的。', 1.6)
+          this.notice(this.theme.lines.examine, 1.6)
           a.react = this.T
         }
       }
@@ -1583,7 +1673,7 @@ export class ChatAcrobatEngine {
 
   private stepActor(dt: number): void {
     const a = this.actor
-    if (this.advanceMotion(dt)) return
+    if (this.advanceMotion(dt) || this.calm) return
 
     if (a.dare && this.T >= a.dare.at) {
       const q = a.dare
@@ -1595,8 +1685,8 @@ export class ChatAcrobatEngine {
       }
     }
 
-    if (a.tumble !== null && this.T - a.tumble < 0.96) {
-      let u = this.T - a.tumble
+    if (a.tumble !== null && this.T - a.tumble < this.rollDuration) {
+      let u = (this.T - a.tumble) * (0.96 / this.rollDuration)
       const frames = [0.11, 0.11, 0.115, 0.12, 0.12, 0.125, 0.13, 0.13]
       const weights = [0.02, 0.08, 0.18, 0.24, 0.24, 0.16, 0.06, 0.02]
       let fraction = 0
@@ -1607,10 +1697,24 @@ export class ChatAcrobatEngine {
       a.x = clamp(a.rollFrom + a.face * a.rollLength * fraction, ...this.bounds(a.base))
       return
     }
-    if (a.tumble !== null && this.T - a.tumble >= 0.96) {
+    if (a.tumble !== null && this.T - a.tumble >= this.rollDuration) {
       a.tumble = null
     }
 
+    if (this.pendingReaction) {
+      this.playReaction()
+      return
+    }
+    if (this.room && this.quietTyping && this.T >= a.next && this.T >= a.call) {
+      if (a.base !== 1 && a.base !== 2) {
+        const k = a.x < this.W / 2 ? 1 : 2
+        this.jump(this.bounds(k)[k === 1 ? 1 : 0], k)
+      } else {
+        a.face = a.base === 1 ? 1 : -1
+        a.vx = 0
+      }
+      return
+    }
     if (this.T < a.stun || this.T < a.next) {
       a.vx = 0
       if (a.mode === 'catch' && this.seed.floor === a.base) a.face = this.seed.x >= a.x ? 1 : -1
@@ -1624,7 +1728,7 @@ export class ChatAcrobatEngine {
         const v = Math.sqrt(2 * BASE_GRAVITY * h)
         const d = (v + Math.sqrt(Math.max(0, v * v + 2 * BASE_GRAVITY * (this.tray.y - SEED_RADIUS - b.y)))) / BASE_GRAVITY
         this.releaseSeed(b.x, b.y, ((this.tray.x - b.x) / d) * 1.04, -v)
-        this.say(a.pass ? '交给你啦！' : '进盘子去！', 1.4)
+        this.say(this.theme.lines.seedCaught, 1.4)
         a.pass = false
         this.pitch(400, 0.18, 830, 0.045)
         this.burst(a.x, a.y - 42, 10, '#ffdf6e', 130)
@@ -1723,7 +1827,7 @@ export class ChatAcrobatEngine {
       a.next = this.T + (a.pass ? 0.82 : 0.5)
       a.vx = 0
       a.face = this.seed.x >= a.x ? 1 : -1
-      this.say(a.pass ? '你拿稳盘子了吧？' : '接住哦…', 0.95)
+      this.say(this.theme.lines.seedSlower, 0.95)
       return
     }
 
@@ -1735,7 +1839,7 @@ export class ChatAcrobatEngine {
 
     if (heldSeed && this.T > a.thought) {
       a.thought = this.T + 2.6
-      this.say('给我闻闻？', 1.1)
+      this.say(this.theme.lines.examine, 1.1)
     }
   }
 
@@ -1767,7 +1871,7 @@ export class ChatAcrobatEngine {
         airborne: Boolean(this.actor.jump),
         coiling: Boolean(this.actor.coil),
         skidding: Boolean(this.actor.skid),
-        rolling: Boolean(this.actor.tumble !== null && this.T - this.actor.tumble < 0.96),
+        rolling: Boolean(this.actor.tumble !== null && this.T - this.actor.tumble < this.rollDuration),
         running: this.actor.running,
         hiding: Boolean(this.hiding()),
         planKind: this.plan?.kind ?? null,

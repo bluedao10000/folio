@@ -10,11 +10,12 @@ import { CommunityLink } from '../post/community'
 import { Speaker } from './conversation'
 import { isMood, type Mood } from './roleplay-mood'
 import { explorationSessionId } from '@anime/shared/exploration'
-import type { WorldOverview } from '@anime/shared/knowledge'
+import type { CharacterCard, CharacterDetail, WorldOverview } from '@anime/shared/knowledge'
 import { Suspense, lazy, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { submitOnEnter } from './chat-composer'
 import { readRoleplayWorkContext, type RoleplayWorkContext } from './episode-roleplay-context'
+import { resolveCharacterTarget } from './roleplay-status'
 import { episodeRoleplayHref, roleplayChapterHref, roleplaySlug, sharedRoleplayHref, type EpisodeRoleplayTarget } from './episode-roleplay-links'
 import { cachedGuestId, ensureGuestSession, isGuestTrialError, isCreditError, ReaderRequestError, refresh, request, useAccount } from '../reader/account'
 import { ChatCompanion } from './companion/ChatCompanion'
@@ -368,6 +369,7 @@ type SceneChatCompanionProps = {
   conversationId: string
   skipEntrance: boolean
   eventTick: number
+  sentTick: number
   ready: boolean
   fallbackCast?: WorldOverview['characters']
 }
@@ -405,10 +407,11 @@ function dynamicNextSuggestionsEnabled() {
   return true
 }
 
-export function SceneChat({ work, chapter, reply, storage, card, current, scene, preview, invitationPrompt, readerId, busy, onBack, onTurn, placement, draftText, notice, onDraftChange, shareHref, backLabel, backHref, previous, companion }: {
+export function SceneChat({ work, chapter, reply, storage, card, current, scene, preview, profile, invitationPrompt, readerId, busy, onBack, onTurn, placement, draftText, notice, onDraftChange, shareHref, backLabel, backHref, previous, companion }: {
   work: string; chapter: string; reply: ReturnType<typeof usePendingReply>; storage: string
   draftText?: string
   preview?: boolean
+  profile?: CharacterCard
   invitationPrompt?: string
   readerId?: string
   onDraftChange: (text: string) => void
@@ -431,6 +434,7 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
   const currentMode = current?.state.mode ?? 'acting'
   const [saved] = useState(() => savedScene(storage).slice(0, 1500))
   const [companionActive, setCompanionActive] = useState(false)
+  const [editing, setEditing] = useState(false)
   const text = draftText ?? (saved || (!current ? invitationPrompt : '') || '')
   const opening = current?.opening ?? scene.opening
   const name = scene.characterName
@@ -443,7 +447,8 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
   })
   const [clientMounted, setClientMounted] = useState(false)
   useEffect(() => { setClientMounted(true) }, [])
-  const acrobatAssetKey = resolvedRoomIdentity?.assetKey ?? (scene.character ? `${work}/${scene.character}` : '')
+  const acrobatAssetKey = profile ? `${work}/${profile.slug}` :
+    resolvedRoomIdentity?.assetKey ?? (scene.character ? `${work}/${scene.character}` : '')
   const acrobatActive = Boolean(clientMounted && canSpeak && !current?.revisionChanged && acrobatAssetKey && isAcrobatStageEnabled(acrobatAssetKey))
   const formRef = useRef<HTMLFormElement>(null)
   const nextTurn = latestSpeechTurn(turns)
@@ -598,6 +603,7 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
     <div className={placement ? 'wc-fan-input' : 'conversation-input'}>
       <label>
         <textarea rows={2} aria-label={speakTo} placeholder={speakTo}
+          onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
           onKeyDown={submitOnEnter} value={reply.message ? '' : text} maxLength={1500}
           onChange={event => onDraftChange(event.target.value)} disabled={busy}/>
       </label>
@@ -619,14 +625,18 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
       </div>
     </div>
   </form>
-  return <SceneStage preview={preview} work={work} chapter={chapter} storage={storage} embedded={placement?.world}
+  // Some older scenes only carry a prompt addressed to the actor. Don't put
+  // that direction in the reader's mouth when they visit the actor's profile.
+  const starters = profile && !scene.readerStarters?.some(line => line.trim())
+    ? ['你自己怎么想？', '先歇会儿，我陪你。'] : scene.readerStarters
+  return <SceneStage preview={preview} profile={profile} work={work} chapter={chapter} storage={storage} embedded={placement?.world}
     character={scene.character} label={scene.label} name={name} opening={opening || ''} prompt={scene.prompt}
-    readerStarters={scene.readerStarters} invitationPrompt={turns.length === 0 ? invitationPrompt : undefined}
+    readerStarters={starters} invitationPrompt={turns.length === 0 ? invitationPrompt : undefined}
     share={current?.revisionChanged ? undefined : shareHref}
     identity={scene.readerIdentity ? copy.identity.replace('{name}', scene.readerIdentity) : copy.self}
     draft={text} busy={busy} pending={reply} onDraft={onDraftChange} canSpeak={canSpeak} started={turns.length > 0}
     companionActive={companionActive}
-    header={<>{backHref ? <a href={backHref}>{backLabel}</a> :
+    header={<>{profile ? <h2 id="episode-roleplay-heading">{card?.chapter} · {scene.label}</h2> : backHref ? <a href={backHref}>{backLabel}</a> :
       <button type="button" disabled={busy} onClick={onBack}>{backLabel ?? copy.chooseScene}</button>}{previous}</>}>
     {(portrait, stage) => {
       const companionVisible = Boolean(companion?.ready) && (placement
@@ -657,10 +667,12 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
             assetKey={acrobatAssetKey}
             characterName={name}
             composerRef={formRef}
-            quietTyping={Boolean(stage?.keyboardOpen)}
+            headerRef={stage?.headerRef}
+            quietTyping={!busy && (editing || Boolean(text.trim()) || Boolean(stage?.keyboardOpen))}
             hasConversation={turns.length > 0}
             readingHistory={Boolean(stage?.readingHistory)}
-            replyTick={turns.length}
+            sentTick={companion?.sentTick}
+            replyTick={companion?.eventTick}
             replyMood={turns.at(-1)?.mood}
           />
         </Suspense>
@@ -754,9 +766,36 @@ function changedRevision() {
   return new ReaderRequestError('', 409, 'revision_changed')
 }
 
-export function EpisodeRoleplay({ work, chapter, invitation, fallback, isolated = false, placement, target = wholeEpisode }: {
+type ProfileRoom = { character: CharacterCard; episode: number; active: boolean; retry: () => void }
+
+export function CharacterRoleplay({ work, character, appearances, active = true }:
+  Pick<CharacterDetail, 'work' | 'character' | 'appearances'> & { active?: boolean }) {
+  const [attempt, setAttempt] = useState(0)
+  type Match = Awaited<ReturnType<typeof resolveCharacterTarget>>
+  const [lookup, setLookup] = useState<{ work: string; slug: string; match: Match }>()
+  function retry() {
+    setLookup(undefined)
+    setAttempt(value => value + 1)
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    void resolveCharacterTarget(work.slug, character, appearances, controller.signal).then(match => {
+      if (!controller.signal.aborted) setLookup({ work: work.slug, slug: character.slug, match })
+    })
+    return () => controller.abort()
+  }, [work.slug, character.slug, character.name, appearances, attempt])
+  if (lookup?.work !== work.slug || lookup.slug !== character.slug) {
+    return <p role="status">正在找{character.name}最近出场的一幕…</p>
+  }
+  const { match } = lookup
+  if (!match) return <p role="status">暂时没找到{character.name}可以聊的场次。 <button type="button" className="ui-btn" onClick={retry}>{copy.retry}</button></p>
+  return <EpisodeRoleplay work={work.slug} chapter={match.chapter} target={match.target} isolated
+    profile={{ character, episode: match.episode, active, retry }} />
+}
+
+export function EpisodeRoleplay({ work, chapter, invitation, fallback, isolated = false, placement, profile, target = wholeEpisode }: {
   work: string; chapter: string; fallback?: ReactNode; isolated?: boolean
-  invitation?: Invitation; placement?: ChatPlacement; target?: EpisodeRoleplayTarget
+  invitation?: Invitation; placement?: ChatPlacement; profile?: ProfileRoom; target?: EpisodeRoleplayTarget
 }) {
   const account = useAccount()
   const reader = account && account !== 'error' ? account.id : undefined
@@ -765,15 +804,15 @@ export function EpisodeRoleplay({ work, chapter, invitation, fallback, isolated 
   return <EpisodeRoleplayPanel key={JSON.stringify([path, reader, target, invitation?.scene, invitation?.character, invitation?.prompt, invitation?.packScope, placement?.character])}
     work={work} chapter={chapter} fallback={fallback} invitation={invitation} path={path} accountReady={account === null || Boolean(reader)}
     accountError={account === 'error'} reader={reader}
-    isolated={isolated} placement={placement} target={target}
+    isolated={isolated} placement={placement} profile={profile} target={target}
     signIn={expired?.path === path && (!reader || expired.reader === reader)} onSignIn={() => setExpired({ path, reader })} />
 }
 
 function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reader: accountId, accountReady, accountError,
-  isolated, placement, target, signIn, onSignIn }: {
+  isolated, placement, profile, target, signIn, onSignIn }: {
   work: string; chapter: string; fallback?: ReactNode; invitation?: Invitation; path: string; reader?: string
   accountReady: boolean; accountError: boolean; isolated: boolean
-  placement?: ChatPlacement; target: EpisodeRoleplayTarget; signIn: boolean; onSignIn: () => void
+  placement?: ChatPlacement; profile?: ProfileRoom; target: EpisodeRoleplayTarget; signIn: boolean; onSignIn: () => void
 }) {
   const chapterHref = roleplayChapterHref(work, chapter)
   const workHref = '/work/' + encodeURIComponent(work)
@@ -822,6 +861,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   if (!companionTrackerRef.current) companionTrackerRef.current = new CompanionConversationTracker()
   const companionTracker = companionTrackerRef.current
   const [companionEventTick, setCompanionEventTick] = useState(0)
+  const [sentTick, setSentTick] = useState(0)
 
   async function loadStatus(signal?: AbortSignal) {
     const params = new URLSearchParams()
@@ -834,6 +874,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
     }
     const current = await read(path + '/status' + (params.size ? '?' + params : ''), status, { signal })
     signal?.throwIfAborted()
+    if (profile && current.episode !== profile.episode) throw changedRevision()
     if (invitation && target.kind === 'scene' && (current.status !== 'aired' ||
         current.revision !== target.revision || current.preview?.id !== target.scene ||
         current.preview.character !== target.character)) throw changedRevision()
@@ -856,6 +897,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
 
   function matchingEntries(items?: Entry[]) {
     const entries = entriesForTarget(roleplayEntries(items, placement?.character), target)
+    if (profile) return entries.filter(item => item.characterName === profile.character.name && roleplaySlug(item.id)).slice(0, 1)
     if (!invitation) return entries
     const matches = entries.filter(entry => (!invitation.scene || entry.id === invitation.scene) &&
       (!invitation.character || entry.character === invitation.character))
@@ -896,7 +938,9 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
       let next: Episode
       try {
         // A visitor may already have an authenticated guest cookie in another tab.
-        next = prepared?.data ?? await read(path + (resumeId ? '?history=1' : ''), episode, { reader: accountId, signal })
+        // A profile visit only restores the room. Never record editorial followups
+        // as seen just because an authenticated reader opened a character card.
+        next = prepared?.data ?? await read(path + (resumeId || profile ? '?history=1' : ''), episode, { reader: accountId, signal })
       } catch (error) {
         if (!accountId && error instanceof ReaderRequestError && error.status === 401) {
           if (resumeId) throw resumeError()
@@ -1009,6 +1053,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   }
 
   function reload() {
+    if (profile) return profile.retry()
     setReading(true)
     setError('')
     setRetryAction(undefined)
@@ -1097,14 +1142,14 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   const currentEntries = preview ? [preview] : eligibleEntries(data)
   // Only attribute a usable, aired destination. A bad or withdrawn link must
   // not invent a visit or attach the pack to another scene.
-  const validLanding = !accountId && accountReady && !reading && !problem && isolated && available?.status === 'aired' &&
+  const validLanding = !profile && !accountId && accountReady && !reading && !problem && isolated && available?.status === 'aired' &&
     (invitation || scoped ? currentEntries.length > 0 : target.kind === 'episode')
   useEffect(() => { if (validLanding) recordLanding() }, [validLanding, path, scope])
   const sessions = data?.sessions?.filter(item => item.resumable !== false) ?? []
   const invited = invitation && currentEntries.length === 1 ? currentEntries[0] : undefined
   const defaultScene = !choosing && (isolated || placement?.character) && currentEntries.length === 1 ? currentEntries[0] : undefined
   const staged = currentEntries.find(item => item.id === selectedScene) ?? defaultScene
-  const contextEpisode = isolated && !invitation && !reading && !active && !staged ? available?.episode : undefined
+  const contextEpisode = isolated && !profile && !invitation && !reading && !active && !staged ? available?.episode : undefined
   useEffect(() => {
     if (contextEpisode === undefined) return
     const controller = new AbortController()
@@ -1154,6 +1199,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
       const stop = reply.begin(action === 'speak' ? text : '')
       const signal = AbortSignal.any([stop, AbortSignal.timeout(25000)])
       if (!navigator.onLine) throw new ReaderRequestError('', 0, 'offline')
+      if (action === 'speak') setSentTick(tick => tick + 1)
       const reader = await readerForWrite(signal)
       signal.throwIfAborted()
       if (!current) {
@@ -1318,13 +1364,14 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
     }, () => resumeSession(id))
   }
 
-  const Heading = isolated ? 'h1' : 'h2'
+  const Heading = isolated && !profile ? 'h1' : 'h2'
   const episodeLabel = available && copy.episode.replace('{n}', String(available.episode))
   const publicTitle = invitation?.title || workContext?.title || available?.workTitle
   const chatTitle = publicTitle || (data?.watched ? available?.title : undefined)
   const context = episodeLabel && (chatTitle ? chatTitle + ' · ' + episodeLabel : episodeLabel)
   if (problem === 'unavailable' && !scoped && !invitation && fallback) return fallback
   if (problem || !available) {
+    if (profile && !problem) return <p role="status">正在打开对话…</p>
     if (!isolated && (!problem || problem === 'unavailable')) return null
     const message = problem === 'resume' ? '这段对话已过期或已更新，请回到本集重新选择。' : problem === 'invalid' ? '这条角色链接不完整。' : problem === 'stale' ? copy.revised :
       problem === 'unavailable' ? copy.unavailable : problem === 'restore' ? '暂时无法接上原对话，草稿仍保存在此浏览器。' :
@@ -1359,6 +1406,9 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
     return JSON.stringify(['folio.scene', path, reader, 'zh', revision, sceneId, scope])
   }
   const storage = sceneStorage(accountId ?? guestId ?? 'guest', scene?.id)
+  // The panel is already keyed by account, chapter and target. Provisioning a
+  // guest on the first send must not remount the stage mid-jump.
+  const sceneKey = profile ? scene?.id : storage
   const shareHref = scene && sharedRoleplayHref(work, chapter, current?.revision ?? data?.revision ?? available?.revision, scene.id, scene.character)
   const notice = (trialMessage || signIn) && <div className="chat-notice" role="status">
     {trialMessage && <span>{trialMessage}</span>}
@@ -1369,14 +1419,14 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   const inlineError = scene && composerKey && current?.state.mode !== 'ended' && !current?.revisionChanged
   const alert = error && <p role="alert">{error} {retryAction && <button type="button" className="ui-btn" disabled={disabled}
     onClick={retryAction}>{copy.retry}</button>} {creditsExhausted && <a className="ui-btn" href="/me#membership">升级账号</a>}</p>
-  const canConfirm = !preview && available.status === 'aired' && !watched && !reading && accountReady && !signIn && !trialMessage
+  const canConfirm = !profile && !preview && available.status === 'aired' && !watched && !reading && accountReady && !signIn && !trialMessage
   const hasOtherScenes = scoped && data?.entries?.some(item => !currentEntries.includes(item))
   const hasEditorial = !scoped && !invitation && Boolean(data?.editorial?.predictions?.length ||
     data?.editorial?.commentary?.length || data?.editorial?.followups?.length)
   const unavailableScene = watched && !currentEntries.length && !hasEditorial
   if (watched && !currentEntries.length && !scoped && !invitation && fallback) return fallback
   const directBack = isolated && currentEntries.length === 1 && !hasEditorial ? (hasOtherScenes ? catalogHref : workHref) : undefined
-  const showPublicContext = isolated && !invitation && !watched && !preview
+  const showPublicContext = isolated && !profile && !invitation && !watched && !preview
   const gatePortraits = !workContext?.cover ? workContext?.castPortraits : undefined
   const workMetaLine = [publicTitle, workContext?.edition].filter(Boolean).join(' · ')
   const sceneCast = invitation?.cast ?? workContext?.cast
@@ -1395,7 +1445,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   return (
     <section className={'episode-roleplay' + (showPublicContext ? ' episode-roleplay-context-page' : !watched && !preview ? ' episode-roleplay-gate' : '')}
       id="episode-roleplay" aria-labelledby="episode-roleplay-heading">
-      {showPublicContext ? <>
+      {profile ? (!scene && <h2 id="episode-roleplay-heading">{episodeLabel} · {copy.roleHeading}</h2>) : showPublicContext ? <>
         <a className="episode-roleplay-work-link" href={workHref} aria-label={publicTitle ? copy.workPage + ' · ' + publicTitle : copy.workPage}>
           <span aria-hidden="true">‹</span> {publicTitle || copy.workPage}
         </a>
@@ -1445,9 +1495,12 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
       {accountError && !accountReady && <p role="status">暂时无法读取登录状态。 <button type="button" className="ui-btn"
         onClick={() => void refresh()}>{copy.retry}</button></p>}
       {!scene && notice}
-      {scene && composerKey ? <SceneChat preview={!!preview} work={work} chapter={chapter} reply={reply} storage={storage} onBack={back} key={storage} current={current} scene={scene}
+      {profile && !scene && !watched && accountReady && !reading && !signIn &&
+        <p role="status">{copy.unavailable} <button type="button" className="ui-btn" onClick={reload}>{copy.retry}</button></p>}
+      {scene && composerKey ? <SceneChat preview={!!preview} profile={profile?.character} work={work} chapter={chapter}
+        reply={reply} storage={storage} onBack={back} key={sceneKey} current={current} scene={scene}
         invitationPrompt={(invited && scene.id === invited.id && invitation?.prompt) ||
-          (preview ? preview.readerStarters?.[0] || preview.prompt : undefined)}
+          (preview && !profile ? preview.readerStarters?.[0] || preview.prompt : undefined)}
         readerId={accountId ?? guestId}
         draftText={draft?.id === composerKey ? draft?.text : undefined}
         card={{ work: publicTitle || scene.label, chapter: '第 ' + available.episode + ' 集' }}
@@ -1477,8 +1530,9 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
           conversationId: companionSnap.localConversationId,
           skipEntrance: companionSnap.skipEntrance,
           eventTick: companionEventTick,
-          ready: !reading,
-          fallbackCast: invitation?.cast,
+          sentTick,
+          ready: !reading && (profile?.active ?? true),
+          fallbackCast: profile ? [profile.character] : invitation?.cast,
         }} />
       : watched && data && <>
         {!invitation && unavailableScene && <p role="status">{scoped ? '这个角色场景暂不可用。' : copy.unavailable}</p>}

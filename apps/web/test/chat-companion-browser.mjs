@@ -1087,7 +1087,7 @@ try {
       viewport: { width: 390, height: 844 },
       initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playgroundSeed: 77 },
     })
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off`, {
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off`, {
       waitUntil: 'domcontentloaded',
     })
     await page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
@@ -1158,7 +1158,7 @@ try {
       viewport: { width: 1440, height: 900 },
       initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], speedScale: 4 },
     })
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off`, {
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off`, {
       waitUntil: 'domcontentloaded',
     })
     await page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
@@ -1221,7 +1221,7 @@ try {
       },
     })
     await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=bubble_peek&companionSeed=21`, {
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=bubble_peek&companionSeed=21`, {
       waitUntil: 'domcontentloaded',
     })
     await page.getByText('猫猫最喜欢什么药草？').waitFor()
@@ -1335,7 +1335,7 @@ try {
       },
     })
     await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=bubble_peek`, {
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=bubble_peek`, {
       waitUntil: 'domcontentloaded',
     })
     await page.locator('details.conversation-sources summary').click()
@@ -1368,7 +1368,7 @@ try {
           playgroundScene: 'dual_chase',
         },
       })
-      await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=dual_chase&companionSeed=${seed}`, {
+      await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=dual_chase&companionSeed=${seed}`, {
         waitUntil: 'domcontentloaded',
       })
       const section = page.locator('section.exploration')
@@ -1455,7 +1455,7 @@ try {
       },
     })
     await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=bubble_peek`, {
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=bubble_peek`, {
       waitUntil: 'domcontentloaded',
     })
     await page.getByText('猫猫最喜欢什么？').waitFor()
@@ -1500,7 +1500,7 @@ try {
       reducedMotion: true,
       initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playgroundSeed: 7 },
     })
-    await rmCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off`, {
+    await rmCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off`, {
       waitUntil: 'domcontentloaded',
     })
     await rmCtx.page.locator('section.exploration').scrollIntoViewIfNeeded()
@@ -1515,7 +1515,7 @@ try {
       viewport: { width: 390, height: 844 },
       initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playground: false },
     })
-    await legacyCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionPlayground=0`, {
+    await legacyCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionPlayground=0`, {
       waitUntil: 'domcontentloaded',
     })
     await legacyCtx.page.locator('[data-companion-stage="1"]').waitFor()
@@ -1553,7 +1553,7 @@ try {
       },
     })
     await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?companion=1&companionManifest=off&companionScene=off_duty_run&companionSeed=101`, {
+    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=off_duty_run&companionSeed=101`, {
       waitUntil: 'domcontentloaded',
     })
     await page.getByText('猫猫今天下班去哪了？').waitFor()

@@ -45,9 +45,9 @@ export class AcrobatCanvasRenderer {
   }
 
   resize(width: number, height: number): void {
-    const w = Math.max(300, Math.floor(width))
-    const h = Math.max(300, Math.floor(height))
-    this.dpr = clamp(window.devicePixelRatio || 1, 1, 2)
+    const w = Math.max(1, Math.floor(width))
+    const h = Math.max(1, Math.floor(height))
+    this.dpr = clamp(window.devicePixelRatio || 1, 1, h < 420 ? 3 : 2)
     this.canvas.width = Math.round(w * this.dpr)
     this.canvas.height = Math.round(h * this.dpr)
     this.canvas.style.width = `${w}px`
@@ -72,16 +72,13 @@ export class AcrobatCanvasRenderer {
       this.drawShelf(g, l.a, l.y, l.b - l.a, l.kind === 'top-perch')
     }
 
-    // 2. Inline apothecary mini-toys (firefly lantern, hanging herb doll, spinning paper windmill)
-    if (engine.showToys) {
-      this.drawToys(g, engine)
-    }
-
-    // 3. Corner pine-teal silk curtains (non-hiding behind Maomao, hiding curtain in front!)
+    // Only the room places the windmill and lamp right in front of the silk.
+    if (engine.showToys && !engine.room) this.drawToys(g, engine)
     const cover = engine.hiding()
     for (const k of [1, 2]) {
       if (cover?.k !== k) this.drawCurtain(g, engine, k)
     }
+    if (engine.showToys && engine.room) this.drawToys(g, engine)
     g.restore()
 
     // 4. Maomao with full parabolic jump/coil/skid/settle/roll squash-stretch + ledge drop shadow!
@@ -175,7 +172,7 @@ export class AcrobatCanvasRenderer {
     if (!l) return
     const side = k === 1 ? 1 : -1
     const tug = engine.getCurtainTug(k)
-    const ch = engine.small ? 104 : 152
+    const ch = engine.room ? Math.min(94, l.y - 48) : engine.small ? 104 : 152
     const cw = ch * (170 / 290)
 
     g.save()
@@ -256,7 +253,7 @@ export class AcrobatCanvasRenderer {
 
     // 1. Antique Octagonal Firefly Apothecary Lantern on left shelf
     if (l1) {
-      const lampH = engine.small ? 54 : 66
+      const lampH = engine.room ? 38 : engine.small ? 54 : 66
       const lampW = lampH * (96 / 184)
       const baseY = l1.y + 1
       g.save()
@@ -291,12 +288,12 @@ export class AcrobatCanvasRenderer {
     }
 
     // 2. Hanging Handmade Linen-and-Straw Herb Charm Doll tied right to the curtain rod height
-    const ch = engine.small ? 104 : 152
+    const ch = engine.room ? Math.min(94, l1.y - 48) : engine.small ? 104 : 152
     const anchorY = l1 ? l1.y - ch + 8 : t.dollY - 46
-    const ropeLen = engine.small ? 32 : 48
+    const ropeLen = engine.room ? 12 : engine.small ? 32 : 48
     const bx = t.dollX + Math.sin(t.dollAngle) * ropeLen
     const by = anchorY + Math.cos(t.dollAngle) * ropeLen
-    const dollH = engine.small ? 54 : 66
+    const dollH = engine.room ? 32 : engine.small ? 54 : 66
     const dollW = dollH * (109 / 186)
 
     g.save()
@@ -406,7 +403,10 @@ export class AcrobatCanvasRenderer {
     const T = engine.T
     const cover = engine.hiding()
     const air = a.jump
-    const side = (engine.small ? 106 : 122) * engine.scaleM
+    // The room reserves 48px for the speech tail and controls, even on a short screen.
+    const side = engine.room
+      ? Math.min(123 * engine.scaleM, Math.max(1, (a.y - 48) / 0.91))
+      : (engine.small ? 106 : 122) * engine.scaleM
     const foot = side * (246 / 256)
 
     // Pick frame from Folio's official 24-frame Maomao atlas (`0..3 idle`, `4..11 walk`, `12..15 shy`, `16..23 roll`)
@@ -419,14 +419,17 @@ export class AcrobatCanvasRenderer {
       frame = 16
     } else if (a.settle > 0 && T - a.land < 0.1) {
       frame = 16
-    } else if (!engine.calm && a.tumble !== null && T - a.tumble < 0.96) {
-      const t = T - a.tumble
+    } else if (!engine.calm && a.tumble !== null && T - a.tumble < engine.rollDuration) {
+      const t = (T - a.tumble) * (0.96 / engine.rollDuration)
       const stops = [0.11, 0.22, 0.335, 0.455, 0.575, 0.7, 0.83, 0.96]
       const idx = stops.findIndex(v => t < v)
       frame = 16 + (idx >= 0 ? idx : 7)
     } else if (ageReact < 1.15 && !engine.calm) {
-      frame = ageReact < 0.22 ? 12 : ageReact < 0.48 ? 13 : ageReact < 0.92 ? 14 : 15
-    } else if (a.mode === 'catch') {
+      // A slow blink and a look away for a guarded reply, not a blush.
+      frame = a.react === engine.guardedAt
+        ? ageReact < 0.14 ? 1 : ageReact < 0.55 ? 2 : 3
+        : ageReact < 0.22 ? 12 : ageReact < 0.48 ? 13 : ageReact < 0.92 ? 14 : 15
+    } else if (a.mode === 'catch' || (engine.room && T < 2.6 && a.mode === 'watch' && !a.moving)) {
       frame = 16
     } else if (a.moving || a.running) {
       const f = a.stride % 1
@@ -529,6 +532,25 @@ export class AcrobatCanvasRenderer {
       this.ellipse(g, 0, -76, 17, 16, '#f5d9bf', '#5c382c', 2)
     }
     g.restore()
+
+    // A brief glint by her gaze on a warm reply, after the atlas roll settles.
+    const glint = engine.T - engine.interestedAt
+    if (!engine.calm && !air && !cover && !a.tumble && glint >= 0 && glint < 1.1) {
+      const pulse = Math.sin(glint * Math.PI / 1.1)
+      g.save()
+      g.translate(a.x + side * 0.26 * a.face, a.y - side * 0.68)
+      this.glow(g, 0, 0, 17 * pulse, 'rgba(251, 217, 108, 0.48)')
+      g.scale(pulse, pulse)
+      g.fillStyle = '#fff2a3'
+      g.beginPath()
+      g.moveTo(0, -9)
+      g.quadraticCurveTo(1, -1, 7, 0)
+      g.quadraticCurveTo(1, 1, 0, 9)
+      g.quadraticCurveTo(-1, 1, -7, 0)
+      g.quadraticCurveTo(-1, -1, 0, -9)
+      g.fill()
+      g.restore()
+    }
   }
 
   private drawTray(g: CanvasRenderingContext2D, engine: ChatAcrobatEngine): void {
@@ -766,10 +788,13 @@ export class AcrobatCanvasRenderer {
     g.save()
     g.font = '600 13px "PingFang SC", "Hiragino Sans GB", sans-serif'
     const textW = Math.min(236, g.measureText(a.text).width)
-    const w = textW + 28
+    // Keep the top right corner free for the compact toolbar, including while airborne.
+    const left = engine.room ? 9 : 12
+    const right = engine.room ? engine.W - 174 : engine.W - 12
+    const w = engine.room ? Math.min(textW + 24, Math.max(60, right - left)) : textW + 28
     const h = 32
-    const x = clamp(a.x - w / 2, 12, engine.W - w - 12)
-    const y = clamp(a.y - (engine.small ? 124 : 142) * engine.scaleM, 14, engine.H - 76)
+    const x = clamp(a.x - w / 2, left, right - w)
+    const y = engine.room ? 10 : clamp(a.y - (engine.small ? 124 : 142) * engine.scaleM, 14, engine.H - 76)
     const tailX = clamp(a.x, x + 16, x + w - 16)
 
     // Soft cast shadow under parchment tag

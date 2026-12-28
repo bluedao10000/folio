@@ -14,7 +14,28 @@ const overview = {
     title: '不应显示的章节标题 ' + (index + 1), intro: '不应显示的剧情预告', image: '/i/' + 'b'.repeat(64),
   })),
 }
+const pharmacy = 'apothecary-diaries-s3-2026'
+const profilePath = '/work/' + pharmacy + '/character/maomao'
+const pharmacist = { slug: 'maomao', name: '猫猫', role: '药师', href: profilePath }
+const pharmacyWorld = {
+  work: { slug: pharmacy, title: '药屋少女的呢喃', href: '/work/' + pharmacy, intro: '后宫药房' },
+  characters: [pharmacist, { slug: 'jinshi', name: '壬氏', href: '/work/' + pharmacy + '/character/jinshi' }],
+  chapters: [12, 13, 9].map(episode => ({ slug: 'episode-' + episode, episode, title: '第 ' + episode + ' 集',
+    href: '/work/' + pharmacy + '/chapter/episode-' + episode })),
+  storylines: [], scenes: [],
+}
+const pharmacyScene = {
+  id: 'night', character: 'cast-941326814856', characterName: '猫猫', label: '药房',
+  prompt: '客人来到药房时，你会怎么回应？', opening: '我还在分药，你先说吧。',
+}
 const upstream = createHTTPServer((request, response) => {
+  if (request.url === '/api/v1/knowledge/worlds/' + pharmacy)
+    return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pharmacyWorld))
+  if (request.url === '/api/v1/knowledge/worlds/' + pharmacy + '/characters/maomao')
+    return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      work: pharmacyWorld.work, character: pharmacist, appearances: [pharmacyWorld.chapters[2]], intro: '药师少女。',
+      characterTopics: ['猫猫在药房做什么？'], scene_previews: [],
+    }))
   if (request.url === '/api/v1/knowledge/discovery') return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
     items: [{ ...overview.work, chapters: overview.chapters, edition_label: '动画' }],
   }))
@@ -43,9 +64,11 @@ try {
   browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {})
 
   async function mock(override = {}) {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 Chrome/144.0' })
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 Chrome/144.0',
+      isMobile: !!override.profile, hasTouch: !!override.profile })
     const state = { actor: null, guestKnown: false, watched: false, revision: 7, episode: 4, airing: 'aired',
       statusCode: 200, turnCode: 200, resumeFailures: 0, ...override }
+    const entryForScope = state.profile ? pharmacyScene : correct
     const writes = [], reads = []
     const saved = new Map()
     await page.context().addInitScript(() => {
@@ -56,7 +79,7 @@ try {
       const request = route.request()
       const path = new URL(request.url()).pathname.replace('/reader-auth/', '')
       const status = { ...current, revision: state.revision, episode: state.episode, status: state.airing }
-      const catalog = { ...status, watched: state.watched, entries: state.watched ? [correct, other] : undefined,
+      const catalog = { ...status, watched: state.watched, entries: state.watched ? [entryForScope, other] : undefined,
         sessions: [...saved.values()].map(item => ({ id: item.id, scene: item.scene, resumable: true })),
         editorial: state.watched ? { predictions: [{ title: '赶上末班车' }, { title: '留在站台' }], commentary: [{ text: '整集点评在限定链接里隐藏', sceneId: 'hall' }] } : undefined }
       const method = request.method()
@@ -108,9 +131,21 @@ try {
         return json({ sessionId: state.askId, work: 'test-serial', contextKind: 'chapter', chapter: 'four', turns: state.failedTurn ? [state.failedTurn] : [] })
       }
       if (!path.startsWith('roleplay/')) return json({})
+      if (state.profile && path.endsWith('/status')) {
+        const episode = Number(path.match(/episode-(\d+)\/status/)[1])
+        const params = new URL(request.url()).searchParams
+        if (params.get('preview') === '1') {
+          assert.equal(params.get('character'), pharmacyScene.character)
+          return json({ ...status, episode, preview: state.wrongPerson ? other : pharmacyScene })
+        }
+        assert.ok(params.get('characters').split(',').includes(pharmacyScene.character))
+        return json({ ...status, episode, status: episode === 13 ? 'scheduled' : 'aired', characters: [pharmacyScene.character] })
+      }
       if (path.endsWith('/status') && state.preview && new URL(request.url()).searchParams.has('preview'))
         return json({ ...status, preview: correct })
       if (path.endsWith('/status')) return state.statusCode === 200 ? json({ ...status, characters: ['yuki'] }) : json({}, state.statusCode)
+      if (state.profile && path === 'roleplay/' + pharmacy + '/episode-12')
+        assert.equal(new URL(request.url()).searchParams.get('history'), '1', 'passive profile reads must not mark editorial content seen')
       if (!state.actor && !state.guestKnown) return json({}, 401)
       if (path.endsWith('/confirm')) {
         if (state.reviseAtConfirm) {
@@ -120,10 +155,10 @@ try {
         if ((input.expectedRevision && input.expectedRevision !== state.revision) ||
             (input.expectedEpisode && input.expectedEpisode !== state.episode)) return json({ code: 'revision_changed' }, 409)
         state.watched = true
-        return json({ ...catalog, watched: true, entries: [correct, other], revision: state.revision })
+        return json({ ...catalog, watched: true, entries: [entryForScope, other], revision: state.revision })
       }
       if (path.endsWith('/sessions')) {
-        const entry = [correct, other].find(item => item.id === input.scene)
+        const entry = [entryForScope, other].find(item => item.id === input.scene)
         assert.equal(input.expectedRevision, state.revision)
         assert.equal(input.expectedCharacter, entry.character)
         assert.equal(state.watched, true)
@@ -183,6 +218,76 @@ try {
   const choose = page => page.getByRole('button', { name: '找小雪聊聊' })
   const composer = page => page.getByRole('textbox', { name: '想对小雪说什么？' })
   const send = page => page.getByRole('button', { name: '发送' })
+
+  const profile = await mock({ profile: true, episode: 12, revision: 2, answer: '药籽得分开收。' })
+  await profile.go(profilePath)
+  const box = profile.page.getByRole('textbox', { name: '想对猫猫说什么？' })
+  const stage = profile.page.locator('[data-acrobat-room] [data-acrobat-stage="active"]')
+  await box.waitFor()
+  await stage.waitFor()
+  await profile.page.getByText(pharmacyScene.opening).waitFor()
+  await profile.page.getByText(/发送即确认已看完第 12 集/).waitFor()
+  assert.ok(await box.evaluate(el => {
+    const rect = el.getBoundingClientRect()
+    return rect.bottom <= innerHeight && document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === el
+  }), 'composer visible and tappable without scrolling')
+  assert.equal(await box.inputValue(), '')
+  assert.equal(await watch(profile.page).count(), 0)
+  assert.equal(await profile.page.getByText(pharmacyScene.prompt).count(), 0)
+  const starters = profile.page.locator('.scene-options button')
+  assert.ok(await starters.count() >= 2)
+  await starters.first().click()
+  const firstDraft = await box.inputValue()
+  assert.ok(firstDraft.trim())
+  await profile.page.getByRole('button', { name: '问 Folio' }).click()
+  await profile.page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
+  assert.equal(await stage.count(), 0)
+  await profile.page.getByRole('button', { name: '和猫猫聊' }).click()
+  await stage.waitFor()
+  assert.equal(await box.inputValue(), firstDraft)
+  assert.deepEqual(profile.writes, [], 'opening, selecting a starter or switching tabs must never mark an episode watched')
+  assert.deepEqual((profile.state.questions ?? []).filter(q => q.input), [], 'switching tabs cannot send a Folio question')
+  await send(profile.page).click()
+  await profile.page.getByText(profile.state.answer).waitFor()
+  const scopedPath = 'roleplay/' + pharmacy + '/episode-12'
+  assert.deepEqual(profile.writes.map(write => write.path), ['guest/session', scopedPath + '/confirm', scopedPath + '/sessions',
+    scopedPath + '/sessions/' + profile.writes[2].input.id])
+  assert.deepEqual(profile.writes[1].input, { watched: true, expectedRevision: 2, expectedEpisode: 12 })
+  assert.equal(profile.writes[2].input.expectedCharacter, pharmacyScene.character)
+  assert.equal(profile.writes[3].input.text, firstDraft)
+  profile.state.answer = '这包放在最上面。'
+  await box.tap()
+  await profile.page.keyboard.insertText('你平时把药籽放在哪？')
+  await send(profile.page).tap()
+  await profile.page.getByText(profile.state.answer).waitFor()
+  assert.equal(await profile.page.evaluate(() => scrollY), 0, 'the conversation follows new replies without scrolling into the bio')
+  assert.equal(profile.writes.length, 5)
+  assert.equal(profile.writes[4].path, profile.writes[3].path)
+  assert.equal(new URL(profile.page.url()).pathname, profilePath)
+  await profile.page.close()
+
+  const returning = await mock({ profile: true, episode: 12, actor, watched: true, answer: '我没忘。' })
+  await returning.go(profilePath)
+  const signedInBox = returning.page.getByRole('textbox', { name: '想对猫猫说什么？' })
+  await signedInBox.fill('你还记得那颗药籽吗？')
+  assert.deepEqual(returning.writes, [])
+  await send(returning.page).click()
+  await returning.page.getByText(returning.state.answer).waitFor()
+  await returning.page.reload()
+  await returning.page.getByText(returning.state.answer).waitFor()
+  assert.deepEqual(returning.writes.map(write => write.path), [scopedPath + '/sessions', scopedPath + '/sessions/' + returning.writes[0].input.id])
+  assert.equal(await returning.page.getByText('隔壁候车厅').count(), 0)
+  assert.equal(await signedInBox.inputValue(), '')
+  await returning.page.close()
+
+  const mismatch = await mock({ profile: true, episode: 12, wrongPerson: true })
+  await mismatch.go(profilePath)
+  await mismatch.page.getByText('这集角色场景暂未开放。').waitFor()
+  assert.equal(await mismatch.page.locator('.scene-compose').count(), 0)
+  assert.equal(await watch(mismatch.page).count(), 0)
+  assert.deepEqual(mismatch.writes, [])
+  await mismatch.page.close()
+  console.log('PASS profile chat resolves latest aired cast scene, protects drafts and never confirms on navigation or mismatched preview')
 
   const linked = await mock({ preview: true, history: true })
   const promotion = workHref + '?explore=1&chapter=four&roleScene=station&roleCharacter=yuki&utm_content=391f0012-e71d-49e8-a751-e3d2aa1af56e&prompt=为什么还不走'

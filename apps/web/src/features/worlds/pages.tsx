@@ -1,6 +1,8 @@
 import { readableChapters } from './work-chat-data'
 import { invitationDraftScope, landingPack } from './landing-pack'
-import { EpisodeRoleplay } from './episode-roleplay'
+import { CharacterRoleplay, EpisodeRoleplay } from './episode-roleplay'
+import { CharacterAvatar } from './character-avatar'
+import './person-chat.css'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import { thumbnailWidths } from '../../lib/images'
 import { Icon } from '../post/icons'
@@ -126,7 +128,82 @@ export function WorkPage({ search = '', ...world }: WorldOverview & { search?: s
   }
   return <WorkOverview key={world.work.slug} world={world}/>
 }
-export function PersonPage({
+function MaomaoProfile({ work, character, appearances, intro, characterTopics }: CharacterDetail) {
+  // Preserve a reader's draft and scroll position while switching conversations.
+  const [mode, setMode] = useState<'role' | 'folio'>('role')
+  const [visited, setVisited] = useState(false)
+  const ask = mode === 'folio'
+  useEffect(() => {
+    function fromLocation() {
+      const params = new URLSearchParams(location.search)
+      const discussion = params.get('discussion')
+      const folio = location.hash === '#exploration' || discussion === '1' ||
+        (discussion !== '0' && !!explorationSessionId(params.get('session')))
+      if (folio) setVisited(true)
+      setMode(folio ? 'folio' : 'role')
+    }
+    fromLocation()
+    window.addEventListener('popstate', fromLocation)
+    window.addEventListener('hashchange', fromLocation)
+    return () => {
+      window.removeEventListener('popstate', fromLocation)
+      window.removeEventListener('hashchange', fromLocation)
+    }
+  }, [])
+  function choose(folio: boolean) {
+    const url = new URL(location.href)
+    if (url.hash === '#exploration') url.hash = ''
+    if (folio || url.searchParams.has('session')) url.searchParams.set('discussion', folio ? '1' : '0')
+    else url.searchParams.delete('discussion')
+    history.replaceState(history.state, '', url)
+    if (folio) setVisited(true)
+    setMode(folio ? 'folio' : 'role')
+  }
+  return <Layout active="cast">
+    <div className="person-chat" data-mode={mode}>
+      <header className="person-chat-card">
+        <a href="#character-intro" className="person-chat-avatar" aria-label="查看猫猫资料">
+          <CharacterAvatar name={character.name} portrait={character.portrait} size={46}/>
+        </a>
+        <div>
+          <h1>{character.name}</h1>
+          <a className="person-chat-work" href={work.href}>{work.title}<Icon name="right" size={12}/></a>
+        </div>
+        <div role="group" aria-label="对话方式" className="person-chat-modes">
+          <button type="button" aria-pressed={!ask} onClick={() => choose(false)}>和猫猫聊</button>
+          <button type="button" aria-pressed={ask} onClick={() => choose(true)} title="问 Folio 剧情细节">问 Folio</button>
+        </div>
+      </header>
+      <div className="person-chat-role" data-acrobat-page="" hidden={ask}>
+        <div className="apothecary-room" data-acrobat-room=""/>
+        <CharacterRoleplay work={work} character={character} appearances={appearances} active={!ask}/>
+      </div>
+      {visited && <div className="person-chat-qa" hidden={!ask}>
+        <Exploration work={work} person={character} characterTopics={characterTopics} chapters={appearances} active={ask}/>
+      </div>}
+    </div>
+    <div className="world-body person-chat-about">
+      <section className="world-section" id="character-intro">
+        <SectionHeader>{character.name} · {character.role}</SectionHeader>
+        {intro && <p className="person-bio">{intro}</p>}
+        <a className="person-work-link" href={work.href + '?explore=1'}>进入作品对话 <Icon name="forward" size={13}/></a>
+      </section>
+      {appearances.length > 0 && <section className="world-section" aria-label="出场章节">
+        <SectionHeader>出场章节</SectionHeader>
+        <ChapterList work={work} chapters={appearances}/>
+      </section>}
+    </div>
+  </Layout>
+}
+
+export function PersonPage(props: CharacterDetail) {
+  if (props.work.slug === 'apothecary-diaries-s3-2026' && props.character.slug === 'maomao') {
+    return <MaomaoProfile {...props}/>
+  }
+  return <StandardProfile {...props}/>
+}
+
+function StandardProfile({
   work,
   character,
   appearances,
