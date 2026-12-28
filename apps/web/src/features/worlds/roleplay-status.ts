@@ -1,7 +1,7 @@
 import { getWorld, serverKnowledgeApiUrl, type CharacterCard, type ChapterCard } from '@anime/shared/knowledge'
 import { episodeRoleplayHref, roleplayChapterHref, roleplaySlug } from './episode-roleplay-links'
 import { latestRevision } from './latest-updates'
-import { buildCastIdMap } from './roleplay-cast'
+import { buildCastIdMap, hasSceneCredit } from './roleplay-cast'
 import { readableChapters } from './work-chat-data'
 
 type Status = { title?: string; workTitle?: string; episode: number; status: 'aired' | 'scheduled'; revision?: number; characterAvailable?: boolean; characters?: string[] }
@@ -39,15 +39,44 @@ export async function publicRoleplayStatus(work: string, chapter: string, timeou
   }
 }
 
+async function characterScope(work: string, character: string, appearances: ChapterCard[], signal?: AbortSignal) {
+  try {
+    const world = await getWorld(work)
+    if (world.work.slug !== work || signal?.aborted) return
+    const ids = [...buildCastIdMap(world.characters, work)]
+      .filter(([, slug]) => slug === character).map(([id]) => id)
+    if (!ids.length) return
+    // Recent scene releases may postdate the character page's recorded appearances.
+    const recent = readableChapters(world)
+    const present = new Set(recent.map(ch => ch.slug))
+    return { ids, source: [...appearances.filter(ch => !present.has(ch.slug)), ...recent] }
+  } catch {
+    // No complete cast to verify ownership. Keep only the direct character lookup.
+    return { ids: [character], source: appearances }
+  }
+}
+
+function recentChapters(source: ChapterCard[], limit: number) {
+  return [...new Map(source.filter(chapter => roleplaySlug(chapter.slug))
+    .map(chapter => [chapter.slug, chapter])).values()].slice(-limit).reverse()
+}
+
 export async function characterRoleplayLinks(work: string, character: string, appearances: ChapterCard[], signal?: AbortSignal) {
   if (!roleplaySlug(work) || !roleplaySlug(character)) return []
-  const chapters = [...new Map(appearances.filter(chapter => roleplaySlug(chapter.slug))
-    .map(chapter => [chapter.slug, chapter])).values()].slice(-8).reverse()
+  const scope = hasSceneCredit(work, character)
+    ? await characterScope(work, character, appearances, signal) : { ids: [character], source: appearances }
+  if (!scope || signal?.aborted) return []
+  const chapters = recentChapters(scope.source, 8)
+  const lookup = scope.ids.length > 1 ? scope.ids : character
   const candidates = await Promise.all(chapters.map(async chapter => {
-    const status = await publicRoleplayStatus(work, chapter.slug, 2500, signal, character)
-    if (status?.status !== 'aired' || status.revision === undefined || status.characterAvailable !== true) return []
+    const status = await publicRoleplayStatus(work, chapter.slug, 2500, signal, lookup)
+    if (status?.status !== 'aired' || status.revision === undefined ||
+        (chapter.episode && chapter.episode !== status.episode)) return []
+    const matched = typeof lookup === 'string' ? (status.characterAvailable ? character : undefined)
+      : lookup.find(id => status.characters?.includes(id))
+    if (!matched) return []
     const canonical = roleplayChapterHref(work, chapter.slug)
-    return [{ chapter, href: episodeRoleplayHref(canonical, { kind: 'character', revision: status.revision, character }) }]
+    return [{ chapter, href: episodeRoleplayHref(canonical, { kind: 'character', revision: status.revision, character: matched }) }]
   }))
   return candidates.flat()
 }
@@ -107,28 +136,10 @@ export async function resolveCharacterRoleplay(
   signal?: AbortSignal,
 ): Promise<{ href: string; episode?: number } | undefined> {
   if (!roleplaySlug(work) || !roleplaySlug(character.slug)) return undefined
-  let ids = buildCastIdMap([character])
-
-  const ordered = new Map<string, Pick<ChapterCard, 'slug' | 'episode'>>()
-  try {
-    const world = await getWorld(work)
-    if (signal?.aborted) return undefined
-    if (world.work.slug !== work) return undefined
-    if (world.characters?.some(item => item.slug === character.slug))
-      ids = buildCastIdMap(world.characters, work)
-    for (const chapter of readableChapters(world)) {
-      if (roleplaySlug(chapter.slug)) ordered.set(chapter.slug, chapter)
-    }
-  } catch {
-    // Fall back to character appearances if work overview fetch fails.
-  }
-  for (const chapter of appearances) {
-    if (roleplaySlug(chapter.slug) && !ordered.has(chapter.slug)) ordered.set(chapter.slug, chapter)
-  }
-
-  const cast = [...ids.keys()].filter(id => ids.get(id) === character.slug)
-  if (!cast.length) return undefined
-  const recent = [...ordered.values()].slice(-12).reverse()
+  const scope = await characterScope(work, character.slug, appearances, signal)
+  if (!scope) return undefined
+  const cast = scope.ids
+  const recent = recentChapters(scope.source, 12)
   for (let i = 0; i < recent.length && !signal?.aborted; i += 4) {
     const batch = recent.slice(i, i + 4)
     const statuses = await Promise.all(
@@ -137,8 +148,9 @@ export async function resolveCharacterRoleplay(
     for (let idx = 0; idx < statuses.length; idx++) {
       const status = statuses[idx]
       const chapter = batch[idx]
-      if (status?.status !== 'aired' || status.revision === undefined) continue
-      const matched = status.characters?.find(id => cast.includes(id))
+      if (status?.status !== 'aired' || status.revision === undefined ||
+          (chapter.episode && chapter.episode !== status.episode)) continue
+      const matched = cast.find(id => status.characters?.includes(id))
       if (!matched) continue
       return {
         href: episodeRoleplayHref(roleplayChapterHref(work, chapter.slug), {

@@ -929,3 +929,10 @@ body {
 }
 .edition-row label:has(input) { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .edition-row input { flex: none; }
+
+.ops-roleplay-report { display: grid; gap: 10px; }
+.ops-roleplay-report > p, .ops-roleplay-report details { font-size: 12px; color: var(--ink-2); }
+.ops-roleplay-report details p { margin-top: 6px; line-height: 1.6; }
+.ops-roleplay-report summary { cursor: pointer; }
+.ops-report-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.ops-report-filters select { max-width: 100%; color: var(--ink); background: var(--surface); font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; }

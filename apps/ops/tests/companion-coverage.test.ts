@@ -32,10 +32,58 @@ test("coverage only links verified recent aired scenes and resolves work-specifi
   await assert.rejects(coverage(manifest, "other-work"), /请选择/);
   const result = await coverage(manifest, workId);
   assert.equal(result[0].href, process.env.PLAYER_ORIGIN + "/work/" + workId +
-    "/chapter/episode-10?roleplay=1&latestRevision=3&roleCharacter=" + alias + "#episode-roleplay");
-  assert.deepEqual(result.slice(1), [{ displayName: "ranma", inCast: true }, { displayName: "absent", inCast: false }]);
+    "/chapter/episode-10?roleplay=1&latestRevision=3&roleCharacter=" + alias + "&ops_preview=1#episode-roleplay");
+  assert.equal(result[0].creditedAs, "良牙");
+  assert.deepEqual(result.slice(1).map(({characterId, inCast, issue}) => [characterId, inCast, issue]), [
+    ["ranma", true, "unmatched"], ["absent", false, "missingCharacter"],
+  ]);
   mismatch = true;
   await assert.rejects(coverage(manifest, workId), /版本/);
+});
+
+test("reviewed aliases preserve scene IDs, reject conflicts and expose missing pack coverage", async t => {
+  const original = process.env.PLAYER_ORIGIN;
+  process.env.PLAYER_ORIGIN = "https://reader.example.org";
+  t.after(() => {
+    if (original === undefined) delete process.env.PLAYER_ORIGIN;
+    else process.env.PLAYER_ORIGIN = original;
+  });
+  const workId = "seitokai-ana-tv-2026";
+  const person = {slug: "hisako", name: "古都吹寿子"};
+  let cast = [person, {slug: "komaro", name: "陆奥小麻吕"}, {slug: "arisu", name: "照井有栖"}];
+  const pack = {characterId: person.slug, workId, displayName: person.name};
+  const manifest = {packs: { [workId + "/" + person.slug]: pack }} as CompanionManifestV1;
+  const alias = "cast-49f5c143ee85";
+  let status = "aired";
+  t.mock.method(globalThis, "fetch", async (url: URL) => {
+    if (url.pathname.includes("/worlds/")) return Response.json({
+      work: {slug: workId}, characters: cast, chapters: [{slug: "episode-11", episode: 11}],
+    });
+    const candidates = url.searchParams.get("characters")?.split(",") ?? [];
+    const characters = [alias, "cast-3eb0412ebe9a", "cast-51e7c2ca509a"].filter(id => candidates.includes(id));
+    return Response.json({status, episode: 11, revision: 1, characters});
+  });
+  const result = await coverage(manifest, workId);
+  assert.deepEqual(result.map(row => [row.characterId, row.creditedAs, row.missingPack]), [
+    ["hisako", "寿子", false], ["komaro", "小麻吕", true], ["arisu", "有栖", true],
+  ]);
+  assert.equal(new URL(result[0].href!).searchParams.get("roleCharacter"), alias);
+  for (const row of result) {
+    const params = new URL(row.href!).searchParams;
+    assert.equal(params.get("ops_preview"), "1");
+    assert.equal([...params.keys()].some(key => key.startsWith("utm_")), false);
+  }
+  status = "scheduled";
+  assert.equal((await coverage(manifest, workId))[0].issue, "noRelease");
+  status = "aired";
+  for (const conflict of [{slug: "other", name: "寿子"}, {slug: alias, name: "其他"}, {slug: "other", name: person.name}]) {
+    cast = [person, conflict];
+    assert.equal((await coverage(manifest, workId))[0].href, undefined);
+  }
+  cast = [person, person];
+  assert.equal((await coverage(manifest, workId))[0].issue, "ambiguous");
+  cast = [...Array.from({length: 56}, (_, n) => ({slug: "other_" + n, name: "角色" + n})), person];
+  assert.equal((await coverage(manifest, workId))[0].creditedAs, "寿子");
 });
 
 test("read-only public coverage does not require local release pointers", async t => {

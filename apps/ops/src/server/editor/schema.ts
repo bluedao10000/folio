@@ -68,7 +68,9 @@ export const actionRequest = z.discriminatedUnion("action", [
     ...scope, action: z.literal("publish"), draftRevision: revision.min(1), releaseRevision: revision, confirmed: z.literal(true),
   }),
   z.strictObject({ ...scope, action: z.literal("withdraw"), releaseRevision: revision.min(1), confirmed: z.literal(true) }),
-  z.strictObject({ ...scope, action: z.literal("promotion") }),
+  z.strictObject({
+    ...scope, action: z.literal("promotion"), sceneId: sceneSlug, characterSlug: sceneSlug, releaseRevision: revision.min(1),
+  }),
 ]);
 export type EditorAction = z.infer<typeof actionRequest>;
 

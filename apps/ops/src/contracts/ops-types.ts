@@ -13,7 +13,7 @@ export type Mode = "morning" | "studio" | "gallery" | "insights";
 export interface EpisodeRef { workSlug: string; chapterSlug: string }
 export interface Episode extends EpisodeRef {
   workTitle: string; episode: number; characterSlug: string; characterName: string;
-  sceneId: string; hook: string; question: string; airedAt?: string;
+  sceneId: string; revision?: number; hook: string; question: string; keepQuestion?: true; airedAt?: string;
 }
 export interface Hooks extends Episode { highlights: string[]; conflicts: string[]; questions: string[] }
 export interface Asset {

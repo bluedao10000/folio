@@ -185,6 +185,9 @@ func loginSession(c *gin.Context, tx pgx.Tx, id string) (string, error) {
 		}
 		if claimed && guest != "" && c.GetHeader("X-Pack-Opt-Out") != "1" {
 			recordPackEvent(ctx, tx, q.ClaimPackTurns, guest)
+			if platform := metricClient(c); platform != "" {
+				recordPackEvent(ctx, tx, q.ClaimRoleplayMetrics, guest, id, platform)
+			}
 		}
 	}
 	return newSession(ctx, tx, id)

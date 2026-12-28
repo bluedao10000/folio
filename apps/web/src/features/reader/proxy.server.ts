@@ -38,8 +38,6 @@ export async function authRequest(request: Request, path: string, clientIP?: str
   const callback = !post && path === 'callback/wechat'
   const visit = post && path === 'pack/visit'
   const pack = request.headers.get('x-pack-visit') ?? ''
-  const optOut = /(?:^|;\s*)folio_pack_off=1(?:;|$)/.test(request.headers.get('cookie') ?? '')
-  const allowPack = !optOut && !/bot|spider|crawler|preview|headless/i.test(request.headers.get('user-agent') ?? '')
   const packVisit = /^[0-9a-f-]{36}\/[0-9a-f-]{36}$/.test(pack) && pack.split('/').every(explorationSessionId)
   if (visit && !packVisit) return reply(400)
   const start = post && ['wechat/start', 'wechat/link'].includes(path)
@@ -104,6 +102,10 @@ export async function authRequest(request: Request, path: string, clientIP?: str
     const value = request.headers.get('cookie')?.match(/(?:^|;\s*)folio_wechat_return=([^;]*)(?:;|$)/)?.[1]
     try { return returnPath(decodeURIComponent(value ?? '')) } catch { return '/me' }
   }
+  const optOut = /(?:^|;\s*)folio_pack_off=1(?:;|$)/.test(request.headers.get('cookie') ?? '') ||
+    (path === 'verify' && request.headers.get('x-pack-opt-out') === '1') ||
+    (callback && new URL(wechatReturnPath(), url.origin).searchParams.has('ops_preview'))
+  const allowPack = !optOut && !/bot|spider|crawler|preview|headless/i.test(request.headers.get('user-agent') ?? '')
   const wechatBack = (target: unknown, error?: string) => {
     const query = new URLSearchParams({ returnTo: returnPath(target) })
     if (error) query.set('wechat', error)
@@ -155,6 +157,8 @@ export async function authRequest(request: Request, path: string, clientIP?: str
           ...(guest && path !== 'logout' ? { 'X-Guest-Token': guest } : {}),
           ...(clientIP && (provision || (guest && guestChat && post)) ? { 'X-Guest-IP': clientIP } : {}),
           ...(optOut && (path === 'verify' || callback) ? { 'X-Pack-Opt-Out': '1' } : {}),
+          ...(allowPack && (callback || ((roleplay === 'turn' || path === 'verify') && request.headers.get('x-roleplay-metrics') === '1'))
+            ? { 'X-Roleplay-Metrics': 'web' } : {}),
           ...(!token && allowPack && packVisit && (visit || (guest && post && (roleplay === 'turn' || explorationRequestAllowed(path, true))))
             ? { 'X-Pack-Visit': pack } : {}),
           ...(events ? { Accept: 'text/event-stream' } : {}),

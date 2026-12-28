@@ -16,8 +16,8 @@ import (
 )
 
 type trialClient struct {
-	api                 explorationTestAPI
-	id, token, ip, pack string
+	api                          explorationTestAPI
+	id, token, ip, pack, metrics string
 }
 
 func (g trialClient) call(t *testing.T, method, path string, body any, want int) []byte {
@@ -29,6 +29,9 @@ func (g trialClient) call(t *testing.T, method, path string, body any, want int)
 	req := httptest.NewRequest(method, "/api/v1/reader/"+path, bytes.NewReader(raw))
 	req.Header.Set("X-Guest-Token", g.token)
 	req.Header.Set("X-Guest-IP", g.ip)
+	if g.metrics != "" {
+		req.Header.Set("X-Roleplay-Metrics", g.metrics)
+	}
 	if g.pack != "" {
 		req.Header.Set("X-Pack-Visit", g.pack)
 	}

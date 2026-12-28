@@ -25,6 +25,14 @@ test('iOS scopes guest grants to domestic chat and sign-in, taking the IP only f
     return iosAccountRequest(new Request('https://reader.example/ios-account/' + path,
       { headers, method: post ? 'POST' : 'GET', body: post ? '{}' : undefined }), path, ip)
   }
+  for (const path of ['roleplay/book/one/sessions/' + id, 'native/apple', 'native/wechat', 'verify']) {
+    await send(path)
+    assert.equal(sent['X-Roleplay-Metrics'], undefined)
+    await send(path, true, { 'X-Roleplay-Metrics': '1' })
+    assert.equal(sent['X-Roleplay-Metrics'], 'ios')
+  }
+  await send('roleplay/book/one/confirm', true, { 'X-Roleplay-Metrics': '1' })
+  assert.equal(sent['X-Roleplay-Metrics'], undefined)
   assert.equal((await send('guest/session', false)).status, 404)
   const grant = await send('guest/session', true, { 'X-Guest-Token': '' })
   assert.deepEqual(await grant.json(), { id, token })

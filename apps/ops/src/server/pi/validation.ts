@@ -16,8 +16,10 @@ const episode = episodeRef.extend({
   characterSlug: sceneSlug,
   characterName: z.string().trim().min(1).max(120),
   sceneId: sceneSlug,
+  revision: z.number().int().positive().optional(),
   hook: z.string().trim().min(1).max(1200),
   question: z.string().trim().min(1).max(600),
+  keepQuestion: z.literal(true).optional(),
   airedAt: z.iso.datetime({ offset: true }).optional(),
 });
 

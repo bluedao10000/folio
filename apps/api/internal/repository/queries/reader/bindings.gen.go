@@ -204,6 +204,18 @@ var (
 	WeeklyEpisodeWatches  = roleplayQueries["WeeklyEpisodeWatches"]
 )
 
+//go:embed roleplay_metrics.queries
+var roleplay_metricsSource string
+
+var roleplay_metricsQueries = resources.Statements(roleplay_metricsSource)
+
+var (
+	RecordRoleplayMetric = roleplay_metricsQueries["RecordRoleplayMetric"]
+	ClaimRoleplayMetrics = roleplay_metricsQueries["ClaimRoleplayMetrics"]
+	PruneRoleplayMetrics = roleplay_metricsQueries["PruneRoleplayMetrics"]
+	RoleplayMetrics      = roleplay_metricsQueries["RoleplayMetrics"]
+)
+
 //go:embed roleplay_runs.queries
 var roleplay_runsSource string
 

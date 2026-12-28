@@ -1,4 +1,6 @@
 import { randomUUID } from "node:crypto";
+import { packScene } from "../../contracts/pack-scene";
+import { publishedPacks, recommendation } from "../../contracts/funnel";
 import {
   usesBase, styleLabels, type Artifact, type Asset, type Channel, type ChatRequest, type Emit, type Episode, type Hooks,
   type Pack, type PackLink, type ToolInputs, type VisualStyle,
@@ -10,7 +12,7 @@ import { configuredUrl, OpsError } from "./config";
 import { baseFor, library, rememberBase, selectReferences } from "./references";
 import { hasTitleContext, sceneFollowUp } from "./campaign-copy";
 import { directCover } from "./delivery";
-import { getHooks, roleplayReply } from "./knowledge";
+import { getHooks, roleplayReply, SceneSelectionError } from "./knowledge";
 import { creativePicture, renderChat, typeset } from "./media";
 import { copyBody, copyTitle, coverReferenceLimit, uuid } from "./validation";
 
@@ -29,14 +31,22 @@ interface TurnOptions {
   signal: AbortSignal;
 }
 
-function makeLink(pack: Pick<Pack, "id" | "workSlug" | "chapterSlug" | "characterSlug" | "hookPrompt">, channel: Channel, scene?: string): PackLink {
+type SceneTarget = Partial<Pick<Episode, "sceneId" | "revision">>;
+
+export function sourceTarget(pack: Pack): SceneTarget {
+  try { return packScene(pack); }
+  catch { throw new SceneSelectionError(); }
+}
+
+function makeLink(pack: Pick<Pack, "id" | "workSlug" | "chapterSlug" | "characterSlug" | "hookPrompt">, channel: Channel, target: SceneTarget): PackLink {
   const destination = new URL(`/work/${pack.workSlug}`, configuredUrl(process.env.PLAYER_ORIGIN, "PLAYER_ORIGIN"));
   const utmCampaign = `${pack.workSlug}-${pack.chapterSlug}`;
   destination.search = new URLSearchParams({
     explore: "1", chapter: pack.chapterSlug, prompt: pack.hookPrompt,
     utm_source: channel, utm_campaign: utmCampaign, utm_content: pack.id,
   }).toString();
-  if (scene) destination.searchParams.set("roleScene", scene);
+  if (target.sceneId) destination.searchParams.set("roleScene", target.sceneId);
+  if (target.revision !== undefined) destination.searchParams.set("latestRevision", String(target.revision));
   if (pack.characterSlug) destination.searchParams.set("roleCharacter", pack.characterSlug);
   return {
     channel, utmCampaign, utmContent: pack.id, targetUrl: destination.href,
@@ -77,16 +87,6 @@ function posterPrompt(description: string, style: VisualStyle, editing = false, 
     `按编辑选定的 3:4 构图「${styleLabels[style]}」执行。${composition[style]}`,
     `标题只写“${headline}”，字体符合画面风格，避开人物眼睛。`,
   ].join("\n");
-}
-
-function recommendation(packs: Pack[]) {
-  const reports = packs.filter(pack => pack.link.syncedAt && pack.link.clicks > 0);
-  if (!reports.length) return "当前筛选中暂无已同步的漏斗样本。";
-  const eligible = reports.filter(pack => pack.link.clicks >= 20);
-  if (!eligible.length) return "当前漏斗样本较少，先累积点击，再比较开聊率。";
-  const [best] = eligible.toSorted((a, b) =>
-    (b.link.guestTurn1Users / b.link.clicks) - (a.link.guestTurn1Users / a.link.clicks));
-  return `「${best.title}」采用${styleLabels[best.visualStyle]}，目前有 ${best.link.clicks} 次点击、${best.link.guestTurn1Users} 人开聊。下一期可沿用这个开场冲突，对比另一种构图的开聊率。`;
 }
 
 function usableError(error: unknown, fallback: string) {
@@ -243,7 +243,7 @@ export class CampaignTurn {
     if (request.provider === "openai") {
       const scope = JSON.stringify([this.options.jobId ?? sessionId, request.message, request.packId, request.regenerate ?? false,
         this.channel, this.visualStyle, workSlug, this.hooks?.chapterSlug ?? source?.chapterSlug,
-        this.hooks?.characterSlug ?? source?.characterSlug, this.hooks?.sceneId, editing ? "edit" : "generate", references]);
+        this.hooks?.characterSlug ?? source?.characterSlug, this.hooks?.sceneId, this.hooks?.revision, editing ? "edit" : "generate", references]);
       if (this.deliveryScope && this.deliveryScope !== scope) throw new OpsError("请在新一轮切换出图任务");
       if (process.env.MAGPIE_R2_IMAGE_BASE_URL) this.deliveryScope = scope;
       const delivered = await directCover(scope, prompt, references, signal);
@@ -275,10 +275,13 @@ export class CampaignTurn {
     if (requested && (requested.workSlug !== input.workSlug || requested.chapterSlug !== input.chapterSlug)) {
       throw new OpsError("当前制作选定了另一集，请先切换剧集");
     }
-    this.hooks = await getHooks({
+    const target = request.regenerate && source ? sourceTarget(source) : request.episode;
+    const hooks = await getHooks({
       workSlug: input.workSlug, chapterSlug: input.chapterSlug,
-      characterSlug: requested?.characterSlug, sceneId: request.episode?.sceneId,
+      characterSlug: requested?.characterSlug, sceneId: target?.sceneId, revision: target?.revision,
     }, this.signal(toolSignal));
+    if (requested && hooks.episode !== requested.episode) throw new SceneSelectionError();
+    this.hooks = hooks;
     this.artifact({ kind: "hooks", hooks: this.hooks });
     return this.hooks;
   }
@@ -300,7 +303,7 @@ export class CampaignTurn {
   }
 
   private draft(episode: Pick<Pack, "workSlug" | "chapterSlug" | "workTitle" | "episode" | "characterSlug" | "characterName">,
-    title: string, hookPrompt: string, hasNewImage: boolean, assets: Asset[],
+    title: string, hookPrompt: string, hasNewImage: boolean, assets: Asset[], target: SceneTarget,
     channel = this.channel, visualStyle = this.visualStyle): Pack {
     const { request, sessionId, model, imageModel } = this.options;
     const newPack = { id: this.packId, ...episode, hookPrompt };
@@ -308,8 +311,7 @@ export class CampaignTurn {
       ...newPack, title, assets, status: "DRAFT", version: 1, createdAt: new Date().toISOString(),
       selectedProvider: request.provider,
       selectedModel: hasNewImage ? `${model} + ${imageModel}` : model,
-      piSessionId: sessionId, link: makeLink(newPack, channel, this.hooks?.sceneId ||
-        (this.options.source?.link && new URL(this.options.source.link.targetUrl).searchParams.get("roleScene") || undefined)), visualStyle,
+      piSessionId: sessionId, link: makeLink(newPack, channel, target), visualStyle,
     };
   }
 
@@ -338,7 +340,10 @@ export class CampaignTurn {
     const signal = this.signal(toolSignal);
     const { asset, bytes } = this.creative;
     const original = this.options.request.regenerate ? this.options.source : undefined;
-    const hookPrompt = original?.hookPrompt ?? input.hookPrompt;
+    const selected = this.options.request.episode;
+    // A cover comparison must keep the same invitation, even if the model
+    // proposes a different opening when it calls the second slide tool.
+    const hookPrompt = original?.hookPrompt ?? (selected?.keepQuestion ? selected.question : input.hookPrompt);
     const chatAssetId = randomUUID();
     const copy: Asset = {
       id: randomUUID(), packId: this.packId, slot: "social_copy", channel: this.channel,
@@ -347,9 +352,9 @@ export class CampaignTurn {
     const chat: Asset = {
       id: chatAssetId, packId: this.packId, slot: "slide_2_chat", channel: this.channel, promptUsed: hookPrompt,
     };
-    const { workSlug, chapterSlug, workTitle, episode, characterSlug, characterName } = original ?? hooks;
+    const { workSlug, chapterSlug, workTitle, episode, characterSlug, characterName } = hooks;
     const draft = this.draft({ workSlug, chapterSlug, workTitle, episode, characterSlug, characterName },
-      input.title, hookPrompt, true, [asset, chat, copy]);
+      input.title, hookPrompt, true, [asset, chat, copy], hooks);
     const turn = await roleplayReply(hooks, hookPrompt, signal);
     const cover = bytes ?? await objects.get(mediaObjectId(asset.mediaUrl));
     const screenshot = await renderChat(hooks, hookPrompt, turn, signal, sceneFollowUp(hooks, hookPrompt, turn.answer, input.followUp));
@@ -373,7 +378,7 @@ export class CampaignTurn {
   private derivePack(source: Pack, title: string, hasNewImage: boolean, assets: Asset[]) {
     const { workSlug, chapterSlug, workTitle, episode, characterSlug, characterName } = source;
     return this.draft({ workSlug, chapterSlug, workTitle, episode, characterSlug, characterName }, title,
-      source.hookPrompt, hasNewImage, assets, source.link.channel, hasNewImage ? this.visualStyle : source.visualStyle);
+      source.hookPrompt, hasNewImage, assets, sourceTarget(source), source.link.channel, hasNewImage ? this.visualStyle : source.visualStyle);
   }
 
   async edit(input: ToolInputs["edit_creative_meme"], toolSignal?: AbortSignal): Promise<Asset> {
@@ -450,9 +455,10 @@ export class CampaignTurn {
       this.artifact(preview);
       return preview;
     }
-    const packs = await store.list(input.filters);
+    const matches = await store.list(input.filters);
+    const packs = input.action === "insights" ? publishedPacks(matches) : matches;
     const result: Artifact = input.action === "insights"
-      ? { kind: "insights", packs, recommendation: recommendation(packs) } : { kind: "records", packs };
+      ? { kind: "insights", packs, recommendation: recommendation(packs).text } : { kind: "records", packs };
     this.recordsShown ||= result.kind === "records";
     this.insightsShown ||= result.kind === "insights";
     this.artifact(result);

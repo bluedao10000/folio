@@ -136,7 +136,12 @@ def rules_for(line, path, deny):
     if SECRET.search(line):
         yield "credential or private key"
     if not path.endswith(("lock", "lock.json", "go.sum")):
-        for address in [*IP.findall(line), *IPV6.findall(line)]:
+        # Browser evidence contains a reduced Chromium version in the user agent.
+        # Ignore only that token, keeping addresses elsewhere on the line visible.
+        ip_text = line
+        if path.startswith("game/evidence/") and path.endswith(".json") and re.match(r'^\s*"agent"\s*:\s*"Mozilla/5\.0 ', line):
+            ip_text = re.sub(r'(?<= HeadlessChrome/)\d{2,3}\.0\.0\.0(?= Safari/)', "", line)
+        for address in [*IP.findall(ip_text), *IPV6.findall(ip_text)]:
             if sensitive_address(address, path):
                 yield "literal IP address"
                 break

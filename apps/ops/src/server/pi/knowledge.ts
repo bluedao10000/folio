@@ -44,6 +44,11 @@ function strings(values: unknown[], max: number, length: number) {
 interface EpisodeChoice extends EpisodeRef {
   characterSlug?: string;
   sceneId?: string;
+  revision?: number;
+}
+
+export class SceneSelectionError extends OpsError {
+  constructor() { super("已发布的角色场景已变更、已撤回或无法唯一匹配，请刷新后重新选择"); }
 }
 
 function sameEpisode(a: EpisodeRef, b: EpisodeRef) {
@@ -72,6 +77,7 @@ export async function getHooks(ref: EpisodeChoice, signal: AbortSignal): Promise
       && (!ref.characterSlug || ref.characterSlug === episode.characterSlug)
       && (!ref.sceneId || ref.sceneId === episode.sceneId));
     if (!fixture) throw new OpsError("演示资料中没有找到此剧集或角色");
+    if (ref.revision !== undefined && fixture.revision !== ref.revision) throw new SceneSelectionError();
     return fixture;
   }
 
@@ -84,13 +90,21 @@ export async function getHooks(ref: EpisodeChoice, signal: AbortSignal): Promise
       : token ? knowledge(`${base}/episodes/${ref.chapterSlug}/roleplay?region=cn`, signal, token) : null,
   ]);
   const chapter = record(chapterPage?.chapter);
-  const title = shortText(record(chapterPage?.work).title, 200);
+  const work = record(chapterPage?.work);
+  const title = shortText(work.title, 200);
   if (!chapterPage || chapter.slug !== ref.chapterSlug || !title) {
     throw new OpsError("未找到已发布的 Folio 剧集");
   }
 
   const validPublication = publication?.work === ref.workSlug && publication.chapter === ref.chapterSlug
     ? publication : null;
+  const revision = validPublication?.revision;
+  if ((work.slug !== undefined && work.slug !== ref.workSlug) ||
+      (validPublication?.episode !== undefined && chapter.episode != null && validPublication.episode !== chapter.episode) ||
+      (ref.revision !== undefined && revision !== ref.revision) ||
+      (revision !== undefined && (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 1))) {
+    throw new SceneSelectionError();
+  }
   const editorial = record(validPublication?.editorial);
   const commentary = records(editorial.commentary);
   const content = records(chapterPage.blocks);
@@ -99,8 +113,18 @@ export async function getHooks(ref: EpisodeChoice, signal: AbortSignal): Promise
     .filter(scene => sceneSlug.safeParse(scene.id).success && sceneSlug.safeParse(scene.character).success
       && shortText(scene.characterName, 120) && shortText(scene.prompt, 600))
     .filter(scene => (!ref.characterSlug || scene.character === ref.characterSlug) && (!ref.sceneId || scene.id === ref.sceneId));
+  // Episode-only discovery may pick a lead. Explicit selections and older
+  // character-only packs must resolve to exactly one published scene.
+  const targeted = Boolean(ref.characterSlug || ref.sceneId);
+  // Legacy feeds can mix published and public-only episodes under one token.
+  // A missing revision-pinned release or a malformed response must never fall back.
+  const publicOnly = !api && publication === null && ref.revision === undefined;
+  if (targeted && !publicOnly && scenes.length !== 1) throw new SceneSelectionError();
   const preferredScene = scenes.find(scene => commentary.some(note => note.sceneId === scene.id)) ?? scenes[0];
-  const notes = commentary.filter(note => !note.sceneId || note.sceneId === preferredScene?.id);
+  const notes = commentary.filter(note => note.sceneId === preferredScene?.id);
+  if (records(validPublication?.scenes).length === 1) {
+    notes.push(...commentary.filter(note => !note.sceneId));
+  }
 
   let character = {
     sceneId: shortText(preferredScene?.id, 160),
@@ -108,14 +132,17 @@ export async function getHooks(ref: EpisodeChoice, signal: AbortSignal): Promise
     characterName: shortText(preferredScene?.characterName, 120),
     question: shortText(notes.find(note => note.question)?.question ?? preferredScene?.prompt ?? chapter.edition_question, 600),
   };
-  if (!api && !character.sceneId && !validPublication) {
+  if (publicOnly) {
+    if (targeted && !ref.sceneId && publicScenes.length > 1) throw new SceneSelectionError();
     const candidate = publicScenes.find(scene => sceneSlug.safeParse(scene.slug).success
       && (!ref.sceneId || ref.sceneId === scene.slug));
     if (candidate) {
       const page = await knowledge(`${base}/scenes/${candidate.slug}`, signal);
-      const cast = records(page?.scene_cast).find(member => sceneSlug.safeParse(member.slug).success
-        && shortText(member.name, 120) && (!ref.characterSlug || member.slug === ref.characterSlug));
-      if (cast) {
+      const scene = record(page?.scene);
+      if ((scene.slug !== undefined && scene.slug !== candidate.slug) ||
+          (scene.chapter_slug !== undefined && scene.chapter_slug !== ref.chapterSlug)) throw new SceneSelectionError();
+      const cast = records(page?.scene_cast)[0];
+      if (cast && sceneSlug.safeParse(cast.slug).success && shortText(cast.name, 120) && (!ref.characterSlug || cast.slug === ref.characterSlug)) {
         const characterName = shortText(cast.name, 120);
         character = {
           sceneId: String(candidate.slug), characterSlug: String(cast.slug), characterName,
@@ -123,6 +150,7 @@ export async function getHooks(ref: EpisodeChoice, signal: AbortSignal): Promise
         };
       }
     }
+    if (targeted && !character.sceneId) throw new SceneSelectionError();
   }
 
   const episode = validPublication?.episode ?? chapter.episode;
@@ -136,6 +164,7 @@ export async function getHooks(ref: EpisodeChoice, signal: AbortSignal): Promise
   }
   return {
     ...character, workSlug: ref.workSlug, chapterSlug: ref.chapterSlug, episode, workTitle: title, hook,
+    ...(typeof revision === "number" && { revision }),
     airedAt: asDate(record(validPublication?.regions).cn),
     highlights: strings([...records(editorial.facts).map(fact => fact.text), ...content.map(block => block.text)], 6, 360),
     conflicts: strings(notes.map(note => note.setup ?? note.text), 4, 300),
@@ -321,7 +350,10 @@ export async function roleplayReply(hooks: Hooks, hookPrompt: string, signal: Ab
   if (!bridge && !executable) {
     throw new OpsError("请配置 Folio 试演服务 FOLIO_PREVIEW_URL 或 KNOWLEDGE_CONTENT_BIN");
   }
-  const input = { locale: "zh-CN", turns: [{ action: "speak", text: hookPrompt }] };
+  const input = {
+    locale: "zh-CN", turns: [{ action: "speak", text: hookPrompt }],
+    characterSlug: hooks.characterSlug, expectedRevision: hooks.revision,
+  };
   const previewSignal = upstreamSignal(signal, 85000);
   let parsed: Record<string, unknown>;
   try {
@@ -338,6 +370,7 @@ export async function roleplayReply(hooks: Hooks, hookPrompt: string, signal: Ab
       });
       if (!response.ok) {
         await response.body?.cancel();
+        if (response.status === 409 || response.status === 404) throw new SceneSelectionError();
         throw new Error("Preview response error");
       }
       parsed = record(await boundedJson(response, jsonLimit));

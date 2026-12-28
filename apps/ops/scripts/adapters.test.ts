@@ -131,6 +131,8 @@ test("published knowledge and the rehearsal bridge use distinct credentials and 
       assert.equal(body.turns[0].text, question);
       assert.equal(body.turns[0].action, "speak");
       assert.equal(body.sceneId, "letter");
+      assert.equal(body.characterSlug, "postman");
+      assert.equal(body.expectedRevision, undefined);
     } else assert(!req.headers.has("authorization"));
   }
 });
@@ -161,6 +163,7 @@ test("weeklyEpisodes falls back to latest-updates and published worlds, preserve
     OPS_DEMO: "0", CONTENT_API_URL: "https://content.example", CONTENT_ROLEPLAY_TOKEN: token,
   });
   const enchanterAired = "2026-12-15T15:35:25Z";
+  const publicScene = { slug: "banquet", chapter_slug: "episode-11" };
   t.mock.method(globalThis, "fetch", async (url: URL, init: RequestInit) => {
     const req = new Request(url, init);
     const { pathname } = new URL(req.url);
@@ -195,7 +198,8 @@ test("weeklyEpisodes falls back to latest-updates and published worlds, preserve
       blocks: [], scenes: [{ slug: "banquet", title: "宴席" }],
     });
     if (pathname.endsWith("/worlds/apothecary-diaries-s3-2026/scenes/banquet")) return Response.json({
-      scene_cast: [{ slug: "maomao", name: "猫猫" }],
+      scene: publicScene,
+      scene_cast: [{ slug: "maomao", name: "猫猫" }, { slug: "jinshi", name: "壬氏" }],
     });
     return new Response(null, { status: 404 });
   });
@@ -209,6 +213,17 @@ test("weeklyEpisodes falls back to latest-updates and published worlds, preserve
   assert.equal(full.episodes[0].characterName, "雷恩");
   assert.equal(full.episodes[0].sceneId, "episode-conversation");
   assert.equal(full.works.length, 2);
+  const legacy = full.episodes[1];
+  assert.equal(legacy.sceneId, "banquet");
+  assert.equal((await getHooks(legacy, signal)).characterSlug, "maomao");
+  await assert.rejects(getHooks({ ...legacy, revision: 1 }, signal), /重新选择/);
+  await assert.rejects(getHooks({ ...legacy, characterSlug: "jinshi" }, signal), /重新选择/);
+  publicScene.chapter_slug = "episode-10";
+  await assert.rejects(getHooks(legacy, signal), /重新选择/);
+  publicScene.chapter_slug = "episode-11";
+  publicScene.slug = "other";
+  await assert.rejects(getHooks(legacy, signal), /重新选择/);
+  publicScene.slug = "banquet";
 
   delete process.env.CONTENT_ROLEPLAY_TOKEN;
   await assert.rejects(

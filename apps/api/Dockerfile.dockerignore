@@ -11,6 +11,7 @@
 !apps/agent/modelusage/**
 !apps/agent/internal/**
 !apps/agent/roleplay/**
+!apps/agent/suggestions/**
 !apps/api/content/internal/**
 !db/content/migrations/**
 !apps/api/content/*.go

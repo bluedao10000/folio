@@ -62,6 +62,21 @@ test('guest credentials stay in the domestic chat proxy, including streaming and
   assert.equal(calls[0]['X-Guest-IP'], '192.0.2.1')
   assert.deepEqual(await (await send('guest/session', true)).json(), { id })
   assert.equal(calls.at(-1)['X-Guest-Token'], token)
+  const measured = (cookies, client, agent = 'Folio') => {
+    const path = 'roleplay/serial/four/sessions/' + id
+    return authRequest(new Request(origin + '/reader-auth/' + path, {
+      method: 'POST', body: '{}', headers: { origin, cookie: cookies, 'Content-Type': 'application/json',
+        'X-Reader-ID': id, 'User-Agent': agent, 'X-Roleplay-Metrics': client },
+    }), path)
+  }
+  await measured(cookie, '1')
+  assert.equal(calls.at(-1)['X-Roleplay-Metrics'], 'web')
+  await measured(cookie + '; folio_pack_off=1', '1')
+  assert.equal(calls.at(-1)['X-Roleplay-Metrics'], undefined)
+  await measured(cookie, 'ios')
+  assert.equal(calls.at(-1)['X-Roleplay-Metrics'], undefined)
+  await measured(cookie, '1', 'PreviewBot')
+  assert.equal(calls.at(-1)['X-Roleplay-Metrics'], undefined)
   const visit = id + '/' + id
   const chat = cookies => authRequest(new Request(origin + '/reader-auth/exploration/example', {
     method: 'POST', body: '{}', headers: { origin, cookie: cookies, 'Content-Type': 'application/json', 'X-Pack-Visit': visit },
@@ -97,6 +112,17 @@ test('guest credentials stay in the domestic chat proxy, including streaming and
   assert.deepEqual((await cast.json()).characters, ['sister'])
   const status = await send('roleplay/serial/four/status', false, cookie, '?character=sister&unrelated=discarded')
   assert.deepEqual(await status.json(), { episode: 4, status: 'aired', revision: 2, characterAvailable: true })
+  const preview = encodeURIComponent('/work/serial?chapter=four&ops_preview=1#episode-roleplay')
+  await send('callback/wechat', false, cookie + '; folio_flow=' + login + '; folio_wechat_return=' + preview)
+  assert.equal(calls.at(-1)['X-Pack-Opt-Out'], '1')
+  assert.equal(calls.at(-1)['X-Roleplay-Metrics'], undefined)
+  await authRequest(new Request(origin + '/reader-auth/verify', {
+    method: 'POST', body: '{}', headers: { origin, cookie, 'Content-Type': 'application/json',
+      'X-Pack-Opt-Out': '1', 'X-Roleplay-Metrics': '1' },
+  }), 'verify')
+  assert.equal(calls.at(-1)['X-Pack-Opt-Out'], '1')
+  assert.equal(calls.at(-1)['X-Roleplay-Metrics'], undefined)
+  assert.equal(calls.at(-1)['X-Guest-Token'], token)
   for (const path of ['verify', 'callback/wechat', 'logout']) {
     const extra = path === 'logout' ? '; folio_reader=' + login : '; folio_flow=' + login
     const response = await send(path, path !== 'callback/wechat', cookie + extra)

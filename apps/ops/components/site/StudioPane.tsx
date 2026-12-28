@@ -3,7 +3,7 @@
 import { Expand, Link as LinkIcon, MediaImage, OpenNewWindow, RefreshDouble, Sparks, SunLight, Text, TextSize, Xmark, ZoomIn, ZoomOut } from "iconoir-react";
 import { useEffect, useRef, useState } from "react";
 import { usesBase, styleLabels, type Asset, type Pack, type PackChange } from "@/src/contracts/ops-types";
-import { channelLabels, imageAssets, mediaPath, packName, safeLink } from "./ops-data";
+import { channelLabels, imageAssets, mediaPath, packName, previewLink, safeLink } from "./ops-data";
 import { PackImage } from "./PackImage";
 import { PackActions, PackBadge } from "./PackActions";
 
@@ -98,8 +98,9 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
   const body = useRef<HTMLParagraphElement>(null);
   const [selected, setSelected] = useState<{ packId: string; text: string }>();
   const [picture, setPicture] = useState<Picture>();
-  const [notice, setNotice] = useState("");
+  const [copied, setCopied] = useState<{ url: string; ok: boolean }>();
   const link = safeLink(pack?.link.targetUrl);
+  const preview = previewLink(pack?.link.targetUrl);
 
   useEffect(() => {
     if (snapshot || !pack?.id) return;
@@ -119,9 +120,9 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
     if (!link) return;
     try {
       await navigator.clipboard.writeText(link);
-      setNotice("试聊链接已复制");
+      setCopied({ url: link, ok: true });
     } catch {
-      setNotice("剪贴板不可用，可打开链接后复制地址");
+      setCopied({ url: link, ok: false });
     }
   }
 
@@ -180,14 +181,17 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
                 <Sparks width={14} height={14} />润色所选文案
               </button>
             )}
-            {link && (
+            {link && preview && (
               <div className="ops-link-row">
                 <LinkIcon width={15} height={15} aria-hidden="true" />
-                <a href={link} title={link} target="_blank" rel="noreferrer">打开角色试聊 <OpenNewWindow width={12} height={12} /></a>
-                <button type="button" className="ops-button ops-secondary ops-small-button" data-testid="copy-link" onClick={copyLink}>复制链接</button>
+                <a href={preview} title="内部试聊不计入推广数据" target="_blank" rel="noreferrer">内部试聊 <OpenNewWindow width={12} height={12} /></a>
+                <button type="button" className="ops-button ops-secondary ops-small-button" data-testid="copy-link" onClick={copyLink}>复制推广链接</button>
               </div>
             )}
-            {notice && <p className="ops-canvas-notice" role="status">{notice}</p>}
+            {link && copied?.url === link && <p className="ops-canvas-notice" role="status">
+              {copied.ok ? "推广链接已复制" : <>剪贴板不可用，请手动复制推广链接
+                <input readOnly aria-label="推广链接" value={link} onFocus={event => event.currentTarget.select()} /></>}
+            </p>}
           </section>
         )}
       </div>

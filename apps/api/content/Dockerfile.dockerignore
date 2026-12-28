@@ -8,6 +8,7 @@
 !apps/agent/modelusage/**
 !apps/agent/internal/**
 !apps/agent/roleplay/**
+!apps/agent/suggestions/**
 !apps/api/content/internal/**
 !apps/api/content/*.go
 !apps/api/internal/servers/**

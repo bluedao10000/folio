@@ -152,6 +152,12 @@ func TestEpisodeEditorWorkflow(t *testing.T) {
 	if release.Revision != 1 {
 		t.Fatal("a repeat publication advanced the release")
 	}
+	const pinned = `{"expectedRevision":1,"characterSlug":"asimov","turns":[{"action":"speak","text":"走哪条路？"}]}`
+	run(nil, pinned, "preview", work, chapter, "ask-asimov")
+	legacy := strings.Replace(pinned, "\"expectedRevision\":1,", "", 1)
+	run(nil, legacy, "preview", work, chapter, "ask-asimov")
+	fail("does not match the published scene", legacy, "preview", work, chapter, "ask-katerina")
+	fail("does not match the published scene", pinned, "preview", work, chapter, "ask-katerina")
 	read(private, "", 404)
 	read(private, "wrong-token", 404)
 	const privatePhrase = "很难承认她已经开始怀疑"
@@ -177,6 +183,7 @@ func TestEpisodeEditorWorkflow(t *testing.T) {
 	if draft.Revision != 2 || !bytes.Equal(read(private, token, 200), published) {
 		t.Fatal("a saved draft affected the live publication")
 	}
+	fail("does not match the published scene", pinned, "preview", work, chapter, "ask-asimov")
 	if _, err := db.Exec(ctx, sqltest.BlockFixtureRevision); err != nil {
 		t.Fatal(err)
 	}

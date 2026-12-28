@@ -66,6 +66,31 @@ func TestOpsAuthAndPreview(t *testing.T) {
 	}
 }
 
+func TestOpsPreviewMatchesPublishedSelectionBeforeModelCall(t *testing.T) {
+	t.Setenv("FOLIO_PREVIEW_TOKEN", "revision-check")
+	r := gin.New()
+	service{}.opsRoutes(r)
+	work, chapter, scene, revision, calls := roleplayFixture(t)
+	send := func(character string, expected any, want int) {
+		body, _ := json.Marshal(gin.H{
+			"workSlug": work, "chapterSlug": chapter, "sceneId": scene.ID,
+			"characterSlug": character, "expectedRevision": expected, "locale": "zh-CN",
+			"turns": []gin.H{{"action": "speak", "text": "你为什么没叫醒我？"}},
+		})
+		opsCall(t, r, "POST", "roleplay-preview", "Bearer revision-check", string(body), want)
+	}
+	send("", 1, 400)
+	send(scene.Character, 0, 400)
+	send("another", 1, 409)
+	send("another", nil, 409)
+	send(scene.Character, 1, 200)
+	revision.Store(2)
+	send(scene.Character, 1, 409)
+	if calls.Load() != 1 {
+		t.Fatal(calls.Load())
+	}
+}
+
 func TestGuestEarlyClaim(t *testing.T) {
 	a := newExplorationTestAPI(t, true)
 	client := trialClient{api: a}

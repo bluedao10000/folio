@@ -155,9 +155,11 @@ type previewSession struct {
 }
 
 type previewInput struct {
-	Session *previewSession  `json:"session,omitempty"`
-	Turns   []roleplay.Input `json:"turns"`
-	Locale  string           `json:"locale,omitempty"`
+	ExpectedRevision *int64           `json:"expectedRevision,omitempty"`
+	Character        string           `json:"characterSlug,omitempty"`
+	Session          *previewSession  `json:"session,omitempty"`
+	Turns            []roleplay.Input `json:"turns"`
+	Locale           string           `json:"locale,omitempty"`
 }
 
 type previewResult struct {
@@ -202,6 +204,18 @@ func previewEpisode(ctx context.Context, db *pgxpool.Pool, args []string, in io.
 	}
 	if err != nil {
 		return result, err
+	}
+	// Ops can use the draft preview CLI only while this exact draft is live.
+	// Draft and release revision numbers advance independently.
+	if input.ExpectedRevision != nil || input.Character != "" {
+		live, err := knowledge.ReadOpsEditorialState(ctx, db, knowledge.OpsEpisodeKey{Work: draft.Work, Chapter: draft.Chapter})
+		if err != nil {
+			return result, err
+		}
+		if (input.ExpectedRevision != nil && (*input.ExpectedRevision < 1 || *input.ExpectedRevision != live.ReleaseRevision)) ||
+			!live.Live || live.ReleasedDraftRevision == nil || *live.ReleasedDraftRevision != draft.Revision || scene.Character != input.Character {
+			return result, errors.New("preview draft does not match the published scene and revision")
+		}
 	}
 	session := previewSession{Work: draft.Work, Chapter: draft.Chapter, DraftRevision: draft.Revision, Scene: scene.ID}
 	if earlier := input.Session; earlier != nil {

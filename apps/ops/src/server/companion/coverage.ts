@@ -4,6 +4,8 @@ import { OpsError } from "../db/validation";
 import { z } from "zod";
 import { readJson } from "../db/http";
 import { companionSlugSchema, companionAssetKeySchema } from "./schema";
+import credits from "./cast-credits.json";
+import type { CoverageRow } from "../../contracts/companion-coverage";
 
 const catalogSchema = z.object({
   schemaVersion: z.literal(1),
@@ -33,7 +35,38 @@ export async function publicCatalog() {
 const slug = /^[a-z0-9][a-z0-9_-]{0,159}$/;
 const alias = (name: string) => "cast-" + createHash("sha256").update(name).digest("hex").slice(0, 12);
 
-export async function coverage(manifest: Pick<Catalog, "packs">, work: string) {
+// Keep the exact published ID for the link. An alias cannot displace another
+// catalog member's real ID or name, even if that member has no artwork.
+function roleIds(work: string, cast: {slug: string; name: string}[]) {
+  const slugs = new Map<string, number>();
+  const names = new Map<string, number>();
+  for (const person of cast) {
+    slugs.set(person.slug, (slugs.get(person.slug) ?? 0) + 1);
+    names.set(person.name, (names.get(person.name) ?? 0) + 1);
+  }
+  const owners = new Map<string, string | null>();
+  const people = cast.filter(person => slug.test(person.slug) && slugs.get(person.slug) === 1);
+  const roles = people.map(({slug: id, name}) => {
+    const labels: string[] = [];
+    if (name && names.get(name) === 1) {
+      labels.push(name);
+      for (const rule of credits) {
+        if (rule.work === work && rule.slug === id && rule.name === name && !names.has(rule.credit))
+          labels.push(rule.credit);
+      }
+    }
+    const candidates = labels.map(alias);
+    for (const candidate of candidates) {
+      owners.set(candidate, slugs.has(candidate) || owners.has(candidate) ? null : id);
+    }
+    return { id, name, candidates };
+  });
+  return new Map(roles.map(({id, name, candidates}) => [id, {
+    name, ids: [id, ...candidates.filter(candidate => owners.get(candidate) === id)],
+  }]));
+}
+
+export async function coverage(manifest: Pick<Catalog, "packs">, work: string): Promise<CoverageRow[]> {
   const packs = Object.values(manifest.packs).filter(pack => pack.workId === work);
   if (!slug.test(work) || !packs.length) throw new OpsError(400, "请选择已发布角色包的作品");
   const origin = configuredUrl(process.env.PLAYER_ORIGIN, "PLAYER_ORIGIN");
@@ -47,38 +80,51 @@ export async function coverage(manifest: Pick<Catalog, "packs">, work: string) {
   const world = await read("/api/v1/knowledge/worlds/" + work);
   if (world?.work?.slug !== work || !Array.isArray(world.chapters) || !Array.isArray(world.characters))
     throw new OpsError(502, "作品目录暂不可用");
-  const cast: {slug: string; name: string}[] = world.characters;
-  const roles = packs.map(({ characterId, displayName }) => {
-    const members = cast.filter(person => person.slug === characterId);
-    const member = members.length === 1 ? members[0] : undefined;
-    const ids = [characterId];
-    if (member?.name && cast.filter(person => person.name === member.name).length === 1) ids.push(alias(member.name));
-    if (work === "ranma-half-s3-2026" && characterId === "ryoga" && member?.name === "响良牙" &&
-        !cast.some(person => person.name === "良牙")) ids.push(alias("良牙"));
-    return { characterId, displayName, ids, inCast: Boolean(member) };
-  });
-  const characters = roles.flatMap(role => role.ids);
-  if (characters.length > 100) throw new OpsError(400, "本集角色过多，无法一次核对");
-  const query = new URLSearchParams({ characters: characters.join(",") });
+  const parsed = z.array(z.object({slug: z.string().regex(slug), name: z.string().min(1)})).safeParse(world.characters);
+  if (!parsed.success) throw new OpsError(502, "作品角色目录暂不可用");
+  const cast = parsed.data;
+  const catalog = roleIds(work, cast);
+  const packed = new Set(packs.map(pack => pack.characterId));
+  const roles = [
+    ...packs.map(({characterId, displayName}) => ({characterId, displayName, missingPack: false})),
+    ...[...catalog].filter(([id]) => !packed.has(id)).map(([characterId, person]) =>
+      ({characterId, displayName: person.name, missingPack: true})),
+  ];
+  const characters = [...catalog.values()].flatMap(role => role.ids);
   const chapters: {slug: string; episode?: number}[] = world.chapters.slice(-3).reverse();
-  const episodes = await Promise.all(chapters.filter(ch => slug.test(ch.slug)).map(async ch => {
-    const status = await read("/reader-auth/roleplay/" + work + "/" + ch.slug + "/status?" + query);
-    if (!status || status.status !== "aired") return;
-    if (!Number.isSafeInteger(status.revision) || status.revision < 1 || !Number.isSafeInteger(status.episode) || status.episode < 1 ||
-        (ch.episode && ch.episode !== status.episode) || !Array.isArray(status.characters))
-      throw new OpsError(502, "角色场景版本暂时无法核对");
-    return { chapter: ch.slug, episode: status.episode, revision: status.revision, available: status.characters as string[] };
+  const episodes = await Promise.all(chapters.filter(ch => characters.length && slug.test(ch.slug)).map(async ch => {
+    const available = new Set<string>();
+    let episode = ch.episode, revision: number | undefined;
+    for (let i = 0; i < characters.length; i += 100) {
+      const batch = characters.slice(i, i + 100);
+      const query = new URLSearchParams({ characters: batch.join(",") });
+      const status = await read("/reader-auth/roleplay/" + work + "/" + ch.slug + "/status?" + query);
+      if (!status || status.status !== "aired") return;
+      if (!Number.isSafeInteger(status.revision) || status.revision < 1 || !Number.isSafeInteger(status.episode) || status.episode < 1 ||
+          (episode && episode !== status.episode) || (revision && revision !== status.revision) || !Array.isArray(status.characters))
+        throw new OpsError(502, "角色场景版本暂时无法核对");
+      episode = status.episode;
+      revision = status.revision;
+      for (const id of batch) if (status.characters.includes(id)) available.add(id);
+    }
+    if (episode && revision) return { chapter: ch.slug, episode, revision, available };
   }));
-  return roles.map(({ displayName, ids, inCast }) => {
-    if (!inCast) return { displayName, inCast };
+  return roles.map(({ characterId, displayName, missingPack }) => {
+    const member = catalog.get(characterId);
+    const row = { characterId, displayName, missingPack, inCast: Boolean(member) };
+    if (!member) return { ...row, issue: cast.some(p => p.slug === characterId) ? "ambiguous" : "missingCharacter" };
     for (const ep of episodes) {
-      const character = ep && ids.find(id => ep.available.includes(id));
+      const character = ep && member.ids.find(id => ep.available.has(id));
       if (!character || !ep) continue;
       const link = new URL("/work/" + work + "/chapter/" + ep.chapter, origin);
-      link.search = new URLSearchParams({ roleplay: "1", latestRevision: String(ep.revision), roleCharacter: character }).toString();
+      link.search = new URLSearchParams({
+        roleplay: "1", latestRevision: String(ep.revision), roleCharacter: character, ops_preview: "1",
+      }).toString();
       link.hash = "episode-roleplay";
-      return { displayName, inCast, episode: ep.episode, href: link.href };
+      const creditedAs = credits.find(rule => rule.work === work && rule.slug === characterId &&
+        rule.name === member.name && character === alias(rule.credit))?.credit;
+      return { ...row, creditedAs, episode: ep.episode, href: link.href };
     }
-    return { displayName, inCast };
+    return { ...row, issue: episodes.some(Boolean) ? "unmatched" : "noRelease" };
   });
 }

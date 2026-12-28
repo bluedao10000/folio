@@ -436,6 +436,7 @@ enum ContentLoad<Value> {
 }
 
 struct MyShelf: View {
+  @AppStorage(RoleplayMetrics.preference) private var roleplayMetrics = false
   let catalog: Catalog?
   let openWorks: () -> Void
   let openEpisodes: () -> Void
@@ -681,6 +682,14 @@ struct MyShelf: View {
         Link(destination: MembershipLinks.terms) {
           EditorialRow(title: "订阅条款", icon: "doc.text", accessory: "arrow.up.right")
         }
+        EditorialDivider(leading: 56)
+        Toggle(isOn: $roleplayMetrics) {
+          VStack(alignment: .leading, spacing: 4) {
+            Text("分享角色对话统计").font(.subheadline)
+            Text("帮助了解首轮耗时、失败重试和复聊情况。使用去标识化的账号或访客标识，不含聊天内容。可随时关闭。")
+              .font(.caption).foregroundStyle(.secondary)
+          }
+        }.padding(14)
         EditorialDivider(leading: 56)
         Link(destination: MembershipLinks.privacy) {
           EditorialRow(title: "隐私政策", icon: "lock.shield", accessory: "arrow.up.right")

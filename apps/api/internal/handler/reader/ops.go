@@ -25,6 +25,7 @@ func (s service) opsRoutes(r *gin.Engine) {
 	ops := r.Group("/api/internal/ops")
 	ops.POST("/roleplay-preview", opsBearer("FOLIO_PREVIEW_TOKEN"), s.roleplayPreview)
 	ops.GET("/pack-metrics", opsBearer("PLAYER_METRICS_TOKEN"), s.packMetrics)
+	ops.GET("/roleplay-metrics", opsBearer("PLAYER_METRICS_TOKEN"), s.roleplayMetrics)
 }
 
 func opsBearer(name string) gin.HandlerFunc {
@@ -44,11 +45,13 @@ func opsBearer(name string) gin.HandlerFunc {
 
 func (s service) roleplayPreview(c *gin.Context) {
 	var in struct {
-		Work    string `json:"workSlug"`
-		Chapter string `json:"chapterSlug"`
-		Scene   string `json:"sceneId"`
-		Locale  string `json:"locale"`
-		Turns   []struct {
+		Work             string `json:"workSlug"`
+		Chapter          string `json:"chapterSlug"`
+		Scene            string `json:"sceneId"`
+		Character        string `json:"characterSlug"`
+		ExpectedRevision *int64 `json:"expectedRevision"`
+		Locale           string `json:"locale"`
+		Turns            []struct {
 			Action roleplay.Action `json:"action"`
 			Text   string          `json:"text"`
 		} `json:"turns"`
@@ -57,6 +60,8 @@ func (s service) roleplayPreview(c *gin.Context) {
 	d.DisallowUnknownFields()
 	if d.Decode(&in) != nil || d.Decode(&struct{}{}) != io.EOF || len(in.Turns) != 1 ||
 		!roleplay.ValidSlug(in.Work) || !roleplay.ValidSlug(in.Chapter) || !roleplay.ValidSlug(in.Scene) ||
+		!validExpectedRoleplayRevision(in.ExpectedRevision) ||
+		((in.ExpectedRevision != nil || in.Character != "") && !roleplay.ValidSlug(in.Character)) ||
 		(in.Locale != "zh-CN" && in.Locale != "en") {
 		roleplayFailure(c, roleplay.ErrInvalidTurn)
 		return
@@ -69,9 +74,15 @@ func (s service) roleplayPreview(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 35*time.Second)
 	defer cancel()
 	scope := roleplayScope{work: in.Work, chapter: in.Chapter}
-	scene, err := s.previewScene(ctx, scope, in.Scene)
+	scene, err := s.previewScene(ctx, scope, in.Scene, in.ExpectedRevision)
 	if err != nil {
 		roleplayFailure(c, err)
+		return
+	}
+	// Legacy public scenes lack a revision. Verify the actual lead again
+	// before invoking a provider in case the public cast order changed.
+	if in.Character != "" && scene.Character != in.Character {
+		roleplayFailure(c, errRoleplayRevision)
 		return
 	}
 	provider, err := aiprovider.CompanionConfig()
@@ -142,19 +153,22 @@ func (s service) packMetrics(c *gin.Context) {
 
 // The domestic catalog can serve published scenes without a separate roleplay origin.
 // Never substitute catalog data for a missing or withdrawn remote publication.
-func (s service) previewScene(ctx context.Context, scope roleplayScope, id string) (roleplay.Scene, error) {
+func (s service) previewScene(ctx context.Context, scope roleplayScope, id string, expected *int64) (roleplay.Scene, error) {
 	if scope.usesPublishedContent(ctx) {
 		pub, err := scope.publication(ctx)
 		if err != nil {
 			return roleplay.Scene{}, err
 		}
 		scene, ok := pub.Scene(id)
+		if expected != nil && (pub.Revision != *expected || !ok) {
+			return roleplay.Scene{}, errRoleplayRevision
+		}
 		if !ok {
 			return roleplay.Scene{}, roleplay.ErrPublicationUnavailable
 		}
 		return scene, nil
 	}
-	if s.db == nil || !config.RoleplayEpisodeEnabled(scope.work, scope.chapter) {
+	if expected != nil || s.db == nil || !config.RoleplayEpisodeEnabled(scope.work, scope.chapter) {
 		return roleplay.Scene{}, roleplay.ErrPublicationUnavailable
 	}
 	raw, err := catalog.Scene(ctx, s.db, scope.work, id)

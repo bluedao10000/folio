@@ -198,13 +198,12 @@ export function IceCreamHarness() {
     runPrompt("/pack 同题重出一版", { pack, channel: pack.link.channel, regenerate: true });
   }
 
-  function useRecommendation(suggestion: string, source?: Pack) {
-    const episode = source && episodes.find((item) => item.workSlug === source.workSlug && item.chapterSlug === source.chapterSlug);
-    if (episode) workspace.chooseEpisode(episode);
-    else if (source) openPack(source, false);
-    else navigate("studio");
+  function useRecommendation({ pack: source, episode }: { pack: Pack; episode: Episode }) {
+    workspace.newThread();
+    workspace.chooseEpisode(episode);
+    workspace.chooseChannel(source.link.channel);
     setMobilePane("primary");
-    setDraft(`/pack ${suggestion}`.slice(0, 4_000));
+    setDraft(`/pack 为《${episode.workTitle}》第${episode.episode}集的${episode.characterName}换一种封面构图，保留原场景和首问「${source.hookPrompt}」。`.slice(0, 4_000));
     focusComposer();
   }
 
@@ -338,7 +337,7 @@ export function IceCreamHarness() {
               {mode === "insights" && (
                 <div className="ops-content-scroll">
                   <InsightCards packs={insightPacks} filtered={Boolean(thread.insights)} demo={Boolean(demo)} dark={preferences.dark}
-                    recommendation={thread.insights?.recommendation} onClear={workspace.clearInsights}
+                    onClear={workspace.clearInsights}
                     onOpen={(selected) => { setSnapshotId(selected.id); setMobilePane("companion"); }} onUse={useRecommendation} />
                   {thread.turns.some((turn) => turn.mode === "insights") && <ChatThread key={workspace.key} turns={thread.turns} mode="insights" onOpen={openPackById} {...chatActions} />}
                 </div>

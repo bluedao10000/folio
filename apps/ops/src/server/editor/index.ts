@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Board, EditorialState, Task } from "../../contracts/discovery";
 import { board, getTask, knowledge, updateTask, withTaskAction } from "../discovery";
-import { getHooks } from "../pi/knowledge";
+import { getHooks, SceneSelectionError } from "../pi/knowledge";
 import { draftWithPi } from "./assist";
 import { EditorError } from "./errors";
 import { type DraftBody, type EditorAction } from "./schema";
@@ -117,15 +117,20 @@ export async function handleEditorAction(input: EditorAction, actor: string, sig
       verifyBody(task, input.body);
       return { suggestion: await draftWithPi(task, input.provider, input.notes, input.body, signal, input.models) };
     case "promotion": {
-      if (task.status !== "published" || !(await knowledge<EditorialState>("state", scope)).live) {
+      const state = await knowledge<EditorialState>("state", scope);
+      if (task.status !== "published" || !state.live) {
         throw new EditorError(409, "请先确认此剧集已在 Folio 发布");
       }
+      if (state.releaseRevision !== input.releaseRevision) throw new EditorError(409, "发布修订已变更，请刷新后重新选择场景");
       try {
         const { highlights: _facts, conflicts: _conflicts, questions: _questions, ...episode } = await getHooks({
           workSlug: scope.work, chapterSlug: scope.chapter,
+          characterSlug: input.characterSlug, sceneId: input.sceneId, revision: input.releaseRevision,
         }, signal);
+        if (episode.episode !== task.episode) throw new SceneSelectionError();
         return { episode };
-      } catch {
+      } catch (error) {
+        if (error instanceof SceneSelectionError) throw new EditorError(409, error.message);
         throw new EditorError(503, "暂时无法在公开内容源读取这集，可稍后重试制作推广图");
       }
     }

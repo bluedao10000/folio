@@ -164,6 +164,10 @@ func (r *roleplayRun) admit(ctx context.Context, tx pgx.Tx, c *gin.Context, pub 
 	if err != nil {
 		return err
 	}
+	if platform := metricClient(c); !reroll && platform != "" {
+		recordPackEvent(ctx, tx, q.RecordRoleplayMetric, r.id, platform, pub.Episode,
+			metricCharacter(pub.Work, r.scene), len(session.State.Turns) == 0)
+	}
 	if guest {
 		c.Set("reroll", reroll)
 		return reserveGuestTurn(ctx, tx, c, &r.id)

@@ -161,6 +161,12 @@ func (r *ExplorationRuntime) Run(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				log.Printf("exploration Go event cleanup: %v", err)
 			}
+			scan, cancel = context.WithTimeout(ctx, time.Second)
+			_, err = r.db.Exec(scan, q.PruneRoleplayMetrics)
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				log.Printf("roleplay metrics cleanup: %v", err)
+			}
 		case <-r.wakeup:
 		}
 		if ctx.Err() == nil {

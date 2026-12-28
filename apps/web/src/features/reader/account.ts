@@ -1,4 +1,4 @@
-import { packHeaders } from '../analytics/pack'
+import { packHeaders, roleplayMetricHeaders } from '../analytics/pack'
 import { useEffect, useSyncExternalStore } from 'react'
 import {
   chapterPath,
@@ -144,6 +144,7 @@ export async function request(
       'Content-Type': 'application/json',
       'X-Reader-ID': reader ?? '',
       ...(data !== undefined ? packHeaders(path) : {}),
+      ...(data !== undefined ? roleplayMetricHeaders(path) : {}),
     },
     body: data === undefined ? undefined : JSON.stringify(data),
     keepalive,

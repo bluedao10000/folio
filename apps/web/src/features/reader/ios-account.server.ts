@@ -45,6 +45,8 @@ export async function iosAccountRequest(request: Request, path: string, clientIP
         ...(cursor !== null ? { 'Last-Event-ID': cursor } : {}),
         Authorization: authorization ?? '', 'X-Reader-ID': request.headers.get('x-reader-id') ?? '',
         ...(guest ? { 'X-Guest-Token': guest } : {}),
+        ...((roleplay === 'turn' || login) && request.headers.get('x-roleplay-metrics') === '1'
+          ? { 'X-Roleplay-Metrics': 'ios' } : {}),
         ...(clientIP && (provision || (guest && chat && post)) ? { 'X-Guest-IP': clientIP } : {}),
       },
       body, signal: events ? request.signal

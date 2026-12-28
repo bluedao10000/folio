@@ -155,6 +155,7 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     assert.equal(link.searchParams.get("prompt"), pack.hookPrompt);
     assert.equal(link.searchParams.get("chapter"), pack.chapterSlug);
     assert.equal(link.searchParams.get("roleScene"), "west-capital-banquet-maomao");
+    assert.equal(link.searchParams.get("latestRevision"), "3");
     assert.equal(link.searchParams.get("roleCharacter"), pack.characterSlug);
     assert.equal(link.searchParams.get("utm_source"), pack.link.channel);
     assert.equal(link.searchParams.get("utm_content"), pack.id);
@@ -233,12 +234,20 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     }, /标题须为一行且最多 20 字/u);
     assert.deepEqual(rejectedPolish.artifacts, []);
 
+    const lead = initial.episodes.find(item => item.workSlug === pack.workSlug && item.chapterSlug === pack.chapterSlug);
+    assert(lead);
+    const fixedOpening = "陆孙换鱼这么快，你会先问他哪一句？";
+    assert.notEqual(lead.question, fixedOpening);
     const natural = await chat({
+      episode: { ...lead, keepQuestion: true, question: fixedOpening },
       sessionId, provider: "gemini", mode: "studio", channel: "community", visualStyle: "clue_board", message: "画一张夜宴海报",
     });
     assert.deepEqual(natural.activeTools, studioTools);
     const naturalPack = artifact(natural.artifacts, "pack").pack;
     assert.equal(naturalPack.workSlug, pack.workSlug);
+    assert.equal(naturalPack.hookPrompt, fixedOpening);
+    assert.equal(image(naturalPack, "slide_2_chat").promptUsed, fixedOpening);
+    assert.equal(new URL(naturalPack.link.targetUrl).searchParams.get("prompt"), fixedOpening);
     assert.equal(naturalPack.link.channel, "community");
     assert.equal(naturalPack.visualStyle, "clue_board");
     assert.match(image(naturalPack, "slide_1_meme").promptUsed ?? "", /线索海报/u);
@@ -287,6 +296,9 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     assert.equal(regenerated.link.channel, custom.link.channel);
     assert.equal(regenerated.hookPrompt, customHook);
     assert.equal(new URL(regenerated.link.targetUrl).searchParams.get("prompt"), customHook);
+    for (const key of ["roleScene", "roleCharacter", "latestRevision"]) {
+      assert.equal(new URL(regenerated.link.targetUrl).searchParams.get(key), customLink.searchParams.get(key));
+    }
     for (const slot of ["slide_1_meme", "slide_2_chat"] as const) {
       assert.notEqual(image(regenerated, slot).mediaUrl, image(custom, slot).mediaUrl);
     }
@@ -383,7 +395,11 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     assert.deepEqual(funnel.activeTools, new Set(["manage_packs"]));
     const insights = artifact(funnel.artifacts, "insights");
     assert.equal(insights.packs.find((result) => result.id === pack.id)?.link.guestTurn1Users, 36);
-    assert(insights.recommendation.length > 0);
+    assert(insights.recommendation.includes(pack.title));
+    const all = await chat({ sessionId, provider: "openai", mode: "insights", message: "/funnel 全部" });
+    const publishedOnly = artifact(all.artifacts, "insights").packs;
+    assert(publishedOnly.some(p => p.id === pack.id));
+    assert(publishedOnly.every(p => p.status === "PUBLISHED"));
     assert((await getBrief()).packs.some((result) => result.id === pack.id && result.status === "PUBLISHED"));
     const emptySession = randomUUID();
     const initialLease = await store.acquireSession(emptySession, false);

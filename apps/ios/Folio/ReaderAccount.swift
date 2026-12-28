@@ -160,6 +160,18 @@ struct ReaderActivityPage: Decodable {
   }
 }
 
+enum RoleplayMetrics {
+  static let preference = "folio.roleplayMetrics"
+
+  static func apply(to request: inout URLRequest, path: String, defaults: UserDefaults = .standard) {
+    guard request.httpMethod == "POST", defaults.bool(forKey: preference) else { return }
+    let login = ["verify", "native/apple", "native/wechat"].contains(path)
+    if login || path.range(of: #"^roleplay/[^/]+/[^/]+/sessions/[^/]+\z"#, options: .regularExpression) != nil {
+      request.setValue("1", forHTTPHeaderField: "X-Roleplay-Metrics")
+    }
+  }
+}
+
 @MainActor @Observable final class Shelf {
   struct Records: Codable {
     var saved: [SavedChapter] = []
@@ -285,6 +297,7 @@ struct ReaderActivityPage: Decodable {
       req.httpMethod = "POST"
       req.httpBody = try JSONSerialization.data(withJSONObject: body)
       req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      RoleplayMetrics.apply(to: &req, path: path)
     }
     let (data, res) = try await URLSession.shared.data(for: req)
     guard let http = res as? HTTPURLResponse else { throw URLError(.badServerResponse) }

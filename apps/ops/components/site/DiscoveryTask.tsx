@@ -264,6 +264,7 @@ export function DiscoveryTask({ task, mode, actor, models, onTask, onBack, onPro
   const canIgnore = canAct && ["pending", "review", "claimed"].includes(task.status);
   const canBind = !lane && canAct && task.kind !== "episode" && ["pending", "review", "claimed"].includes(task.status);
   const canVerify = canAct && task.kind === "episode" && task.status === "review" && Boolean(task.episode && task.externalEpisodeId);
+  const sceneMatchesRelease = !dirty && editor?.releasedDraftRevision === editor?.draftRevision;
   const canTest = !blocked && Boolean(editor?.draftRevision && !dirty && scene?.id);
   const canPublish = canTest && Boolean(preview?.opening) && (!editor?.live || editor.releasedDraftRevision !== editor.draftRevision);
   const validAirtime = Boolean(airtime && Date.parse(airtime + "+08:00") <= Date.now());
@@ -417,10 +418,11 @@ export function DiscoveryTask({ task, mode, actor, models, onTask, onBack, onPro
             <div className="ops-discovery-actions">
               <BoardAction id="publish" disabled={!canPublish} onClick={() => setConfirm("publish")}>{editor.live ? "发布更正" : "发布到 Folio"}</BoardAction>
               {editor.live && <BoardAction id="withdraw" secondary disabled={blocked} onClick={() => setConfirm("withdraw")}>撤回修订</BoardAction>}
-              {editor.live && task.status === "published" && <BoardAction id="pack" secondary disabled={blocked} onClick={async () => {
-                const result = await perform({ action: "promotion" });
+              {editor.live && task.status === "published" && <BoardAction id="pack" secondary disabled={blocked || !scene?.id || !scene.character} onClick={async () => {
+                if (!scene) return;
+                const result = await perform({ action: "promotion", sceneId: scene.id, characterSlug: scene.character, releaseRevision: editor.releaseRevision });
                 if (result?.episode) onPromotion(result.episode);
-              }}><MediaImage width={16} height={16} />制作推广图</BoardAction>}
+              }}><MediaImage width={16} height={16} />制作推广图{sceneMatchesRelease && scene?.characterName ? ` · ${scene.characterName}（已发布版）` : " · 按已发布版核对角色"}</BoardAction>}
             </div>
             {(confirm === "publish" || confirm === "withdraw") && <div className="ops-discovery-confirm">
               <p>{confirm === "publish"

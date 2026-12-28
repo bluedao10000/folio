@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import type { CoverageRow } from "@/src/contracts/companion-coverage";
 import type {
   CompanionCatalogSummary,
   CompanionPackStatus,
@@ -376,7 +377,12 @@ export function CompanionDesk() {
   );
 }
 
-type CoverageRow = { displayName: string; inCast: boolean; episode?: number; href?: string };
+const coverageIssues = {
+  missingCharacter: "目录缺少此角色，请核对素材包角色 ID",
+  ambiguous: "目录角色 ID 重复，请核对角色身份",
+  noRelease: "近三集没有可核对的已播场景",
+  unmatched: "近三集未匹配，请核对场景及角色署名",
+};
 
 function Coverage() {
   const [catalog, setCatalog] = useState<{ works: string[]; count: number; enabled: boolean }>();
@@ -411,9 +417,11 @@ function Coverage() {
       setError(false); retry(n => n + 1);
     }}>重试</button></p> :
       !catalog || (work && !rows) ? <p role="status">正在核对已播场景…</p> :
-      rows && <ul>{rows.map(row => <li key={row.displayName}>
-        <strong>{row.displayName}</strong> · {!row.inCast && "缺少目录角色 · "}
-        {row.href ? <a href={row.href} target="_blank" rel="noreferrer">试聊第 {row.episode} 集 ↗</a> : "近三集未匹配，去分集编辑补充场景"}
+      rows && <ul>{rows.map(row => <li key={row.characterId}>
+        <strong>{row.displayName}</strong> · {row.missingPack && "缺少已发布素材包 · "}
+        {row.creditedAs && <>场景署名「{row.creditedAs}」 · </>}
+        {row.href ? <a href={row.href} target="_blank" rel="noreferrer">试聊第 {row.episode} 集 ↗</a>
+          : row.issue && coverageIssues[row.issue]}
       </li>)}</ul>}
   </section>;
 }

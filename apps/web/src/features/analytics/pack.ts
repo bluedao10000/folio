@@ -1,10 +1,22 @@
 import { landingPack } from '../worlds/landing-pack'
+import { returnPath } from '../reader/return-path'
+
+// Email verification can run either inline or on /login with the preview
+// marker carried only in its return path. Avoid claiming earlier guest visits.
+function internalPreview() {
+  if (typeof window === 'undefined') return false
+  const params = new URLSearchParams(location.search)
+  return params.has('ops_preview') || (location.pathname === '/login' &&
+    new URL(returnPath(params.get('returnTo')), location.origin).searchParams.has('ops_preview'))
+}
 
 function enabled() {
   try {
-    return typeof window !== 'undefined' &&
+    if (typeof window === 'undefined') return false
+    const current = localStorage.getItem('folio.baidu.enabled')
+    return !internalPreview() &&
       (location.origin === 'https://www.codeiy.com' || ['localhost', '127.0.0.1'].includes(location.hostname)) &&
-      localStorage.getItem('folio.baidu.enabled') !== '0' && localStorage.getItem('folio.analytics.consent') !== 'off' &&
+      (current === null ? localStorage.getItem('folio.analytics.consent') !== 'off' : current === '1') &&
       !/bot|crawler|spider|preview|headless/i.test(navigator.userAgent)
   } catch { return false }
 }
@@ -33,7 +45,15 @@ export function recordLanding() {
   }).catch(() => {})
 }
 
+// Separate first-party consent from campaign attribution. No new browser ID.
+export function roleplayMetricHeaders(path: string): Record<string, string> {
+  if (enabled() && (path === 'verify' || /^roleplay\/[^/]+\/[^/]+\/sessions\/[^/]+$/.test(path)))
+    return { 'X-Roleplay-Metrics': '1' }
+  return {}
+}
+
 export function packHeaders(path: string): Record<string, string> {
+  if (path === 'verify' && internalPreview()) return { 'X-Pack-Opt-Out': '1' }
   const id = visit(false)
   if (!id) return {}
   const [, work, chapter] = /^(?:exploration|roleplay)\/([^/?]+)(?:\/([^/?]+))?/.exec(path) ?? []

@@ -34,6 +34,11 @@ test('Baidu only counts public path changes on the main site', t => {
   location.pathname = "/login"
   assert.equal(chooseBaidu(true), true)
   assert.match(doc.cookie, /Max-Age=0$/)
+  location.pathname = '/work/abc'
+  location.search = '?ops_preview=1&utm_source=test'
+  sync()
+  assert.equal(scripts.length, 0)
+  location.search = ''
   for (const path of ['/login','/me','/shelf','/','/','/work/abc/chapter/episode-11']) {
     location.pathname = path
     sync()

@@ -161,6 +161,20 @@ async function exercise(page: Page) {
   assert.equal(link.searchParams.get("utm_content"), pack.id);
   assert.equal(link.searchParams.get("utm_source"), pack.link.channel);
   assert.equal(link.searchParams.get("utm_campaign"), pack.link.utmCampaign);
+  const qa = new URL((await get("pack-canvas").getByRole("link", { name: "内部试聊" }).getAttribute("href"))!);
+  assert.equal(qa.searchParams.get("ops_preview"), "1");
+  assert(!Array.from(qa.searchParams.keys()).some(key => /^utm_/i.test(key)));
+  for (const key of ["chapter", "roleCharacter", "roleScene", "latestRevision", "prompt"]) {
+    assert.equal(qa.searchParams.get(key), link.searchParams.get(key));
+  }
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      async writeText(value: string) { document.body.dataset.copiedLink = value; },
+    } });
+  });
+  await get("copy-link").click();
+  assert.equal(await page.locator("body").getAttribute("data-copied-link"), pack.link.targetUrl);
+  await page.evaluate(() => { Reflect.deleteProperty(navigator, "clipboard"); delete document.body.dataset.copiedLink; });
   for (const image of pack.assets.filter(a => a.mediaUrl)) {
     const bytes = await (await page.request.get(origin + image.mediaUrl)).body();
     const w = bytes.readUInt32BE(16), h = bytes.readUInt32BE(20);
@@ -242,6 +256,8 @@ async function exercise(page: Page) {
   await get("mode-insights").click();
   await send("/funnel");
   await get("insights").waitFor();
+  assert.match(await get("insights").innerText(), /有效访问/);
+  assert.doesNotMatch(await get("insights").innerText(), /两轮留存|新增注册/);
   await capture("insights");
   await get("mode-studio").click();
   await get("text-model").selectOption("demo/standard");
@@ -502,7 +518,10 @@ try {
     } finally { await browser.close(); }
   } finally {
     next.kill("SIGTERM");
-    await exited;
+    // A pending batch poll can keep the standalone test server draining indefinitely.
+    const force = setTimeout(() => next.kill("SIGKILL"), 5_000);
+    try { await exited; }
+    finally { clearTimeout(force); }
   }
 } finally {
   await pool.end();

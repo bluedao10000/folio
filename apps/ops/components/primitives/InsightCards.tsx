@@ -4,25 +4,26 @@ import { GraphUp, NavArrowRight, Sparks } from "iconoir-react";
 import { Liveline } from "liveline";
 import { useState } from "react";
 import type { Pack } from "@/src/contracts/ops-types";
+import { publishedPacks, recommendation, type Recommendation } from "@/src/contracts/funnel";
+import { RoleplayMetrics } from "./RoleplayMetrics";
 import { channelLabels, formatDate, formatNumber, formatRate, summarize } from "../site/ops-data";
 
-const stageLabels = ["推广访问", "首轮开聊", "聊满两轮", "两轮后认领"];
+const stageLabels = ["有效访问", "完成首轮", "聊满两轮", "两轮后认领"];
 
-export function InsightCards({ packs, filtered, demo, dark, recommendation, onOpen, onClear, onUse }: {
-  packs: Pack[]; filtered: boolean; demo: boolean; dark: boolean; recommendation?: string;
-  onOpen(pack: Pack): void; onClear(): void; onUse(prompt: string, pack?: Pack): void;
+export function InsightCards({ packs: results, filtered, demo, dark, onOpen, onClear, onUse }: {
+  packs: Pack[]; filtered: boolean; demo: boolean; dark: boolean;
+  onOpen(pack: Pack): void; onClear(): void; onUse(target: NonNullable<Recommendation["target"]>): void;
 }) {
+  const packs = publishedPacks(results);
   const [anchor] = useState(() => Date.now() / 1_000);
   const [stage, setStage] = useState<number | null>(null);
   const { totals, reported } = summarize(packs);
   const counts = [totals.clicks, totals.guestTurn1Users, totals.guestTurn2Users, totals.registeredUsers];
-  const rates = ["按推广包和访问会话去重", `开聊率 ${formatRate(counts[1], counts[0])}`, `两轮留存 ${formatRate(counts[2], counts[1])}`, `两轮后认领率 ${formatRate(counts[3], counts[0])}`];
+  const rates = ["按推广包和访问会话去重", `开聊率 ${formatRate(counts[1], counts[0])}`, `占首轮 ${formatRate(counts[2], counts[1])}`, `占有效访问 ${formatRate(counts[3], counts[0])}`];
   const tracked = packs.filter(({ link }) => link.syncedAt);
-  const top = tracked.filter(({ link }) => link.clicks > 0 && link.guestTurn1Users > 0).sort((a, b) =>
-    b.link.guestTurn1Users / b.link.clicks - a.link.guestTurn1Users / a.link.clicks)[0];
   const last = tracked.map(({ link }) => link.syncedAt ?? "").sort((a, b) => Date.parse(b) - Date.parse(a))[0];
   const points = counts.map((value, i) => ({ time: anchor - (3 - i) * 20, value }));
-  const suggestion = recommendation || (top ? `从《${top.workTitle}》第 ${top.episode} 集的开聊问题「${top.hookPrompt}」出发，保留人物冲突，尝试另一条直接问角色的导语。` : "");
+  const { text, target } = recommendation(packs);
 
   return (
     <div className="ops-insights" data-testid="insights">
@@ -34,16 +35,17 @@ export function InsightCards({ packs, filtered, demo, dark, recommendation, onOp
       <div className="ops-insight-grid">
         {stageLabels.map((label, i) => (
           <div key={label} className="ops-kpi" data-selected={stage === i}>
-            <span>{label}</span><strong>{reported ? formatNumber(counts[i]) : "—"}{reported > 0 && <small> {i === 0 ? "次" : "人"}</small>}</strong>
+            <span>{label}</span><strong>{reported ? formatNumber(counts[i]) : "—"}{reported > 0 && <small> 次</small>}</strong>
             <p>{reported ? rates[i] : "暂无数据"}</p>
           </div>
         ))}
       </div>
       {reported > 0 && <p className="ops-stage-summary">
-        聊满三轮 {totals.guestTurn3Users === undefined ? "—" : formatNumber(totals.guestTurn3Users) + " 人 · " + formatRate(totals.guestTurn3Users, totals.guestTurn1Users)}
-        {"　"}开聊后登录保存 {totals.claimedUsers === undefined ? "—" : formatNumber(totals.claimedUsers) + " 人 · " + formatRate(totals.claimedUsers, totals.guestTurn1Users)}
+        聊满三轮 {totals.guestTurn3Users === undefined ? "—" : formatNumber(totals.guestTurn3Users) + " 次 · 占首轮 " + formatRate(totals.guestTurn3Users, totals.guestTurn1Users)}
+        {"　"}开聊后登录保存 {totals.claimedUsers === undefined ? "—" : formatNumber(totals.claimedUsers) + " 次 · 占首轮 " + formatRate(totals.claimedUsers, totals.guestTurn1Users)}
+        {"　"}认领含已有账号，轮数表示对话深度。
       </p>}
-      <section className="ops-chart-card" aria-label="进站到认领各环节人数">
+      <section className="ops-chart-card" aria-label="进站到认领各环节访问会话数">
         <div className="ops-chart-head"><div><h2>分阶段转化</h2><p>{reported ? `${reported} 个追踪包 · 更新于 ${formatDate(last)}` : "等待归因回执"}</p></div>
           {reported > 0 && <span className="ops-chart-legend"><i />累计转化</span>}</div>
         {reported ? (
@@ -60,13 +62,12 @@ export function InsightCards({ packs, filtered, demo, dark, recommendation, onOp
           </>
         ) : <div className="ops-chart-empty"><GraphUp width={26} height={26} /><p>暂无可归因的开聊数据</p></div>}
       </section>
-      {suggestion && (
-        <section className="ops-recommendation">
-          <Sparks width={20} height={20} aria-hidden="true" />
-          <div><h2>Pi 选题建议</h2><p>{suggestion}</p>
-            <button type="button" className="ops-button ops-secondary" onClick={() => onUse(suggestion, top)}>带入创作室 <NavArrowRight width={14} height={14} /></button></div>
-        </section>
-      )}
+      <section className="ops-recommendation">
+        <Sparks width={20} height={20} aria-hidden="true" />
+        <div><h2>选题建议</h2><p>{text}</p>
+          {target && <button type="button" className="ops-button ops-secondary" onClick={() => onUse(target)}>带入创作室 <NavArrowRight width={14} height={14} /></button>}</div>
+      </section>
+      <RoleplayMetrics demo={demo} />
       {packs.length > 0 && (
         <section className="ops-insight-packs">
           <h2>图文快照</h2>

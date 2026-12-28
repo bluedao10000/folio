@@ -160,6 +160,76 @@ test('character SSR only links aired episodes with a public availability match',
   assert.deepEqual(lookedUp.sort(), ['has-role', 'other-cast', 'unreleased'])
 })
 
+test('approved short credits resolve to the same role in portrait links, SSR and the chat companion', async t => {
+  const { buildCastIdMap, castAliasForName } = await vite.ssrLoadModule('/src/features/worlds/roleplay-cast.ts')
+  const { resolveCompanionIdentity } = await vite.ssrLoadModule('/src/features/worlds/companion/identity.ts')
+  const { workRoleplayLinks, resolveCharacterRoleplay } = await vite.ssrLoadModule('/src/features/worlds/roleplay-status.ts')
+  const workSlug = 'seitokai-ana-tv-2026'
+  const work = { slug: workSlug, title: '学生会也有洞！', href: '/work/' + workSlug }
+  const person = { slug: 'hisako', name: '古都吹寿子', href: work.href + '/character/hisako', role: '成员' }
+  const cast = [person, { slug: 'komaro', name: '陆奥小麻吕' }, { slug: 'arisu', name: '照井有栖' }]
+  for (const [index, name] of ['寿子', '小麻吕', '有栖'].entries()) {
+    const sceneCharacter = castAliasForName(name)
+    const resolved = resolveCompanionIdentity({ workSlug, sceneCharacter, cast })
+    assert.equal(resolved?.canonicalSlug, cast[index].slug)
+    assert.equal(resolveCompanionIdentity({ workSlug: 'other', sceneCharacter, cast }), null)
+  }
+  const alias = 'cast-49f5c143ee85'
+  const { scenePortrait } = await vite.ssrLoadModule('/src/features/worlds/scene-stage.tsx')
+  const illustrated = [{ ...person, portrait: '/hisako.webp' }]
+  assert.equal(scenePortrait(illustrated, alias, '寿子', workSlug), '/hisako.webp')
+  assert.equal(scenePortrait(illustrated, alias, '寿子', 'other'), undefined)
+  assert.equal(buildCastIdMap(cast, workSlug).get(castAliasForName(person.name)), 'hisako')
+  assert.equal(buildCastIdMap([person, person], workSlug).has(alias), false)
+  assert.equal(buildCastIdMap([{ ...person, name: '别人' }], workSlug).has(alias), false)
+  assert.equal(buildCastIdMap([...cast, { slug: 'other', name: '寿子' }], workSlug).get(alias), 'other')
+  assert.equal(buildCastIdMap([...cast, { slug: alias, name: '其他' }], workSlug).get(alias), alias)
+  const chapter = {slug: 'episode-11', episode: 11, href: work.href + '/chapter/episode-11', title: '第 11 集'}
+  t.mock.method(globalThis, 'fetch', async target => {
+    const url = new URL(target)
+    if (url.pathname.endsWith('/characters/hisako'))
+      return Response.json({ work, character: person, appearances: [], scene_previews: [], intro: null })
+    if (url.pathname.endsWith('/worlds/' + workSlug))
+      return Response.json({ work, chapters: [chapter], characters: cast, storylines: [], scenes: [] })
+    assert.ok(url.searchParams.get('characters')?.split(',').includes(alias))
+    return Response.json({ episode: 11, status: 'aired', revision: 1, characters: [alias] })
+  })
+  const links = await workRoleplayLinks(workSlug, [chapter], cast, new AbortController().signal, undefined, ['hisako'])
+  const expected = chapter.href + '?roleplay=1&latestRevision=1&roleCharacter=' + alias + '#episode-roleplay'
+  assert.equal(links.get('hisako')?.href, expected)
+  assert.equal((await resolveCharacterRoleplay(workSlug, person, []))?.href, expected)
+  const response = await landing(new URL('https://reader.example' + person.href))
+  assert.ok((await response.text()).includes(expected.replaceAll('&', '&amp;')))
+})
+
+test('character pages skip unverified aliases, stale episodes and missing cast members', async t => {
+  const { resolveCharacterRoleplay } = await vite.ssrLoadModule('/src/features/worlds/roleplay-status.ts')
+  const work = 'seitokai-ana-tv-2026'
+  const person = { slug: 'hisako', name: '古都吹寿子' }
+  const chapter = {slug: 'ep-11', title: '第 11 集', episode: 11}
+  let catalog = null
+  let episode = 11
+  const lookups = []
+  t.mock.method(globalThis, 'fetch', async target => {
+    const url = new URL(target)
+    if (url.pathname.endsWith('/worlds/' + work)) {
+      if (!catalog) throw new Error('offline')
+      return Response.json({work: {slug: work}, chapters: [chapter], characters: catalog})
+    }
+    lookups.push(url.searchParams.get('characters'))
+    return Response.json({ episode, status: 'aired', revision: 1, characters: ['cast-49f5c143ee85', 'cast-d3bf25f19012'] })
+  })
+  assert.equal(await resolveCharacterRoleplay(work, person, [chapter]), undefined)
+  assert.deepEqual(lookups, ['hisako'])
+  catalog = []
+  assert.equal(await resolveCharacterRoleplay(work, person, [chapter]), undefined)
+  assert.equal(lookups.length, 1)
+  catalog = [person]
+  episode = 10
+  assert.equal(await resolveCharacterRoleplay(work, person, [chapter]), undefined)
+  assert.equal(lookups.length, 2)
+})
+
 test('resolveCharacterRoleplay finds Ops cast-* scenes across recent work chapters', async t => {
   const { resolveCharacterRoleplay } = await vite.ssrLoadModule('/src/features/worlds/roleplay-status.ts')
   const { castAliasForName } = await vite.ssrLoadModule('/src/features/worlds/roleplay-cast.ts')

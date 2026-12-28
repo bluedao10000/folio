@@ -11,7 +11,7 @@ import { store } from "../db";
 import { episodesForBrief } from "../catalog";
 import { OpsError as DatabaseError } from "../db/validation";
 import { externalPostUrl, operation, selectedCopy, type Action } from "./actions";
-import { CampaignTurn } from "./campaign";
+import { CampaignTurn, sourceTarget } from "./campaign";
 import { apiKey, appRoot, imageModel, isDemo, magpie, modelNames, opsAgentEnabled, OpsError, piProviders, publicError, waitWithSignal } from "./config";
 import { fixtureStream } from "./demo-model";
 import { folioOpsExtension, isToolName, toolLabels, toolNames } from "./extension";
@@ -28,7 +28,7 @@ const actionDirectives: Record<Action, string> = {
   edit: "只修订当前焦点包的图 1。请用 edit_creative_meme，编辑要求写入 editInstruction。",
   polish: "按编辑要求把选中文字改得更灵动、有钩子，贴合二次元社区同好的口吻，去掉 AI 总结腔与采访腔。保留其余原文，替换后完整标题单行最多 20 字，正文最多 90 字（1 至 4 句），文末可另附最多 5 个用空格分隔的 #话题。只输出可替换选中文字的纯文本。",
   records: "使用 manage_packs。查询用 query。遇到明确的状态变更请求，从编辑指令提取目标和筛选范围，用 preview。编辑提到已知作品时，用 workSlug 筛选。缺少必要范围时请编辑补充。",
-  insights: "用 manage_packs 的 insights 查询实际漏斗数据。优先对照封面构图和开聊率，以有足够点击的已同步样本为依据。",
+  insights: "用 manage_packs 的 insights 查询已发布图文包。按工具返回的推荐和门槛做同渠道比较，样本不足时不选优。访问按推广包和访客会话去重，两轮代表对话深度，认领包含已有账号。不能据此推算次日留存或新增注册。",
   publish: "用 manage_packs 的 preview 给当前焦点包生成 PUBLISHED 待确认计划。使用编辑提交的外部帖子链接。",
   chat: "根据编辑要求答复。查询剧情或图库时调用对应工具。",
 };
@@ -69,6 +69,7 @@ function asModelContext(source: Pack | undefined) {
   return {
     id: source.id, title: source.title, workSlug: source.workSlug, chapterSlug: source.chapterSlug,
     characterName: source.characterName, characterSlug: source.characterSlug, hookPrompt: source.hookPrompt,
+    ...sourceTarget(source),
     status: source.status, channel: source.link.channel,
     visualStyle: source.visualStyle, imageAssetId: source.assets.find(asset => asset.slot === "slide_1_meme")?.id,
     chatAssetId: source.assets.find(asset => asset.slot === "slide_2_chat")?.id,
@@ -81,22 +82,23 @@ async function messageFor(turn: CampaignTurn) {
   const selected = request.episode;
   const episode = selected && (availableEpisodes.find(item => item.workSlug === selected.workSlug
     && item.chapterSlug === selected.chapterSlug && item.characterSlug === selected.characterSlug
-    && item.sceneId === selected.sceneId) ?? {
+    && item.sceneId === selected.sceneId && item.revision === selected.revision) ?? {
     workSlug: selected.workSlug, chapterSlug: selected.chapterSlug,
-    characterSlug: selected.characterSlug, sceneId: selected.sceneId,
+    characterSlug: selected.characterSlug, sceneId: selected.sceneId, revision: selected.revision,
   });
   const directive = action === "chat" ? [
     request.mode === "studio" ? studioDirective : actionDirectives.chat,
     naturalLedgerDirective,
   ].join("\n") : actionDirectives[action];
   const regenerate = request.regenerate
-    ? "为当前焦点包重新制作完整草稿。必须使用源包的作品、章节、角色、试聊问题和渠道。以本轮所选模型重新创作封面。" : undefined;
+    ? "为当前焦点包重新制作完整草稿。必须使用源包的作品、章节、角色、场景、试聊问题和渠道。以本轮所选模型重新创作封面。" : undefined;
   const referenceWork = source?.workSlug ?? episode?.workSlug;
   const coverReferences = referenceWork && (action === "edit" || (action === "chat" && request.mode === "studio"))
     ? await turn.referenceChoices(referenceWork) : undefined;
   const context = JSON.stringify({
     channel: turn.channel, textModel: turn.options.model, imageModel, visualStyle: turn.visualStyle,
-    episode, availableEpisodes: availableEpisodes.length ? availableEpisodes : undefined,
+    episode, fixedOpening: selected?.keepQuestion ? selected.question : undefined,
+    availableEpisodes: availableEpisodes.length ? availableEpisodes : undefined,
     knownWorks, source: asModelContext(source), selection: request.selection, coverReferences,
     externalPostUrl: ["publish", "chat"].includes(action) ? externalPostUrl(instruction) : undefined,
   });

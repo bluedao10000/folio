@@ -1,5 +1,5 @@
 import { readableChapters } from './work-chat-data'
-import { landingPack } from './landing-pack'
+import { invitationDraftScope, landingPack } from './landing-pack'
 import { EpisodeRoleplay } from './episode-roleplay'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import { thumbnailWidths } from '../../lib/images'
@@ -20,7 +20,7 @@ import { explorationSessionId } from '@anime/shared/exploration'
 import { WorkChat } from './work-chat'
 import { WorkOverview } from './work-overview'
 import { workSelection } from './work-selection'
-import { roleplaySlug, type EpisodeRoleplayTarget } from './episode-roleplay-links'
+import { episodeRoleplayTarget, roleplaySlug, type EpisodeRoleplayTarget } from './episode-roleplay-links'
 import { resolveCharacterRoleplay } from './roleplay-status'
 
 function WorldTrail({ work }: { work: WorldCard }) {
@@ -91,18 +91,32 @@ export function WorkPage({ search = '', ...world }: WorldOverview & { search?: s
   const params = new URLSearchParams(search)
   const session = explorationSessionId(params.get('session'))
   const selected = workSelection(world, params)
-  const roleScene = params.get('roleScene')?.trim()
+  const roleScene = params.get('roleScene')
   const prompt = (params.get('prompt') ?? '').trim().slice(0, 600)
   const character = params.get('roleCharacter') ?? undefined
-  const packInvitation = !params.has('mode') && landingPack(search)
+  const packInvitation = !params.has('mode') && (landingPack(search) || params.get('ops_preview') === '1')
   const validTarget = ['chapter', 'roleScene', 'roleCharacter', 'prompt'].every(key => params.getAll(key).length <= 1)
     && (!params.has('roleScene') || roleplaySlug(roleScene)) && (character === undefined || roleplaySlug(character))
+  let target: EpisodeRoleplayTarget | undefined
+  if (!session && (params.has('roleScene') || params.has('roleCharacter') || (packInvitation && (params.has('chapter') || params.has('latestRevision'))))) {
+    if (params.has('latestRevision')) {
+      const invitation = new URLSearchParams(params)
+      if (!invitation.has('roleplay')) invitation.set('roleplay', '1')
+      target = episodeRoleplayTarget(invitation)
+    }
+    if (!selected.chapter || !validTarget || (target && target.kind !== 'scene')) {
+      return <><SiteHeader active="works" /><main id="main" className="episode-roleplay-page">
+        <p role="status">这条角色链接不完整或本集已下线。</p><a href={world.work.href}>查看作品</a>
+      </main></>
+    }
+  }
   if (!session && selected.chapter && validTarget && (roleScene || character || packInvitation)) {
     return <>
       <SiteHeader active="works" />
       <main id="main" className="episode-roleplay-page conversation-landing">
-        <EpisodeRoleplay work={world.work.slug} chapter={selected.chapter.slug} isolated
-          invitation={{ title: world.work.title, scene: roleScene || '', character, prompt, cast: world.characters }}/>
+        <EpisodeRoleplay work={world.work.slug} chapter={selected.chapter.slug} isolated target={target}
+          invitation={{ title: world.work.title, scene: roleScene || '', character, prompt, cast: world.characters,
+            packScope: invitationDraftScope(search) }}/>
       </main>
     </>
   }

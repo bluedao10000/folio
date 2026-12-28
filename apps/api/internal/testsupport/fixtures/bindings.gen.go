@@ -320,9 +320,12 @@ var roleplaySource string
 var roleplayQueries = resources.Statements(roleplaySource)
 
 var (
-	CountRoleplayUsage     = roleplayQueries["CountRoleplayUsage"]
-	RoleplayRunCounts      = roleplayQueries["RoleplayRunCounts"]
-	ExpireRoleplayDispatch = roleplayQueries["ExpireRoleplayDispatch"]
+	CountRoleplayUsage       = roleplayQueries["CountRoleplayUsage"]
+	RoleplayRunCounts        = roleplayQueries["RoleplayRunCounts"]
+	ExpireRoleplayDispatch   = roleplayQueries["ExpireRoleplayDispatch"]
+	RoleplayMetricSample     = roleplayQueries["RoleplayMetricSample"]
+	RoleplayMetricCount      = roleplayQueries["RoleplayMetricCount"]
+	RejectNewRoleplayMetrics = roleplayQueries["RejectNewRoleplayMetrics"]
 )
 
 //go:embed schedule.queries

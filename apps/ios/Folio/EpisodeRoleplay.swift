@@ -859,7 +859,9 @@ private struct EpisodeRoleplayPanel: View {
   }
   private func portrait(_ scene: RoleplayEpisode.Scene) -> String? {
     let people = catalogWork?.characters ?? []
-    if let slug = scene.character, let image = people.first(where: { $0.slug == slug })?.image { return image }
+    if let id = scene.character, let slug = ChatCast.identities(people, work: work)[id] {
+      return people.first(where: { $0.slug == slug })?.image
+    }
     let matches = people.filter { $0.title == scene.characterName }
     return matches.count == 1 ? matches.first?.image : nil
   }
@@ -1141,7 +1143,7 @@ private struct EpisodeRoleplayPanel: View {
 
   private func companion(_ room: RoleplaySession, _ scene: RoleplayEpisode.Scene) -> CompanionContext? {
     guard room.canSpeak, let id = scene.character, let people = catalogWork?.characters,
-          let slug = ChatCast.identities(people)[id] else { return nil }
+          let slug = ChatCast.identities(people, work: work)[id] else { return nil }
     return CompanionContext(key: work + "/" + slug, name: scene.characterName,
       session: room.id, focused: composerFocused, reaction: reaction, onTap: { companionTap += 1 })
   }

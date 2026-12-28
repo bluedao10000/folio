@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { z } from "zod";
 import type { Channel, Episode, Pack, ChatRequest } from "../../contracts/ops-types";
 import { problem, pictures, variants } from "../../contracts/batch";
+import { packScene } from "../../contracts/pack-scene";
 import { claim } from "./queue";
 import { pool, store, objects } from "../db";
 import { mediaObjectId } from "../db/objects";
@@ -28,7 +29,7 @@ export function assess(raw: unknown) {
 }
 async function inspect(pack: Pack, spec: Spec, ref: string | undefined, signal: AbortSignal) {
   const hooks = await getHooks(
-    { workSlug: pack.workSlug, chapterSlug: pack.chapterSlug, characterSlug: pack.characterSlug },
+    { workSlug: pack.workSlug, chapterSlug: pack.chapterSlug, characterSlug: pack.characterSlug, ...packScene(pack) },
     signal,
   );
   const input = pictures(pack).map(mediaObjectId);
@@ -96,8 +97,10 @@ export async function tick() {
       const v = variants[variant];
       let episode = e;
       if (sourceId && reason) {
+        const source = await store.get(sourceId);
+        if (!source) throw Error("无法核对退回稿的角色场景");
         const { highlights, conflicts, questions, ...current } = await getHooks(
-          { workSlug: e.workSlug, chapterSlug: e.chapterSlug, characterSlug: e.characterSlug },
+          { workSlug: e.workSlug, chapterSlug: e.chapterSlug, characterSlug: e.characterSlug, ...packScene(source) },
           signal,
         );
         episode = current;
@@ -134,11 +137,14 @@ export async function tick() {
       if (!pack) throw Error(error || "生成未保存");
     }
     phase = "图文质检";
+    const target = packScene(pack);
     if (
       pack.workSlug !== e.workSlug ||
       pack.chapterSlug !== e.chapterSlug ||
       pack.characterSlug !== e.characterSlug ||
       pack.episode !== e.episode ||
+      (e.sceneId && e.sceneId !== target.sceneId) ||
+      (e.revision !== undefined && e.revision !== target.revision) ||
       problem(pack, false)
     )
       throw Error("分集或素材不符");

@@ -17,7 +17,7 @@ const count = z.number().int().nonnegative();
 const episodeRef = z.object({ workSlug: string, chapterSlug: string });
 const episode = episodeRef.extend({
   workTitle: string, episode: count, characterSlug: string, characterName: string,
-  sceneId: string, hook: string, question: string, airedAt: optionalString,
+  sceneId: string, revision: z.number().int().positive().optional(), hook: string, question: string, airedAt: optionalString,
 });
 const asset = z.object({
   id: string, packId: string, slot: z.enum(["slide_1_meme", "slide_2_chat", "social_copy"]),
@@ -147,6 +147,20 @@ export function safeLink(value?: string) {
     return null;
   }
   return null;
+}
+
+export function previewLink(value?: string) {
+  const safe = safeLink(value);
+  if (!safe) return null;
+  const url = new URL(safe);
+  const ids = url.searchParams.getAll("utm_content");
+  for (const key of [...url.searchParams.keys()]) {
+    if (/^utm_/i.test(key)) url.searchParams.delete(key);
+  }
+  url.searchParams.set("ops_preview", "1");
+  url.searchParams.delete("ops_draft");
+  if (ids.length === 1 && z.uuidv4().safeParse(ids[0]).success) url.searchParams.set("ops_draft", ids[0]);
+  return url.href;
 }
 
 export function packName(pack: Pack) {

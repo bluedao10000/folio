@@ -68,7 +68,10 @@ try {
         assert.equal(request.headers().referer, undefined)
         return json({})
       }
-      if (input?.action === 'speak') state.pack = request.headers()['x-pack-visit']
+      if (input?.action === 'speak') {
+        state.pack = request.headers()['x-pack-visit']
+        state.metrics = request.headers()['x-roleplay-metrics']
+      }
       if (input && !path.startsWith('exploration/')) writes.push({ path, input })
       else reads.push(path)
       if (path === 'state') return json(state.actor)
@@ -183,7 +186,7 @@ try {
 
   const linked = await mock({ preview: true, history: true })
   const promotion = workHref + '?explore=1&chapter=four&roleScene=station&roleCharacter=yuki&utm_content=391f0012-e71d-49e8-a751-e3d2aa1af56e&prompt=为什么还不走'
-  await linked.go(promotion)
+  await linked.go(promotion + '&latestRevision=7')
   await composer(linked.page).waitFor()
   assert.equal(await composer(linked.page).inputValue(), '为什么还不走')
   assert.equal(await watch(linked.page).count(), 0)
@@ -204,6 +207,7 @@ try {
   assert.ok(linked.state.visits.length >= 2)
   assert.equal(new Set(linked.state.visits).size, 1)
   assert.equal(linked.state.pack, linked.state.visits[0])
+  assert.equal(linked.state.metrics, '1')
   assert.equal(linked.writes[3].input.text, '我改过的草稿')
   await linked.page.getByText(/免登录还剩 2 轮/).waitFor()
   await composer(linked.page).fill('回来以后想问的事')
@@ -244,6 +248,52 @@ try {
   await linked.go('/login')
   await linked.page.getByText('使用邮箱验证码登录').waitFor()
   await linked.page.close()
+
+  const internal = await mock({ preview: true })
+  const qa = promotion.replace('utm_content=', 'ops_preview=1&ops_draft=') + '&latestRevision=7'
+  await internal.go(qa)
+  await composer(internal.page).fill('第一版的验收草稿')
+  await internal.page.reload()
+  assert.equal(await composer(internal.page).inputValue(), '第一版的验收草稿')
+  await internal.go(qa.replace('391f0012', '391f0013').replace('为什么还不走', '要去哪儿'))
+  assert.equal(await composer(internal.page).inputValue(), '要去哪儿')
+  assert.equal(internal.state.visits, undefined)
+  assert.equal(internal.writes.length, 0)
+  await send(internal.page).click()
+  await internal.page.getByText('我来等一位朋友。').waitFor()
+  assert.equal(internal.state.pack, undefined)
+  assert.equal(internal.state.metrics, undefined)
+  await internal.page.reload()
+  await internal.page.getByText('我来等一位朋友。').waitFor()
+  await internal.go(qa.replace('391f0012', '391f0014').replace('为什么还不走', '下一班还要多久'))
+  assert.equal(await composer(internal.page).inputValue(), '下一班还要多久')
+  assert.equal(await internal.page.getByText('我来等一位朋友。').count(), 0)
+  assert.equal(internal.writes.length, 4)
+  assert.equal(internal.state.visits, undefined)
+  await internal.page.close()
+
+  const stalePack = await mock({ preview: true, revision: 8 })
+  await stalePack.go(promotion + '&latestRevision=7')
+  await stalePack.page.getByText('这一幕更新了，重新选一幕聊吧。').waitFor()
+  assert.equal(stalePack.state.visits, undefined)
+  assert.equal(await composer(stalePack.page).count(), 0)
+  await stalePack.go(promotion + '&latestRevision=7&latestRevision=8')
+  await stalePack.page.getByText(/这条角色链接不完整/).waitFor()
+  // A damaged historical roleplay link must not silently count as a plot Q&A visit.
+  await stalePack.go(promotion + '&roleCharacter=kaito')
+  await stalePack.page.getByText(/这条角色链接不完整/).waitFor()
+  await stalePack.go(promotion.replace('chapter=four', 'chapter=missing'))
+  await stalePack.page.getByText(/这条角色链接不完整/).waitFor()
+  assert.equal(stalePack.state.visits, undefined)
+  assert.equal(stalePack.writes.length, 0)
+  await stalePack.page.close()
+
+  const missingTarget = await mock({ preview: false })
+  await missingTarget.go(promotion + '&latestRevision=7')
+  await missingTarget.page.getByText('这一幕更新了，重新选一幕聊吧。').waitFor()
+  assert.equal(missingTarget.state.visits, undefined)
+  assert.equal(missingTarget.writes.length, 0)
+  await missingTarget.page.close()
 
   const withdrawn = await mock({ statusCode: 404 })
   await withdrawn.go(promotion)

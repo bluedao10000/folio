@@ -1,6 +1,5 @@
 import { TrialNotice } from '../reader/trial'
 import { recordLanding } from '../analytics/pack'
-import { landingPack } from './landing-pack'
 import { pendingEpisode, clearOpening } from './episode-watch-entry'
 import { SceneStage, scenePortrait, savedScene, saveScene, usePendingReply } from './scene-stage'
 import { sceneCopy } from './scene-copy'
@@ -722,7 +721,7 @@ function failure(error: unknown) {
   return copy.error
 }
 
-type Invitation = { title: string; scene: string; character?: string; prompt: string; cast: WorldOverview['characters'] }
+type Invitation = { title: string; scene: string; character?: string; prompt: string; cast: WorldOverview['characters']; packScope?: string }
 type Draft = { id: string; text: string; requestId?: string; optionalLogin?: boolean }
 type Problem = 'resume' | 'invalid' | 'stale' | 'unavailable' | 'network' | 'restore'
 const wholeEpisode: EpisodeRoleplayTarget = { kind: 'episode' }
@@ -763,7 +762,7 @@ export function EpisodeRoleplay({ work, chapter, invitation, fallback, isolated 
   const reader = account && account !== 'error' ? account.id : undefined
   const [expired, setExpired] = useState<{ path: string; reader?: string }>()
   const path = 'roleplay/' + encodeURIComponent(work) + '/' + encodeURIComponent(chapter)
-  return <EpisodeRoleplayPanel key={JSON.stringify([path, reader, target, invitation?.scene, invitation?.character, invitation?.prompt, placement?.character])}
+  return <EpisodeRoleplayPanel key={JSON.stringify([path, reader, target, invitation?.scene, invitation?.character, invitation?.prompt, invitation?.packScope, placement?.character])}
     work={work} chapter={chapter} fallback={fallback} invitation={invitation} path={path} accountReady={account === null || Boolean(reader)}
     accountError={account === 'error'} reader={reader}
     isolated={isolated} placement={placement} target={target}
@@ -781,9 +780,11 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   const catalogHref = episodeRoleplayHref(chapterHref)
   const draftKey = 'folio.' + path
   const scoped = target.kind === 'character' || target.kind === 'scene'
-  const scope = scoped ? JSON.stringify(target) : invitation
-    ? JSON.stringify([invitation.scene, invitation.character, typeof location !== 'undefined' && landingPack(location.search)])
-    : placement?.character ?? ''
+  const scope = invitation
+    ? JSON.stringify([invitation.scene, invitation.character, invitation.packScope,
+        ...(target.kind === 'scene' ? [target.revision] : [])])
+    : scoped ? JSON.stringify(target) : placement?.character ?? ''
+  const invitationRoom = invitation?.packScope && JSON.stringify(['folio.invitation', path, scope])
   const guest = useRef<string>(undefined)
   const expected = useRef(target.kind === 'invalid' ? undefined : target.revision)
   const aligned = useRef(false)
@@ -806,6 +807,10 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
   const [reading, setReading] = useState(true)
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [active, setActive] = useState<Session>()
+  function activate(session: Session) {
+    if (invitationRoom) saveScene(invitationRoom, session.id)
+    setActive(session)
+  }
   const [selectedScene, setSelectedScene] = useState<string>()
   const [choosing, setChoosing] = useState(false)
   const reply = usePendingReply()
@@ -829,6 +834,9 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
     }
     const current = await read(path + '/status' + (params.size ? '?' + params : ''), status, { signal })
     signal?.throwIfAborted()
+    if (invitation && target.kind === 'scene' && (current.status !== 'aired' ||
+        current.revision !== target.revision || current.preview?.id !== target.scene ||
+        current.preview.character !== target.character)) throw changedRevision()
     setAvailable(current)
     if (current.status === 'aired' && expected.current !== undefined && current.revision !== expected.current) {
       const sameScene = target.kind === 'scene' && current.preview?.id === target.scene &&
@@ -909,9 +917,14 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
       const original = accountId || (saved?.optionalLogin && next.sessions?.some(item => item.id === saved.id)) ? saved : undefined
       if (original && !next.watched) throw new ReaderRequestError('', 409, 'draft_not_claimed')
       const entries = eligibleEntries(next)
+      // Two packs can invite readers to the same scene with different first
+      // questions. Only resume the current pack's room, or a pending send
+      // from a browser version that predates the room marker.
+      const room = invitationRoom && savedScene(invitationRoom)
       const previous = original ? next.sessions?.find(item => item.id === original.id) :
         !choosing && (isolated || placement?.character) && entries.length === 1
-          ? next.sessions?.find(item => item.resumable !== false && item.scene === entries[0].id) : undefined
+          ? next.sessions?.find(item => item.resumable !== false && item.scene === entries[0].id &&
+            (!invitationRoom || item.id === room || (!room && pendingTurn(receiptKey(item.id, 'speak'))))) : undefined
       if (original && previous && (previous.resumable === false || !entries.some(scene => scene.id === previous.scene))) throw changedRevision()
       if (resumeId && !next.watched) throw resumeError()
       const id = resumeId ?? original?.id ?? previous?.id
@@ -955,7 +968,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
         }
       }
       companionTracker.prepareResume(restored.id)
-      setActive(restored)
+      activate(restored)
     }
     void load().then(() => {
       if (!signal.aborted) setProblem(undefined)
@@ -1168,7 +1181,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
         checkSession(result, currentEntries, scene)
         companionTracker.bindCreatedSessionInPlace(result.id, accountId ? undefined : reader)
         current = result
-        setActive(result)
+        activate(result)
         setDraft({ id, text })
       }
       const sessionID = current.id
@@ -1274,7 +1287,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
         })
         if (accepted) setCompanionEventTick(tick => tick + 1)
       }
-      setActive(result)
+      activate(result)
     }, () => void send(action, text, current))
   }
 
@@ -1301,7 +1314,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
       return result
     }, result => {
       companionTracker.prepareResume(result.id)
-      setActive(result)
+      activate(result)
     }, () => resumeSession(id))
   }
 
@@ -1472,7 +1485,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
         {invitation && !currentEntries.length && <p>这个角色场景暂不可用。{alternate()}</p>}
         {invited && <div className="conversation-invite">
           <Speaker mode={copy.roleMode} character={{ name: invited.characterName,
-            portrait: scenePortrait(invitation?.cast, invited.character, invited.characterName) }}/>
+            portrait: scenePortrait(invitation?.cast, invited.character, invited.characterName, work) }}/>
           <p>{invitation?.prompt || invited.prompt}</p>
           <button type="button" className="ui-btn episode-roleplay-enter" disabled={disabled}
             onClick={() => start(invited)}>和{invited.characterName}聊聊</button>
@@ -1490,7 +1503,7 @@ function EpisodeRoleplayPanel({ work, chapter, fallback, invitation, path, reade
           })}
         </section>}
         {standaloneEntries.filter(scene => scene !== invited).map(scene => {
-          const portrait = scenePortrait(sceneCast, scene.character, scene.characterName)
+          const portrait = scenePortrait(sceneCast, scene.character, scene.characterName, work)
           return <div className="episode-roleplay-entry" key={scene.id}>
             <div className="episode-roleplay-entry-head">
               <span className="episode-roleplay-entry-avatar" aria-hidden="true">

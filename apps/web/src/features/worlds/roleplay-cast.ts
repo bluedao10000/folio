@@ -1,5 +1,6 @@
 import type { CharacterCard } from '@anime/shared/knowledge'
 import { roleplaySlug } from './episode-roleplay-links'
+import credits from './cast-credits.json'
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -81,11 +82,16 @@ export function castAliasForName(name: string): string {
   return 'cast-' + sha256Hex(name).slice(0, 12)
 }
 
+// Reviewed names only. Never derive nicknames by truncating a catalog name.
+export function hasSceneCredit(work: string, slug: string) {
+  return credits.some(rule => rule.work === work && rule.slug === slug)
+}
+
 /**
  * Shared cast ID resolver used by both roleplay entry routing and chat companion identity.
  * Maps unambiguous canonical slugs and Ops `cast-<sha256[:12]>` aliases back to canonical slugs.
  */
-export function buildCastIdMap(people: Pick<CharacterCard, 'slug' | 'name'>[], work?: string): Map<string, string> {
+export function buildCastIdMap(people: readonly Pick<CharacterCard, 'slug' | 'name'>[], work?: string): Map<string, string> {
   const slugCounts = new Map<string, number>()
   const nameCounts = new Map<string, number>()
   for (const person of people) {
@@ -108,20 +114,20 @@ export function buildCastIdMap(people: Pick<CharacterCard, 'slug' | 'name'>[], w
   for (const person of people) {
     if (!roleplaySlug(person.slug) || slugCounts.get(person.slug) !== 1) continue
     if (!person.name || nameCounts.get(person.name) !== 1) continue
-    const alias = castAliasForName(person.name)
-    if (ids.has(alias)) continue
-    aliasOwner.set(alias, aliasOwner.has(alias) ? null : person.slug)
+    const names = [person.name]
+    for (const rule of credits) {
+      if (rule.work === work && rule.slug === person.slug && rule.name === person.name && !nameCounts.has(rule.credit))
+        names.push(rule.credit)
+    }
+    for (const name of names) {
+      const alias = castAliasForName(name)
+      if (slugCounts.has(alias)) continue
+      aliasOwner.set(alias, aliasOwner.has(alias) ? null : person.slug)
+    }
   }
   for (const [alias, slug] of aliasOwner) {
     if (slug) ids.set(alias, slug)
   }
 
-  // The released episodes credit 良牙 by his given name. Scope the alias to
-  // this exact work and cast member, and keep ambiguous catalogs unmapped.
-  if (work === 'ranma-half-s3-2026' && ids.has('ryoga') && !nameCounts.has('良牙') &&
-      people.some(person => person.slug === 'ryoga' && person.name === '响良牙')) {
-    const key = castAliasForName('良牙')
-    if (!ids.has(key)) ids.set(key, 'ryoga')
-  }
   return ids
 }

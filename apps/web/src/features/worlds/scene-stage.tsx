@@ -3,6 +3,7 @@ import type { WorldOverview } from '@anime/shared/knowledge'
 import { imageUrl } from '../../lib/images'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import { CharacterAvatar } from './character-avatar'
+import { buildCastIdMap } from './roleplay-cast'
 import { overview } from './api'
 import { sceneCopy as copy, sceneReplies } from './scene-copy'
 import { Exploration } from './exploration'
@@ -40,9 +41,12 @@ export function scenePortrait(
   cast: readonly { slug: string; name: string; portrait?: string | null }[] | undefined,
   character: string | undefined,
   name: string,
+  work: string,
 ) {
-  const person = (character && cast?.find(item => item.slug === character)) || cast?.find(item => item.name === name)
-  return person?.portrait ?? undefined
+  if (!cast) return
+  const slug = character && buildCastIdMap(cast, work).get(character)
+  const matches = cast.filter(item => slug ? item.slug === slug : item.name === name)
+  if (matches.length === 1) return matches[0].portrait ?? undefined
 }
 
 export type SceneStageContext = {
@@ -153,7 +157,7 @@ export function SceneStage({ preview, work, chapter, storage, embedded, characte
     setBelow(false)
   }
   const episode = (world?.chapters ?? world?.storylines?.flatMap(row => row.chapters))?.find(item => item.slug === chapter)
-  const portrait = scenePortrait(world?.characters, character, name)
+  const portrait = scenePortrait(world?.characters, character, name, work)
   const art = (!preview && episode?.image) || world?.work.hero_asset_key
   const scene = label || episode?.title || name
   const options = sceneReplies(opening, prompt, readerStarters, invitationPrompt)

@@ -42,6 +42,6 @@ func recordPackEvent(ctx context.Context, tx pgx.Tx, query string, args ...any) 
 		_, err := sp.Exec(ctx, query, args...)
 		return err
 	}); err != nil {
-		log.Print("pack attribution unavailable")
+		log.Print("reader metrics unavailable")
 	}
 }

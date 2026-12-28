@@ -549,10 +549,17 @@ test('role invitations keep the watched gate and only accept chapters in the cur
   assert.match(landing, /id="episode-roleplay"/)
   assert.doesNotMatch(landing, /private-question|<textarea/)
   assert.doesNotMatch(render(query + '&prompt=hello'), /conversation-landing/)
-  assert.doesNotMatch(render('?explore=1&chapter=unknown&roleScene=scene-a'), /conversation-landing/)
+  for (const bad of [
+    '?explore=1&chapter=unknown&roleScene=scene-a',
+    query + '&utm_content=391f0012-e71d-49e8-a751-e3d2aa1af56e&chapter=unknown',
+    query + '&roleCharacter=spike&roleCharacter=faye',
+  ]) {
+    const error = render(bad)
+    assert.match(error, /这条角色链接不完整或本集已下线/)
+    assert.doesNotMatch(error, /conversation-landing|id="episode-roleplay"|<textarea/)
+  }
   assert.match(render(query + '&utm_content=391f0012-e71d-49e8-a751-e3d2aa1af56e&prompt=真的吗'), /conversation-landing/)
   assert.match(render(query + '&roleCharacter=spike'), /conversation-landing/)
-  assert.doesNotMatch(render(query + '&roleCharacter=spike&roleCharacter=faye'), /conversation-landing/)
   assert.match(render(query + '&utm_content=391f0012-e71d-49e8-a751-e3d2aa1af56e&prompt=猫猫，怎么了'), /conversation-landing/)
 })
 

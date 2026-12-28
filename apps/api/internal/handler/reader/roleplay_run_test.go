@@ -70,7 +70,11 @@ func TestRoleplayTimeoutRetryAndReplay(t *testing.T) {
 // A slow remote model must not hold any transaction, including during retries.
 func TestRoleplayConcurrentAdmissionAndCredit(t *testing.T) {
 	t.Setenv("FOLIO_READER_AI_QUOTA", "")
+	t.Setenv("PLAYER_METRICS_TOKEN", "metrics-only")
 	a := newExplorationTestAPI(t, true)
+	a.router = gin.New()
+	a.router.Use(func(c *gin.Context) { c.Request.Header.Set("X-Roleplay-Metrics", "web") })
+	Routes(a.router, a.db)
 	a.exec(t, fixture.SingleFreeCredit)
 	work, chapter, scene, _, _ := roleplayFixture(t)
 	started, release := make(chan struct{}), make(chan struct{})
@@ -139,6 +143,9 @@ func TestRoleplayConcurrentAdmissionAndCredit(t *testing.T) {
 	roleplayRunCounts(t, a, a.reader, [4]int{0, 1, 0, 1})
 	if calls.Load() != 1 {
 		t.Fatalf("duplicate model calls: %d", calls.Load())
+	}
+	if r := readRoleplayReport(t, a, "web")[0]; r.Attempts != 1 || r.Readers != 1 || r.Retried != 0 || r.P50 == nil {
+		t.Fatalf("concurrent duplicate, rejected or replayed turn reached quality metrics: %+v", r)
 	}
 }
 
@@ -235,6 +242,7 @@ func TestRoleplayOrphanRecoveryAndLateReply(t *testing.T) {
 
 func TestRoleplayRestrictedSettlementAndSessionChange(t *testing.T) {
 	ensureReaderAppRole(t)
+	t.Setenv("PLAYER_METRICS_TOKEN", "metrics-only")
 	t.Setenv("FOLIO_READER_AI_QUOTA", "enabled")
 	a := newExplorationTestAPI(t, false)
 	a.exec(t, fixture.GrantLegacyReaderLanguagePermissions)
@@ -251,6 +259,8 @@ func TestRoleplayRestrictedSettlementAndSessionChange(t *testing.T) {
 	a.exec(t, q.ConfirmEpisodeWatched, scope.args()...)
 	a.exec(t, q.CreateRoleplaySession, append(scope.args(), room, scene.ID, 1)...)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest("POST", "/", nil)
+	c.Request.Header.Set("X-Roleplay-Metrics", "web")
 	pub, err := scope.readerPublication(a.ctx, a.db)
 	if err != nil {
 		t.Fatal(err)
@@ -287,9 +297,28 @@ func TestRoleplayRestrictedSettlementAndSessionChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	roleplayRunCounts(t, a, a.reader, [4]int{0, 1, 0, 1})
+	var count int
+	if err := limited.QueryRow(a.ctx, fixture.RoleplayMetricCount).Scan(&count); err != nil || count != 2 {
+		t.Fatal("reader_app metric writes", count, err)
+	}
+	if _, err := limited.Exec(a.ctx, q.PruneRoleplayMetrics); err != nil {
+		t.Fatal("reader_app metric retention", err)
+	}
+	a.router = gin.New()
+	Routes(a.router, limited)
+	if r := readRoleplayReport(t, a, "web")[0]; r.Attempts != 1 || r.Failed != 1 || r.Readers != 1 {
+		t.Fatalf("reader_app failed to settle or retrieve metrics: %+v", r)
+	}
+	if _, err := limited.Exec(a.ctx, q.DeleteReaderAccount, tokenDigest(a.token)); err != nil {
+		t.Fatal("reader_app erase metrics", err)
+	}
+	if err := limited.QueryRow(a.ctx, fixture.RoleplayMetricCount).Scan(&count); err != nil || count != 0 {
+		t.Fatal("reader_app left account metrics", count, err)
+	}
 }
 
 func TestRoleplayClaimDuringInference(t *testing.T) {
+	t.Setenv("PLAYER_METRICS_TOKEN", "metrics-only")
 	a := newExplorationTestAPI(t, false)
 	work, chapter, scene, _, _ := roleplayFixture(t)
 	guest := (trialClient{api: a}).issue(t)
@@ -299,6 +328,7 @@ func TestRoleplayClaimDuringInference(t *testing.T) {
 	a.exec(t, q.CreateRoleplaySession, append(scope.args(), room, scene.ID, 1)...)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
 	c.Request = httptest.NewRequest("POST", "/", nil)
+	c.Request.Header.Set("X-Roleplay-Metrics", "web")
 	c.Set("guest", true)
 	c.Set("reader", guest.id)
 	pub, err := scope.readerPublication(a.ctx, a.db)
@@ -322,4 +352,7 @@ func TestRoleplayClaimDuringInference(t *testing.T) {
 	}
 	roleplayRunCounts(t, a, a.reader, [4]int{})
 	roleplayRunCounts(t, a, guest.id, [4]int{})
+	if r := readRoleplayReport(t, a, "web")[0]; r.Attempts != 1 || r.Expired != 1 || r.Failed != 0 || r.Readers != 0 || r.P50 != nil {
+		t.Fatalf("lost unconfirmed dispatch during claim: %+v", r)
+	}
 }

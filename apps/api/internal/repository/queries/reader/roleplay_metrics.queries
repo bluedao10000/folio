@@ -1,0 +1,86 @@
+-- name: RecordRoleplayMetric
+INSERT INTO reader_roleplay_metrics(run_id,platform,audience,turn_key,work,episode,person,opening)
+SELECT r.run_id,$2,
+       sha256(convert_to(s.salt::text||'/audience/'||$2||'/'||r.reader_id::text,'UTF8')),
+       sha256(convert_to(s.salt::text||'/turn/'||r.work||'/'||r.chapter||'/'||
+                         r.session_id::text||'/'||r.request_id::text,'UTF8')||r.request_hash),
+       r.work,$3,$4,$5
+FROM reader_roleplay_runs r CROSS JOIN reader_guest_salt s
+WHERE r.run_id=$1 AND r.status='running'
+ON CONFLICT DO NOTHING
+
+-- name: ClaimRoleplayMetrics
+UPDATE reader_roleplay_metrics m
+SET audience=sha256(convert_to(s.salt::text||'/audience/'||$3||'/'||$2::text,'UTF8'))
+FROM reader_guest_salt s
+WHERE m.platform=$3 AND m.audience=sha256(convert_to(s.salt::text||'/audience/'||$3||'/'||$1::text,'UTF8'))
+
+-- name: PruneRoleplayMetrics
+DELETE FROM reader_roleplay_metrics WHERE run_id IN (
+    SELECT run_id FROM reader_roleplay_metrics WHERE started_at < now() - interval '30 days'
+    ORDER BY started_at LIMIT 5000 FOR UPDATE SKIP LOCKED
+)
+
+-- name: RoleplayMetrics
+-- Each entry day is the first observed completed speech within the window.
+-- A reader may enter the overall cohort once, and each character cohort once.
+WITH bounds AS (
+    SELECT ($1::timestamptz AT TIME ZONE 'Asia/Shanghai')::date AS today
+), samples AS MATERIALIZED (
+    SELECT m.*, (finished_at AT TIME ZONE 'Asia/Shanghai')::date AS day
+    FROM reader_roleplay_metrics m
+    WHERE platform=$2 AND started_at >= $1::timestamptz - interval '30 days'
+      AND finished_at <= $1 AND outcome IS NOT NULL
+), attempts AS (
+    -- Group the retained attempts before applying the report window. A retry
+    -- cannot become a new first success as the original failure ages out.
+    SELECT work,person,outcome,day,started_at,finished_at,
+        row_number() OVER w AS n, count(*) OVER w > 1 AS retried,
+        bool_or(outcome='completed') OVER w AS recovered
+    FROM samples WHERE opening
+    WINDOW w AS (PARTITION BY audience,turn_key ORDER BY started_at,run_id
+                 ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)
+), quality AS (
+    SELECT work,person,
+        count(*) AS attempts,
+        count(*) FILTER (WHERE outcome='failed') AS failed,
+        count(*) FILTER (WHERE outcome='expired') AS expired,
+        count(*) FILTER (WHERE outcome='failed' AND retried) AS retried,
+        count(*) FILTER (WHERE outcome='failed' AND recovered) AS recovered,
+        percentile_disc(ARRAY[0.5,0.95]) WITHIN GROUP
+          (ORDER BY greatest(0, round(extract(epoch FROM finished_at-started_at)*1000)::bigint))
+          FILTER (WHERE outcome='completed') AS latency
+    FROM attempts CROSS JOIN bounds WHERE n=1 AND day>=today-27
+    GROUP BY GROUPING SETS ((),(work,person))
+), activity AS (
+    SELECT DISTINCT ON (audience,work,person,episode,day)
+        audience,work,person,episode,day,finished_at,run_id
+    FROM samples CROSS JOIN bounds WHERE outcome='completed' AND day>=today-27
+    ORDER BY audience,work,person,episode,day,finished_at,run_id
+), anchors AS (
+    SELECT DISTINCT ON (audience,scope.w,scope.p)
+        a.*,scope.w,scope.p
+    FROM activity a CROSS JOIN LATERAL (VALUES(NULL,NULL),(a.work,a.person)) scope(w,p)
+    ORDER BY audience,scope.w,scope.p,finished_at,run_id
+), visits AS (
+    SELECT a.w,a.p,a.audience, today-a.day AS age,
+        bool_or(b.day=a.day+1) AS next_day,
+        bool_or(b.day<=a.day+7 AND a.work=b.work AND a.person=b.person) AS same_role,
+        bool_or(a.work=b.work AND b.episode=a.episode+1) AS next_episode
+    FROM anchors a CROSS JOIN bounds
+    LEFT JOIN activity b ON b.audience=a.audience AND b.day BETWEEN a.day+1 AND a.day+14
+    GROUP BY a.w,a.p,a.audience,a.day,today
+), retention AS (
+    SELECT w,p,count(*) AS readers,
+        count(*) FILTER (WHERE age>1) AS day_base, count(*) FILTER (WHERE age>1 AND next_day) AS day_returns,
+        count(*) FILTER (WHERE age>7) AS role_base, count(*) FILTER (WHERE age>7 AND same_role) AS role_returns,
+        count(*) FILTER (WHERE age>14) AS episode_base, count(*) FILTER (WHERE age>14 AND next_episode) AS episode_returns
+    FROM visits GROUP BY w,p
+)
+SELECT coalesce(q.work,r.w,''),coalesce(q.person,r.p,''),
+       coalesce(attempts,0),coalesce(failed,0),coalesce(expired,0),coalesce(retried,0),coalesce(recovered,0),
+       latency[1],latency[2],coalesce(readers,0),
+       coalesce(day_base,0),coalesce(day_returns,0),coalesce(role_base,0),coalesce(role_returns,0),
+       coalesce(episode_base,0),coalesce(episode_returns,0)
+FROM quality q FULL JOIN retention r ON coalesce(q.work,'')=coalesce(r.w,'') AND coalesce(q.person,'')=coalesce(r.p,'')
+ORDER BY coalesce(q.work,r.w,'')<>'',coalesce(readers,0) DESC,1,2

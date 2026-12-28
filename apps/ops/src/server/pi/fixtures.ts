@@ -6,6 +6,7 @@ export const demoEpisodes: readonly Hooks[] = [{
   chapterSlug: "episode-11",
   workTitle: "药屋少女的呢喃 第三季",
   episode: 11,
+  revision: 3,
   characterSlug: "maomao",
   characterName: "猫猫",
   sceneId: "west-capital-banquet-maomao",

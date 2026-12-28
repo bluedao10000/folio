@@ -26,6 +26,7 @@ const creds = {
   KNOWLEDGE_DISCOVERY_TOKEN: secret(),
   KNOWLEDGE_EDITOR_TOKEN: secret(),
   CONTENT_ROLEPLAY_TOKEN: secret(),
+  PLAYER_METRICS_TOKEN: secret(),
 };
 const email = "operator@example.test",
   pass = secret(),
@@ -239,6 +240,7 @@ try {
     [],
     {
       DATABASE_URL: dsn("domestic"),
+      PLAYER_METRICS_TOKEN: creds.PLAYER_METRICS_TOKEN,
       API_HOST: "127.0.0.1",
       API_PORT: new URL(cn).port,
       ...(embedded ? {
@@ -279,6 +281,8 @@ try {
     CRON_SECRET: cron,
     CONTENT_API_URL: feed,
     PLAYER_ORIGIN: "https://reader.example.test",
+    PLAYER_METRICS_URL: cn + "/api/internal/ops/pack-metrics",
+    PLAYER_METRICS_TOKEN: creds.PLAYER_METRICS_TOKEN,
     DATABASE_URL: dsn("ops"),
     KNOWLEDGE_OPS_URL: adminURL,
     OPS_DISCOVERY_MODE: "active",
@@ -433,13 +437,23 @@ try {
   const tick = () => request(site + "/api/internal/discovery/run", { authorization: "Bearer " + cron }, {});
   const board = () => request(site + "/api/discovery", headers);
   const task = async () => (await board()).tasks.find((t) => t.work === work && t.episode === 12);
-  const action = async (name, extra = {}) => {
+  const action = async (name, extra = {}, expected = 200) => {
     const { id, version } = await task();
-    return request(site + "/api/discovery", headers, { action: name, id, version, ...extra });
+    return request(site + "/api/discovery", headers, { action: name, id, version, ...extra }, expected);
   };
   const latest = () => request(cn + "/api/v1/knowledge/latest-updates?region=cn");
   await request(site + "/api/internal/discovery/run", { authorization: auth }, {}, 401);
   await request(site + "/api/discovery", {}, undefined, 401);
+  await request(site + "/api/roleplay-metrics", {}, undefined, 401);
+  await request(cn + "/api/internal/ops/roleplay-metrics", {}, undefined, 401);
+  for (const platform of ["web", "ios"]) {
+    const report = await request(site + "/api/roleplay-metrics?platform=" + platform, headers);
+    assert.equal(report.platform, platform);
+    assert.equal(report.rows.length, 1);
+    assert.equal(report.rows[0].readers, 0);
+    assert.equal(report.rows[0].p95Ms, null);
+  }
+  console.info("PASS · authenticated Ops → reader metrics, empty Web and iOS cohorts");
   for (let i = 0; i < 5 && !(await task()); i++) await tick();
   const initial = await task();
   assert(initial, "No task for subject outside calendar top 20: " + JSON.stringify((await board()).warnings));
@@ -463,7 +477,7 @@ try {
     assert.deepEqual(delivery.to, [email]);
     assert(delivery.key);
   }
-  console.info("PASS · cron with metrics disabled, deduplicated missing episode, unlisted chapter remains private");
+  console.info("PASS · discovery cron, deduplicated missing episode, unlisted chapter remains private");
   const landing = new URL(sent[0].text.match(/https:\/\/ops\.example\.test\/\?task=\S+/u)?.[0]);
   assert.equal(landing.searchParams.get("task"), initial.id);
   assert.deepEqual([...landing.searchParams.keys()], ["task"]);
@@ -490,6 +504,33 @@ try {
     assert(response.ok(), id + ": " + (response.ok() ? "" : (await response.text()).slice(0, 200)));
     return response.json();
   }
+  // Use the isolated database to verify real rows through both HTTP services.
+  const metricFixture = new pg.Client({ connectionString: dsn("domestic") });
+  await metricFixture.connect();
+  try {
+    await metricFixture.query(`
+      INSERT INTO reader_roleplay_metrics
+        (run_id, platform, audience, turn_key, work, episode, person, opening, started_at, finished_at, outcome)
+      VALUES
+        (gen_random_uuid(), 'web', 'a', 'first', $1, 11, '信使', true, now()-interval '17 days 3 seconds', now()-interval '17 days', 'completed'),
+        (gen_random_uuid(), 'web', 'a', 'next',  $1, 12, '信使', true, now()-interval '16 days 4 seconds', now()-interval '16 days', 'completed')
+    `, [work]);
+  } finally {
+    await metricFixture.end();
+  }
+  await page.goto(site);
+  await page.locator('[data-testid="mode-insights"]:visible').first().click();
+  const metrics = page.getByRole("region", { name: "角色对话质量和复聊" });
+  await metrics.getByLabel("统计角色").selectOption({ label: "信使 · " + work });
+  assert.equal(await metrics.getByText("1 / 1", { exact: true }).count(), 3);
+  assert.match(await metrics.innerText(), /4\.0 秒/);
+  await page.route("**/api/roleplay-metrics?platform=ios", route => route.fulfill({ status: 503 }), { times: 1 });
+  await metrics.getByLabel("统计平台").selectOption("ios");
+  await metrics.getByText(/暂时无法读取复聊数据/).waitFor();
+  await metrics.getByRole("button", { name: "刷新" }).click();
+  await metrics.getByText("暂无已结算的角色对话样本").waitFor();
+  assert.doesNotMatch(await metrics.innerText(), /信使|4\.0 秒/);
+  console.info("PASS · return windows, platform switching and retry after a failed report");
   await page.goto(site + landing.pathname + landing.search);
   await control("claim").waitFor();
   assert(!(await task()).assignee);
@@ -552,8 +593,16 @@ try {
   const available = await verifyFronts(12, 1);
   assert(available);
   assert.equal((await request(cn + "/api/v1/knowledge/weekly-updates?region=cn")).items.length, 0);
-  const promotion = await action("promotion");
+  const selectedScene = {
+    characterSlug: fields.character, sceneId: saved.state.body.scenes[0].id, releaseRevision: published.state.releaseRevision,
+  };
+  await action("promotion", { ...selectedScene, characterSlug: "other" }, 409);
+  await action("promotion", { ...selectedScene, releaseRevision: selectedScene.releaseRevision + 1 }, 409);
+  const promotion = await action("promotion", selectedScene);
   assert.equal(promotion.episode.chapterSlug, chapter);
+  assert.equal(promotion.episode.sceneId, saved.state.body.scenes[0].id);
+  assert.equal(promotion.episode.characterSlug, fields.character);
+  assert.equal(promotion.episode.revision, published.state.releaseRevision);
   if (embedded) {
     const releases = await edit("today-releases", {});
     assert(releases.some(item => item.workSlug === work && item.chapterSlug === chapter));
@@ -566,6 +615,7 @@ try {
   assert.equal((await action("save", { draftRevision: 1, body: remote })).state.draftRevision, 2);
   const localOpening = opening + " 进来坐吧。";
   await control("scene-opening").fill(localOpening);
+  assert.match(await control("pack").innerText(), /按已发布版核对角色/);
   const [stale] = await Promise.all([
     page.waitForResponse(
       (r) =>

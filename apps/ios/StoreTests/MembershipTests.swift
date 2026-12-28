@@ -658,7 +658,59 @@ final class ConversationTests: XCTestCase {
     }
 }
 
+final class RoleplayMetricsTests: XCTestCase {
+    func testRoleplayConsentIsOffByDefaultAndRestrictedToTurnsAndSignIn() throws {
+        let suite = "folio.metrics.test." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let origin = try XCTUnwrap(URL(string: "https://example.org/ios-account/"))
+        func header(_ path: String, method: String = "POST") -> String? {
+            var request = URLRequest(url: origin.appending(path: path))
+            request.httpMethod = method
+            RoleplayMetrics.apply(to: &request, path: path, defaults: defaults)
+            return request.value(forHTTPHeaderField: "X-Roleplay-Metrics")
+        }
+        let turn = "roleplay/work/episode-12/sessions/abc"
+        let optIn = [turn, "verify", "native/apple", "native/wechat"]
+        for path in optIn { XCTAssertNil(header(path)) }
+        defaults.set(true, forKey: RoleplayMetrics.preference)
+        for path in optIn {
+            XCTAssertEqual(header(path), "1")
+            XCTAssertNil(header(path, method: "GET"))
+        }
+        for path in ["guest/session", "code", "native/link/apple", "native/store/receipt", "activity",
+                     "roleplay/work/episode-12/status", "roleplay/work/episode-12/confirm", turn + "/suggestions",
+                     "roleplay/work/episode-12/sessions", "exploration/work/episode-12/sessions/abc"] {
+            XCTAssertNil(header(path), path)
+        }
+        defaults.set(false, forKey: RoleplayMetrics.preference)
+        for path in optIn { XCTAssertNil(header(path)) }
+    }
+}
+
 final class ChatCompanionTests: XCTestCase {
+    func testPublishedCreditsRequireTheExactWorkAndUniqueCatalogOwner() {
+        func entry(_ slug: String, _ name: String) -> Entry {
+            Entry(slug: slug, title: name, subtitle: "", href: "", intro: nil, image: nil, companionTopics: nil)
+        }
+        let work = "seitokai-ana-tv-2026"
+        let hisako = entry("hisako", "古都吹寿子")
+        let people = [hisako, entry("komaro", "陆奥小麻吕"), entry("arisu", "照井有栖")]
+        let lookup = ChatCast(work: work, title: "", chapters: [], people: people, showing: people)
+        let alias = "cast-49f5c143ee85"
+        XCTAssertEqual(lookup.ids[alias], "hisako")
+        XCTAssertEqual(lookup.ids["cast-d3bf25f19012"], "hisako")
+        XCTAssertEqual(lookup.ids["cast-3eb0412ebe9a"], "komaro")
+        XCTAssertEqual(lookup.ids["cast-51e7c2ca509a"], "arisu")
+        XCTAssertNil(ChatCast.identities(people, work: "other")[alias])
+        XCTAssertNil(ChatCast.identities([entry("hisako", "另一人")], work: work)[alias])
+        XCTAssertNil(ChatCast.identities(people + [entry("other", hisako.title)], work: work)[alias])
+        XCTAssertNil(ChatCast.identities(people + [hisako], work: work)[alias])
+        XCTAssertEqual(ChatCast.identities(people + [entry("other", "寿子")], work: work)[alias], "other")
+        XCTAssertEqual(ChatCast.identities(people + [entry(alias, "其他")], work: work)[alias], alias)
+        XCTAssertEqual(ChatCast.identities([entry("ryoga", "响良牙")], work: "ranma-half-s3-2026")["cast-c3be41069c14"], "ryoga")
+    }
+
     func testMatchOnlyUnambiguousCastAliasesAndBoundLookups() throws {
         func entry(_ slug: String, _ name: String) -> Entry {
             Entry(slug: slug, title: name, subtitle: "", href: "", intro: nil, image: nil, companionTopics: nil)

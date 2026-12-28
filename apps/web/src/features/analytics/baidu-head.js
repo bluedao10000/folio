@@ -39,11 +39,11 @@
       return
     }
     const path = window.location.pathname
-    if (!publicPath.test(path)) {
+    const params = new URLSearchParams(window.location.search)
+    if (!publicPath.test(path) || params.has('ops_preview')) {
       previous = ''
       return
     }
-    const params = new URLSearchParams(window.location.search)
     const campaign = new URLSearchParams()
     for (const key of ['utm_source', 'utm_medium', 'utm_campaign']) {
       const values = params.getAll(key)

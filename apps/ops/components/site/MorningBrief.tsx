@@ -18,7 +18,7 @@ export function MorningBrief({ brief, packs, modelLabel, onEpisode, onGallery, o
   const airedDatesKnown = episodes.length > 0 && episodes.every(({ airedAt }) => Boolean(airedAt));
   const datesKnown = Boolean(released) || newEpisodes.length > 0 || airedDatesKnown;
   const recommended = [...episodes].sort((a, b) => Number(isNewRelease(b)) - Number(isNewRelease(a)) || (Date.parse(b.airedAt ?? "") || 0) - (Date.parse(a.airedAt ?? "") || 0));
-  const published = packs.filter((pack) => pack.publishedAt && sameDayInShanghai(pack.publishedAt, yesterday));
+  const published = packs.filter((pack) => pack.status === "PUBLISHED" && pack.publishedAt && sameDayInShanghai(pack.publishedAt, yesterday));
   const { totals, reported } = summarize(published);
   const drafts = packs.filter(({ status }) => status === "DRAFT").length;
   const dateLabel = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "long", day: "numeric", weekday: "long" }).format(today);
@@ -40,7 +40,7 @@ export function MorningBrief({ brief, packs, modelLabel, onEpisode, onGallery, o
       <HarnessDesk compact />
       <p><a href="/companions">核对伴随角色与最近三集的对话入口 →</a></p>
       <div className="ops-brief-grid">
-        <div className="ops-kpi"><span>昨日发布 · 首轮试聊</span><strong>{reported ? formatNumber(totals.guestTurn1Users) : "—"}{reported > 0 && <small> 人</small>}</strong>
+        <div className="ops-kpi"><span>昨日发布 · 累计首轮</span><strong>{reported ? formatNumber(totals.guestTurn1Users) : "—"}{reported > 0 && <small> 次</small>}</strong>
           <p>{reported ? `开聊率 ${formatRate(totals.guestTurn1Users, totals.clicks)}` : brief ? "暂无归因回执" : "正在读取简报"}</p></div>
         <div className="ops-kpi"><span>{released ? "今日新入库剧集" : "今日播出剧集"}</span><strong>{brief && datesKnown ? formatNumber(newEpisodes.length) : "—"}{brief && datesKnown && <small> 集</small>}</strong>
           <p>{newEpisodes.length ? newEpisodes.map(({ workTitle }) => workTitle).join(" · ") : datesKnown ? "可从近期周更中选题" : "暂无今日播出数据"}</p></div>
@@ -49,8 +49,8 @@ export function MorningBrief({ brief, packs, modelLabel, onEpisode, onGallery, o
       </div>
       {reported > 0 && (
         <div className="ops-brief-funnel" aria-label="昨日发布图文累计转化">
-          <span>昨日发布 · {reported}/{published.length} 包已回流</span>
-          <div>{[["点击", totals.clicks], ["开聊", totals.guestTurn1Users], ["两轮", totals.guestTurn2Users], ["两轮后认领", totals.registeredUsers]].map(([stage, value], i) =>
+          <span>昨日发布包累计 · {reported}/{published.length} 包已回流</span>
+          <div>{[["有效访问", totals.clicks], ["完成首轮", totals.guestTurn1Users], ["两轮", totals.guestTurn2Users], ["两轮后认领", totals.registeredUsers]].map(([stage, value], i) =>
             <span key={stage}>{i > 0 && <ArrowRight width={12} height={12} aria-hidden="true" />}{stage} <b>{formatNumber(Number(value))}</b></span>
           )}</div>
         </div>
