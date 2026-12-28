@@ -20,6 +20,9 @@ export async function startLocalService({ command, args = [], cwd, env, probe, e
       return grouped ? process.kill(-child.pid, name) : child.kill(name);
     } catch (error) {
       if (error.code === "ESRCH") return false;
+      // A group can still exist but be unsignalable while its last member exits.
+      // Keep polling until ESRCH. Never swallow a failed TERM or KILL.
+      if (name === 0 && error.code === "EPERM") return true;
       throw error;
     }
   };

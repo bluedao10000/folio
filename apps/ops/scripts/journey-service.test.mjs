@@ -42,6 +42,28 @@ test("a protected service may explicitly require 401 and cleanup is idempotent",
   gone(Number(output.trim()));
 });
 
+test("a transient EPERM probing the exiting group waits for disappearance", {
+  timeout: 10_000, skip: process.platform === "win32",
+}, async t => {
+  const value = await port();
+  let output = "";
+  const server = await startLocalService({
+    command: process.execPath, args: ["-e", service(value, 200)], probe: `http://127.0.0.1:${value}`,
+    onOutput: chunk => { output += chunk; },
+  });
+  const pid = Number(output.trim());
+  const kill = process.kill.bind(process);
+  let probes = 0;
+  t.mock.method(process, "kill", (target, signal) => {
+    if (target === -pid && signal === 0 && ++probes === 1)
+      throw Object.assign(new Error("kill EPERM"), { code: "EPERM" });
+    return kill(target, signal);
+  });
+  await server.stop();
+  assert(probes >= 2, "a denied probe must not be treated as a completed shutdown");
+  gone(pid);
+});
+
 test("a missing service executable rejects without an uncaught process error", { timeout: 10_000 }, async () => {
   await assert.rejects(startLocalService({
     command: "/no-such-folio-test-service", probe: "http://127.0.0.1:1", startupTimeoutMs: 500,

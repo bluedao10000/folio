@@ -133,6 +133,30 @@ export async function exerciseHarness(page: Page, origin: string, capture: (name
   await panel.getByRole("button", { name: "重试" }).click();
   await records.getByText(/暂无评测记录/).waitFor();
   assert.equal(await open.count(), 0);
+  summary = harnessFixture();
+  const pointer = summary.families["role-dialogue"].pointer;
+  Object.assign(pointer, {
+    state: "canary", activeRunId: "srun-current", activeCandidateId: "cand-current",
+    activeArtifactSha256: "a".repeat(64), canaryPercent: 25, previousRunId: "srun-prev",
+    previousCandidateId: "cand-prev", previousArtifactSha256: "b".repeat(64),
+  });
+  pointer.previousRollout = { runId: "srun-prev", state: "canary", canaryPercent: 10, thresholds: pointer.thresholds };
+  await panel.getByRole("button", { name: "刷新" }).click();
+  await open.waitFor();
+  await role.locator("summary").click();
+  let confirmation = "";
+  page.once("dialog", async dialog => {
+    confirmation = dialog.message();
+    await dialog.dismiss();
+  });
+  await role.getByRole("button", { name: "回滚至上一方案（10%）" }).click();
+  assert.match(confirmation, /cand-prev（10%）/);
+
+  // A pre-migration pointer has a previous ID but no reliable traffic level.
+  pointer.previousRollout = null;
+  await panel.getByRole("button", { name: "刷新" }).click();
+  await role.getByRole("button", { name: "回滚至基线" }).waitFor();
+  assert.equal(await role.getByRole("button", { name: /回滚至上一方案/ }).count(), 0);
   assert.deepEqual(unexpected, []);
-  console.info("PASS · Harness scroll / details / filtering / empty state");
+  console.info("PASS · Harness scroll / details / filtering / empty state / safe rollback preview");
 }
