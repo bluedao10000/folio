@@ -34,6 +34,9 @@ FROM legacy CROSS JOIN jsonb_array_elements(page->'items') WITH ORDINALITY e(ent
 LEFT JOIN site_knowledge_heads h ON h.work=entry->>'slug'
 WHERE h.work IS NULL OR h.pages ? 'home'
 
+-- name: DisableWorldJIT
+SET LOCAL jit = off
+
 -- name: World
 WITH subscribed AS (SELECT pages FROM site_knowledge_heads WHERE work=$1),
 legacy(page) AS (

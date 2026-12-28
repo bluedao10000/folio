@@ -1,3 +1,6 @@
+-- name: WorldConnectionSettings
+SELECT pg_backend_pid(), current_setting('jit'), current_setting('transaction_read_only')
+
 -- name: WorldRevision
 SELECT version_id,revision FROM work_worlds WHERE slug='tidepost'
 

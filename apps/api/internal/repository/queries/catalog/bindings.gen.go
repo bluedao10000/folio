@@ -36,6 +36,7 @@ var worldsQueries = resources.Statements(worldsSource)
 var (
 	Discovery          = worldsQueries["Discovery"]
 	HomeWorlds         = worldsQueries["HomeWorlds"]
+	DisableWorldJIT    = worldsQueries["DisableWorldJIT"]
 	World              = worldsQueries["World"]
 	Character          = worldsQueries["Character"]
 	Chapter            = worldsQueries["Chapter"]

@@ -383,6 +383,7 @@ var worldSource string
 var worldQueries = resources.Statements(worldSource)
 
 var (
+	WorldConnectionSettings     = worldQueries["WorldConnectionSettings"]
 	WorldRevision               = worldQueries["WorldRevision"]
 	InsertPreface               = worldQueries["InsertPreface"]
 	InsertSecondScene           = worldQueries["InsertSecondScene"]

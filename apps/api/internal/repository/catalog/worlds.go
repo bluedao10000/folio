@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"folio.local/apps/api/internal/repository/database"
@@ -18,7 +19,21 @@ func HomeWorlds(ctx context.Context, db *pgxpool.Pool) ([]byte, error) {
 }
 
 func World(ctx context.Context, db *pgxpool.Pool, work string) ([]byte, error) {
-	return database.ReadJSON(ctx, db, queries.World, work)
+	// Compiling the legacy overview costs more than executing it. Limit the
+	// setting to this read so pooled connections keep their session defaults.
+	var body []byte
+	err := pgx.BeginTxFunc(ctx, db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, queries.DisableWorldJIT); err != nil {
+			return err
+		}
+		var err error
+		body, err = database.ReadJSON(ctx, tx, queries.World, work)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return body, nil
 }
 
 func Character(ctx context.Context, db *pgxpool.Pool, work, person string) ([]byte, error) {
