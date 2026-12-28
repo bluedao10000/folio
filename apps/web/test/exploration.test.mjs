@@ -53,7 +53,13 @@ test('exploration renders one composer dock on the work and scene routes in SSR'
   const profile = renderToStaticMarkup(createElement(PersonPage, {
     work, character: { slug: 'sister', name: '姐姐', role: '配角', href: work.href + '/character/sister' }, appearances: [chapter],
   }))
-  assert.match(profile, /href="#exploration">和 Folio 聊聊姐姐/)
+  assert.match(profile, /aria-label="对话方式"/)
+  assert.match(profile, />和姐姐聊<\/button>/)
+  assert.match(profile, />问 Folio<\/button>/)
+  const legacy = renderToStaticMarkup(createElement(ChapterPage, { discussion: { world: overview, chapter } }))
+  assert.match(legacy, /class="work-chat-shell"/)
+  assert.doesNotMatch(legacy, /class="exploration-dock"/)
+  assert.equal((legacy.match(/<textarea/g) ?? []).length, 1)
   assert.doesNotMatch(profile, /和姐姐说话/)
   const chapterPage = renderToStaticMarkup(createElement(ChapterPage, { work: work.slug, chapter: chapter.slug }))
   assert.match(chapterPage, /id="episode-roleplay"/)

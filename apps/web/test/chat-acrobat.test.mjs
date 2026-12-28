@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { build } from 'vite'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const webRoot = path.resolve(__dirname, '..')
@@ -23,6 +23,7 @@ async function loadAcrobatEngine() {
       lib: {
         entry: {
           acrobat: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/acrobat-engine.ts'),
+          frames: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/actor-frames.ts'),
           themes: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/themes.ts'),
         },
         formats: ['es'],
@@ -32,12 +33,208 @@ async function loadAcrobatEngine() {
   })
   return {
     ...await import(path.join(outDir, 'acrobat.mjs') + `?t=${Date.now()}`),
+    ...await import(path.join(outDir, 'frames.mjs') + `?t=${Date.now()}`),
     ...await import(path.join(outDir, 'themes.mjs') + `?t=${Date.now()}`),
   }
 }
 
 test('ChatAcrobatEngine full-screen multi-ledge leaping, skidding, rolling, toys & passthrough hitTest', async t => {
-  const { ChatAcrobatEngine, MAOMAO_APOTHECARY_THEME, JINSHI_IMPERIAL_THEME } = await loadAcrobatEngine()
+  const {
+    ChatAcrobatEngine, MAOMAO_APOTHECARY_THEME, JINSHI_IMPERIAL_THEME, getStageTheme, actorClips, actorFrame,
+  } = await loadAcrobatEngine()
+  const viewport = { width: 360, height: 246, room: true }
+  const make = theme => new ChatAcrobatEngine({ viewport, theme, seed: 2026 })
+  const run = (engine, steps) => {
+    for (let i = 0; i < steps; ++i) engine.step(1 / 60)
+  }
+  const read = file => JSON.parse(readFileSync(path.resolve(webRoot, file), 'utf8'))
+  const pack = 'src/features/worlds/companion/packs/apothecary-diaries-s3-2026'
+  const sheet = atlas => ({
+    frameCount: atlas.frames.length, frameWidth: atlas.frames[0].frame.w, frameHeight: atlas.frames[0].frame.h,
+    image: { naturalWidth: atlas.meta.size.w, naturalHeight: atlas.meta.size.h },
+  })
+
+  await t.test('16-frame packs never sample a missing roll on entry, tap, launch or landing', () => {
+    const atlas = read(`${pack}/maomao/atlas.json`)
+    const pkg = read(`${pack}/maomao/character.json`)
+    atlas.frames = atlas.frames.slice(0, 16)
+    atlas.meta.frameTags = atlas.meta.frameTags.filter(tag => tag.name !== 'roll')
+    atlas.meta.size.h = 512
+    delete pkg.actions.roll
+    pkg.intentMap.playful_tumble.action = 'walk'
+    const clips = actorClips(sheet(atlas), atlas, pkg)
+    assert.equal(clips.roll.length, 0)
+    const actor = make(MAOMAO_APOTHECARY_THEME)
+    actor.setRollAvailable(Boolean(clips.roll.length))
+    assert.equal(actorFrame(actor, clips), clips.idle[0])
+    const seen = new Set()
+    for (let frame = 0; frame < 1800; ++frame) {
+      if ([12, 20].includes(frame)) actor.tease(true)
+      if (frame === 71) actor.tossSeed()
+      if (frame === 160) actor.onChatReplyArrived('warm', 'playful_tumble')
+      actor.step(1 / 60)
+      const rect = actorFrame(actor, clips)
+      assert.ok(atlas.frames.some(entry => entry.frame === rect))
+      assert.ok(rect.y + rect.h <= 512)
+      seen.add(rect)
+    }
+    assert.ok(seen.size > 4 && actor.getDebugSnapshot().stats.jumpsCompleted > 0)
+    assert.equal(actor.getDebugSnapshot().stats.rollsCompleted, 0)
+  })
+
+  await t.test('a neutral stage honors custom stand, stride and bow tags and still-image fallback', () => {
+    const atlas = read('test/fixtures/companion-mock-pack/atlas.json')
+    const pkg = read('test/fixtures/companion-mock-pack/character.json')
+    const clips = actorClips(sheet(atlas), atlas, pkg)
+    assert.deepEqual(clips.walk, atlas.frames.slice(2, 6).map(frame => frame.frame))
+    assert.equal(clips.roll.length, 0)
+    const theme = getStageTheme('another-work/character', '角色')
+    const actor = make(theme)
+    assert.equal(actor.showToys, false)
+    assert.equal(actor.hitTest(actor.seed.x, actor.seed.y), null)
+    assert.equal(actor.hitTest(actor.tray.x, actor.tray.y), null)
+    actor.onChatReplyArrived('flustered', 'bashful_react')
+    run(actor, 32)
+    assert.equal(actorFrame(actor, clips), atlas.frames[8].frame)
+    assert.equal(actorFrame(actor, actorClips(sheet(atlas), atlas, pkg, ['bow'])), clips.idle[0])
+    const fallback = { ...sheet(atlas), fallbackOnly: true, image: { naturalWidth: 96, naturalHeight: 108 } }
+    assert.deepEqual(actorFrame(actor, actorClips(fallback, atlas, pkg)), { x: 0, y: 0, w: 96, h: 108 })
+    actor.onChatMessageSent()
+    run(actor, 12)
+    assert.ok(clips.walk.includes(actorFrame(actor, clips)))
+    assert.equal(actor.getDebugSnapshot().actor.speech, '')
+  })
+
+  await t.test('the first three basic packs pause, approach then withdraw, or sidestep and hold', () => {
+    const trio = () => [
+      'seitokai-ana-tv-2026/hisako', 'dark-summoner-on-air-2026/roni', 'ranma-half-s3-2026/ranma',
+    ].map(key => make(getStageTheme(key, '角色')))
+    for (const trigger of ['send', 'doubleTap']) {
+      const stages = trio()
+      const [hisako, roni, ranma] = stages
+      const origin = hisako.actor.x
+      for (const stage of stages) {
+        if (trigger === 'send') stage.onChatMessageSent()
+        else {
+          stage.tease(true)
+          run(stage, 6)
+          stage.tease(true)
+        }
+        run(stage, 17)
+      }
+      assert.equal(hisako.actor.x, origin)
+      assert.equal(hisako.actor.face, -1)
+      assert.ok(roni.actor.x > origin + 10 && roni.actor.vx > 0)
+      assert.ok(ranma.actor.x > roni.actor.x && ranma.actor.vx === 0)
+      const stop = ranma.actor.x
+      run(roni, 30)
+      assert.ok(roni.actor.vx < 0)
+      run(roni, 32)
+      run(ranma, 62)
+      assert.equal(roni.actor.x, origin)
+      assert.equal(ranma.actor.x, stop)
+    }
+    for (const stage of trio()) {
+      stage.onChatReplyArrived('warm', 'curious_step')
+      run(stage, 7)
+      const position = stage.actor.x
+      assert.ok(position > viewport.width / 2)
+      stage.onChatReplyArrived('warm', 'quiet_companion')
+      stage.onChatMessageSent()
+      stage.tease(true)
+      run(stage, 240)
+      assert.equal(stage.actor.x, position)
+      assert.equal(stage.getDebugSnapshot().actor.speech, '')
+      assert.equal(stage.particles.length, 0)
+      stage.setConversationQuiet(false)
+      stage.setReducedMotion(true)
+      stage.onChatMessageSent()
+      stage.onChatReplyArrived('warm', 'curious_step')
+      run(stage, 120)
+      assert.equal(stage.actor.x, position)
+    }
+  })
+
+  await t.test('the same double tap rolls Maomao, but Jinshi takes a step and covers his smile', () => {
+    const cat = make(MAOMAO_APOTHECARY_THEME)
+    const jin = make(JINSHI_IMPERIAL_THEME)
+    const jinAtlas = read(`${pack}/jinshi/atlas.json`)
+    const jinClips = actorClips(sheet(jinAtlas), jinAtlas)
+    assert.doesNotMatch(jin.actor.text, /药籽|月华珠/)
+    assert.equal(jin.seed.flower, true)
+    const start = jin.actor.x
+    for (const stage of [cat, jin]) {
+      stage.tease(true)
+      run(stage, 8)
+      stage.tease(true)
+      run(stage, 14)
+    }
+    assert.ok(cat.getDebugSnapshot().actor.rolling)
+    assert.ok(!jin.getDebugSnapshot().actor.rolling)
+    run(jin, 54)
+    assert.ok(Math.abs(start - jin.actor.x) > 12)
+    assert.ok(jinClips.shy.includes(actorFrame(jin, jinClips)))
+    jin.nudgeDoll()
+    run(jin, 18)
+    assert.ok(Math.abs(jin.toys.dollAngle) > 0.15)
+    assert.match(jin.getDebugSnapshot().actor.speech, /玉佩/)
+    assert.ok(jin.petals.length)
+    assert.equal(jin.pointerDown(jin.seed.x, jin.seed.y - 22)?.kind, 'seed')
+    assert.equal(jin.seed.flower, true)
+    assert.doesNotMatch(jin.actor.text, /药籽|月华珠/)
+    run(jin, 600)
+    assert.equal(jin.getDebugSnapshot().stats.rollsCompleted, 0)
+  })
+
+  await t.test('a quiet answer during a toss lets the seed land without triggering a celebration', () => {
+    const stage = make(MAOMAO_APOTHECARY_THEME)
+    stage.tossSeed()
+    run(stage, 10)
+    assert.equal(stage.seed.floor, -1)
+    stage.onChatReplyArrived('silent')
+    run(stage, 66)
+    assert.equal(stage.seed.floor, 99)
+    assert.equal(stage.petals.length, 0)
+    assert.equal(stage.flowers, 0)
+    assert.equal(stage.getDebugSnapshot().actor.speech, '')
+  })
+
+  await t.test('a quiet answer cancels a held tray before pointer release can flip the saved setting', () => {
+    const stage = make(MAOMAO_APOTHECARY_THEME)
+    const soft = stage.tray.soft
+    assert.equal(stage.pointerDown(stage.tray.x, stage.tray.y)?.kind, 'tray')
+    stage.onChatReplyArrived('calm', 'quiet_companion')
+    stage.pointerUp()
+    assert.equal(stage.tray.soft, soft)
+    assert.equal(stage.grip, null)
+    assert.equal(stage.getDebugSnapshot().actor.speech, '')
+  })
+
+  await t.test('a send, a quiet reply, a comforting reply and a curious step are distinct', () => {
+    for (const theme of [MAOMAO_APOTHECARY_THEME, JINSHI_IMPERIAL_THEME, getStageTheme('work/person', '人物')]) {
+      const stage = make(theme)
+      stage.onChatMessageSent()
+      run(stage, 14)
+      assert.equal(Boolean(stage.actor.jump), theme.kind === 'apothecary')
+      stage.onChatReplyArrived('warm', 'quiet_companion')
+      run(stage, 60)
+      const start = stage.actor.x
+      stage.tease(true)
+      stage.tease(true)
+      run(stage, 360)
+      assert.equal(stage.getDebugSnapshot().actor.speech, '')
+      assert.equal(stage.actor.x, start)
+      stage.setConversationQuiet(false)
+      stage.onChatReplyArrived('warm', 'idle_rest')
+      run(stage, 50)
+      assert.equal(stage.actor.x, start)
+      assert.equal(stage.getDebugSnapshot().actor.speech, '')
+      stage.onChatReplyArrived('warm', 'curious_step')
+      run(stage, 58)
+      assert.ok(Math.abs(start - stage.actor.x) > 6)
+      assert.equal(stage.getDebugSnapshot().stats.rollsCompleted, 0)
+    }
+  })
 
   await t.test('performs true multi-ledge vertical leaps across all 4 tiers without page switching', () => {
     const engine = new ChatAcrobatEngine({

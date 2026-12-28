@@ -29,9 +29,9 @@ export function alignGroups(keys: string[], groups: z.infer<typeof proposal>): T
 }
 
 export const variants = [
-  { layout: "notes", angle: "追番笔记", prompt: "像刚看完就发给同好的追番笔记，抓住本集让你忍不住倒回去看的一瞬，顺手递句话给角色。只写本集事实，不虚构台词。" },
-  { layout: "magazine", angle: "线索解读", prompt: "像给同好圈出本集容易漏看的小动作或道具，用短标题点破反差，留个悬念当面问。只用本集事实，不虚构台词。" },
-  { layout: "subtitle", angle: "角色视角", prompt: "盯住本集角色嘴上和动作里的反差，像一句贴着画面的短字幕，顺势逗本人开口。紧扣本集事实，不虚构台词。" },
+  { layout: "notes", angle: "追番笔记", prompt: "像刚追完番发给朋友，挑一个细节写自己的心情，问同好哪一刻也有这种感觉。不要剧透或虚构台词。" },
+  { layout: "magazine", angle: "线索解读", prompt: "圈出一处容易漏看的动作或道具，比较两人关注点或观众预期与画面的反差。问大家先留意到哪里，保留谜底。不虚构台词。" },
+  { layout: "subtitle", angle: "角色视角", prompt: "抓住角色的言行反差，写一句贴着画面的轻吐槽。留一个换你会怎么接的话题，别复述结局或虚构台词。" },
 ] as const;
 
 export const pictures = (p: Pack) =>

@@ -1,6 +1,6 @@
 /**
- * End-to-end Playwright verification of the in-page Full-Screen Acrobatic Companion Stage
- * directly on Maomao's live Folio chat page (NO modal / NO page switching).
+ * End-to-end Playwright verification of the bounded character stage
+ * on the local SSR character chat pages (NO modal / NO page switching).
  */
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
@@ -85,6 +85,18 @@ async function startHarness() {
     if (url.pathname === '/api/v1/knowledge/worlds/apothecary-diaries-s3-2026') return json(apothecaryWorld)
     if (url.pathname === '/api/v1/knowledge/worlds/apothecary-diaries-s3-2026/characters/maomao') return json(maomaoProfile)
     if (url.pathname === '/api/v1/knowledge/worlds/apothecary-diaries-s3-2026/characters/jinshi') return json(jinshiProfile)
+    if (url.pathname === '/api/v1/reader/roleplay/apothecary-diaries-s3-2026/episode-11/status') {
+      const character = url.searchParams.get('character')
+      const person = apothecaryWorld.characters.find(item => item.slug === character)
+      const preview = person && url.searchParams.get('preview') === '1' ? {
+        id: 'herb-note', character: person.slug, characterName: person.name,
+        label: '草药纸条', prompt: '这张纸条上有草药味。', opening: person.name + '把纸条对着灯火照了照。',
+      } : undefined
+      return json({
+        status: 'aired', episode: 11, revision: 1, title: '草药纸条', characterAvailable: !!person,
+        characters: apothecaryWorld.characters.map(item => item.slug), preview,
+      })
+    }
     if (url.pathname === '/api/v1/reader/state') return json(null)
     if (url.pathname === '/api/v1/reader/guest/session') {
       return json({ id: '530b47f6-275d-4db6-9fc4-d62ef2669685', token: 'a'.repeat(64) })
@@ -183,26 +195,52 @@ async function run() {
     const errors = []
     page.on('pageerror', err => errors.push(String(err)))
 
-    // Visit Maomao's production character chat URL with production-matching `companionAllow=manifest` (the exact flag in deploy/production.sh!)
-    const url = `${harness.origin}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companionAllow=manifest&companionManifest=off&companionSeed=2026`
+    // Only use assets from the local build. CDN-only mode and its kill switch are
+    // exercised in chat-companion-browser.mjs against a local publication server.
+    await page.route('**/*', route => new URL(route.request().url()).origin === harness.origin ? route.continue() : route.abort())
+    page.setDefaultTimeout(8000)
+    const url = `${harness.origin}/work/apothecary-diaries-s3-2026/character/maomao?companionManifest=off&companionSeed=2026`
     await page.goto(url, { waitUntil: 'networkidle' })
 
-    // 1. Verify full-screen in-page acrobatic stage boots lazily & directly ON the chat page (zero modal, zero dark-launch flag!)
-    const canvas = page.locator('[data-acrobat-stage="active"]')
+    // 1. Verify local acrobatic stage boots lazily & directly ON the chat page (zero modal, zero dark-launch flag!)
+    const canvas = page.locator('[data-acrobat-room] canvas[data-acrobat-stage="active"]')
     await canvas.waitFor({ state: 'visible', timeout: 10000 })
     assert.equal(await canvas.getAttribute('data-acrobat-theme'), 'apothecary-maomao')
     assert.equal(await page.locator('[data-folio-room="open"]').count(), 0, 'Must NOT open a separate modal page')
     assert.equal(await page.locator('[data-room-entry]').count(), 0, 'No separate room switch button needed')
 
     // 2. Verify chat composer typing, text selection, and scrolling work cleanly without obstruction
-    const composer = page.locator('.exploration-dock textarea').first()
+    const composer = page.locator('.scene-compose textarea').first()
     await composer.fill('直接在聊天页面看猫猫上下翻飞！')
     assert.equal(await composer.inputValue(), '直接在聊天页面看猫猫上下翻飞！')
+    await composer.clear()
     await composer.blur()
+    const scene = page.locator('[data-acrobat-page]')
+    const assertBounded = async () => {
+      const room = await canvas.boundingBox()
+      const role = await page.locator('.scene-role').boundingBox()
+      const input = await composer.boundingBox()
+      assert.ok(room && role && input && room.width > 100 && room.height >= 142)
+      for (const box of [role, input]) {
+        assert.ok(room.x + room.width <= box.x + 1 || room.y + room.height <= box.y + 1, 'Stage must never occlude dialogue or typing')
+      }
+      assert.equal(await page.locator('body > canvas, body > .folio-acrobat-bar').count(), 0)
+    }
+    await assertBounded()
+    const narrow = await canvas.boundingBox()
+    await page.getByRole('button', { name: '展开舞台' }).click()
+    assert.equal(await scene.getAttribute('data-acrobat-state'), 'wide')
+    await page.waitForFunction(width => document.querySelector('[data-acrobat-stage]')?.clientWidth > width, narrow.width)
+    const wide = await canvas.boundingBox()
+    assert.ok(wide.width > narrow.width)
+    await assertBounded()
+    await page.getByRole('button', { name: '回到小景' }).click()
+    await page.waitForFunction(width => document.querySelector('[data-acrobat-stage]')?.clientWidth === width, narrow.width)
+    await page.waitForFunction(() => document.querySelector('canvas[data-acrobat-stage]')?.dataset.acrobatProps === 'ready')
 
     // Verify selecting text in the chat prompt area is not intercepted by the acrobatic stage
     const selectedText = await page.evaluate(() => {
-      const target = document.querySelector('.exploration-empty')
+      const target = document.querySelector('.scene-role')
       if (!target) return ''
       const range = document.createRange()
       range.selectNodeContents(target)
@@ -227,7 +265,7 @@ async function run() {
     await page.evaluate(() => {
       const d = window.__FOLIO_ACROBAT_DEBUG__
       d.spinWindmill()
-      d.callToLedge(3, 0.52)
+      d.callToLedge(1, 0.52)
       d.step(0.55)
     })
     await page.waitForTimeout(80)
@@ -248,15 +286,18 @@ async function run() {
       return d.getSnapshot()
     })
     assert.ok(stats.stats.jumpsCompleted >= 3, `Expected >= 3 multi-ledge jumps, got ${stats.stats.jumpsCompleted}`)
-    assert.ok(stats.stats.maxVerticalSpanPx >= 420, `Expected full-screen vertical span >= 420px, got ${stats.stats.maxVerticalSpanPx}`)
+    const height = stats.ledges[0].y - Math.min(...stats.ledges.map(l => l.y))
+    assert.ok(height >= 70 && stats.stats.maxVerticalSpanPx >= height - 1, `Expected entire room height ${height}, got ${stats.stats.maxVerticalSpanPx}`)
     assert.ok(stats.stats.visitedLedges.length >= 3, `Expected >= 3 distinct vertical ledges visited, got ${stats.stats.visitedLedges}`)
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'chat-acrobat-desktop-active.png') })
     }
 
     // 4. Verify inline buttons (`抛种子`, `软垫/硬弹`, `逗猫猫`, `收起`/`唤出猫猫`) right on chat page!
+    await page.getByRole('button', { name: '更多互动' }).click()
     await page.getByRole('button', { name: '软垫' }).click()
     await page.getByRole('button', { name: '硬弹' }).waitFor({ state: 'visible', timeout: 3000 })
+    await page.keyboard.press('Escape')
     await page.getByRole('button', { name: '抛药籽' }).click()
 
     // 5. Verify mobile 390x844 layout & capture mobile screenshot
@@ -270,6 +311,8 @@ async function run() {
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'chat-acrobat-mobile-390.png') })
     }
+
+    await assertBounded()
 
     // 6. Hide & re-show cleanly on Maomao
     await page.getByRole('button', { name: '更多互动' }).click()
@@ -285,25 +328,29 @@ async function run() {
     })
     const jinshiCanvas = page.locator('[data-acrobat-stage="active"][data-acrobat-theme="imperial-jinshi"]')
     await jinshiCanvas.waitFor({ state: 'visible', timeout: 10000 })
+    assert.equal(await page.getByRole('button', { name: '抛药籽' }).count(), 0)
+    await page.getByRole('button', { name: '更多互动' }).click()
     await page.getByRole('button', { name: '宫廷雅物' }).waitFor({ state: 'visible', timeout: 5000 })
-    await page.waitForTimeout(300)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '拨玉佩' }).click()
     const jinshiStats = await page.evaluate(() => {
       const d = window.__FOLIO_ACROBAT_DEBUG__
-      d.spinWindmill()
-      d.callToLedge(3, 0.5)
-      d.step(1.8)
-      d.tossSeed()
-      d.step(0.6)
+      d.step(0.16)
       return d.getSnapshot()
     })
-    assert.ok(jinshiStats.stats.jumpsCompleted >= 1, 'Jinshi must complete parabolic multi-ledge leaps')
+    assert.ok(Math.abs(jinshiStats.toys.dollAngle) > 0.01, 'Jinshi must respond with a visible pendant swing')
+    assert.equal(jinshiStats.stats.rollsCompleted, 0)
+    assert.equal(jinshiStats.actor.rolling, false)
+    assert.equal(jinshiStats.seed.flower, true)
+    assert.ok(jinshiStats.actor.speech.length > 0)
+    await assertBounded()
     if (screenshotDir) {
       await page.screenshot({ path: path.join(screenshotDir, 'chat-acrobat-jinshi-desktop.png') })
       await page.setViewportSize({ width: 390, height: 844 })
       await page.waitForTimeout(250)
       await page.evaluate(() => {
         const d = window.__FOLIO_ACROBAT_DEBUG__
-        d.callToLedge(2, 0.48)
+        d.nudgeDoll()
         d.step(0.55)
       })
       await page.screenshot({ path: path.join(screenshotDir, 'chat-acrobat-jinshi-mobile-390.png') })
@@ -311,7 +358,7 @@ async function run() {
 
     assert.equal(errors.length, 0, `Unexpected page errors: ${errors.join('\n')}`)
     console.log(
-      `PASS: In-Page Chat Acrobat E2E Maomao (jumps=${stats.stats.jumpsCompleted}, span=${stats.stats.maxVerticalSpanPx}px) + Jinshi (jumps=${jinshiStats.stats.jumpsCompleted}, theme=imperial-jinshi)`,
+      `PASS: In-Page Chat Acrobat E2E Maomao (jumps=${stats.stats.jumpsCompleted}, span=${stats.stats.maxVerticalSpanPx}px) + Jinshi (pendant=${jinshiStats.toys.dollAngle}, theme=imperial-jinshi)`,
     )
   } finally {
     await browser.close()

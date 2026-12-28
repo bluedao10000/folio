@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { CharacterCard, WorldOverview } from '@anime/shared/knowledge'
 import { imageUrl } from '../../lib/images'
 import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import { CharacterAvatar } from './character-avatar'
-import { buildCastIdMap } from './roleplay-cast'
+import { buildCastIdMap, matchesSceneName } from './roleplay-cast'
+import { publicRoleplayArt } from './episode-roleplay-context'
+import { resolveCompanionIdentity } from './companion/identity'
+import { ChatModes } from './chat-modes'
 import { overview } from './api'
 import { sceneCopy as copy, sceneReplies } from './scene-copy'
 import { Exploration } from './exploration'
@@ -45,13 +48,14 @@ export function scenePortrait(
 ) {
   if (!cast) return
   const slug = character && buildCastIdMap(cast, work).get(character)
+  if (character && !slug) return
   const matches = cast.filter(item => slug ? item.slug === slug : item.name === name)
-  if (matches.length === 1) return matches[0].portrait ?? undefined
+  if (matches.length === 1 && matchesSceneName(work, matches[0], name)) return matches[0].portrait ?? undefined
 }
 
 export type SceneStageContext = {
   headerRef: RefObject<HTMLDivElement | null>
-  cast: WorldOverview['characters'] | undefined
+  assetKey?: string
   readingHistory: boolean
   roleVisible: boolean
   keyboardOpen: boolean
@@ -64,13 +68,16 @@ type StageProps = {
   draft: string; busy: boolean; pending: ReturnType<typeof usePendingReply>; onDraft: (value: string) => void
   started: boolean; children: (portrait?: string, context?: SceneStageContext) => ReactNode; header: ReactNode; canSpeak: boolean
   preview?: boolean
+  fallbackCast?: WorldOverview['characters']
   profile?: CharacterCard
   companionActive?: boolean
 }
 
 export function SceneStage({ preview, profile, work, chapter, storage, embedded, character, name, label, identity, opening, prompt, readerStarters, invitationPrompt, share,
-  draft, busy, pending, onDraft, started, children, header, canSpeak, companionActive }: StageProps) {
-  const [world, setWorld] = useState(embedded)
+  draft, busy, pending, onDraft, started, children, header, canSpeak, companionActive, fallbackCast }: StageProps) {
+  const [loaded, setWorld] = useState<WorldOverview>()
+  const candidate = embedded ?? loaded
+  const world = candidate?.work.slug === work ? candidate : undefined
   const [failed, setFailed] = useState(false)
   const [attempt, reload] = useState(0)
   const [artFailed, setArtFailed] = useState(false)
@@ -96,8 +103,7 @@ export function SceneStage({ preview, profile, work, chapter, storage, embedded,
   const [expanded, expand] = useState(false)
   const [slow, setSlow] = useState(false)
   useEffect(() => {
-    if (profile) return
-    if (embedded) { setWorld(embedded); return }
+    if (profile || embedded) return
     let live = true
     setFailed(false)
     void overview({ data: work }).then(result => {
@@ -160,13 +166,24 @@ export function SceneStage({ preview, profile, work, chapter, storage, embedded,
     following.current = true
     setBelow(false)
   }
-  const episode = (world?.chapters ?? world?.storylines?.flatMap(row => row.chapters))?.find(item => item.slug === chapter)
-  const portrait = profile?.portrait ?? scenePortrait(world?.characters, character, name, work)
-  const art = (!preview && episode?.image) || world?.work.hero_asset_key
+  const chapters = useMemo(() => world?.chapters ?? world?.storylines?.flatMap(row => row.chapters) ?? [], [world])
+  const episode = chapters.find(item => item.slug === chapter)
+  // Only use this work’s verified cast. In particular the route can contain
+  // an Ops cast-* alias before the public catalogue has arrived.
+  const cast = world?.characters ?? fallbackCast
+  const actor = useMemo(() => {
+    const identity = resolveCompanionIdentity({ workSlug: work, sceneCharacter: character, cast })
+    const member = identity && cast?.find(item => item.slug === identity.canonicalSlug)
+    return member && matchesSceneName(work, member, name) ? identity : undefined
+  }, [work, character, cast, name])
+  const publicArt = useMemo(() => preview ? publicRoleplayArt(chapters) : undefined, [preview, chapters])
+  const rawPortrait = profile?.portrait ?? scenePortrait(cast, character, name, work)
+  const portrait = publicArt && !profile ? publicArt(rawPortrait) : rawPortrait
+  const hero = world?.work.hero_asset_key
+  const art = publicArt ? publicArt(hero) : episode?.image || hero
   const scene = label || episode?.title || name
   const options = sceneReplies(opening, prompt, readerStarters, invitationPrompt)
   const compact = (started || !!pending.message) && !expanded
-  const roleName = copy.role.replace('{name}', name)
   const selected = options.includes(draft)
   useEffect(() => {
     if (pending.message && !ask) latest()
@@ -184,12 +201,16 @@ export function SceneStage({ preview, profile, work, chapter, storage, embedded,
       if (!(error instanceof DOMException && error.name === 'AbortError')) await copyLink()
     }
   }
-  return <div className="scene-stage" data-preview={preview || undefined} data-compact={compact || undefined} data-embedded={!!embedded || undefined} ref={panel}>
-    {!profile && <aside className="scene-cover">
-      {art && !artFailed && imageUrl(art) && <ResponsiveArtwork reference={art} alt="" width={720} height={420} loading="eager"
-        sizes="(max-width: 760px) 94vw, 440px" onError={() => setArtFailed(true)}/>}
-      <div>{art && !artFailed && imageUrl(art) && <small>{copy.art}</small>}<h3>{scene}</h3>{!preview && <p>{episode?.intro}</p>}</div>
-    </aside>}
+  return <div className="scene-stage" data-acrobat-page="" data-actor={actor?.assetKey} data-profile={!!profile || undefined}
+    data-ask={ask || undefined} data-preview={preview || undefined} data-compact={compact || undefined} data-embedded={!!embedded || undefined} ref={panel}>
+    <aside className="scene-visual" hidden={ask}>
+      <div className="scene-room" data-acrobat-room=""/>
+      {!profile && <div className="scene-cover">
+        {art && !artFailed && imageUrl(art) && <ResponsiveArtwork reference={art} alt="" width={720} height={420} loading="eager"
+          sizes="(max-width: 850px) 94vw, 440px" onError={() => setArtFailed(true)}/>}
+        <div>{art && !artFailed && imageUrl(art) && <small>{copy.art}</small>}<h3>{scene}</h3>{!preview && <p>{episode?.intro}</p>}</div>
+      </div>}
+    </aside>
     <div className="scene-chat">
       <div className="scene-toolbar" ref={toolbar}>{header}
         {started && embedded && <button className="scene-expand" type="button" aria-expanded={!compact} onClick={() => expand(!expanded)}>{compact ? copy.expand : copy.collapse}</button>}
@@ -201,9 +222,8 @@ export function SceneStage({ preview, profile, work, chapter, storage, embedded,
           {copied && <span role="status">{copy.copied}</span>}
           <button type="button" onClick={() => dialog.current?.close()}>{copy.close}</button></dialog>}
       </div>
-      {!embedded && !profile && <div className="scene-switch" role="group" aria-label={scene}>
-        <button type="button" aria-pressed={!ask} onClick={() => switchMode(false)}>{roleName}</button>
-        <button type="button" aria-pressed={ask} onClick={() => switchMode(true)}>{copy.ask}</button>
+      {!embedded && !profile && <div className="scene-modes">
+        <strong>{scene}</strong><ChatModes name={name} ask={ask} choose={switchMode}/>
       </div>}
       <div hidden={ask} className="scene-role" data-companion-active={companionActive ? '1' : undefined} ref={role}>
         <div className="scene-start">
@@ -221,7 +241,7 @@ export function SceneStage({ preview, profile, work, chapter, storage, embedded,
               }}>{option}</button>)}
           </div>}
         </div>
-        {children(portrait, { headerRef: toolbar, cast: world?.characters, readingHistory: below, roleVisible: !ask, keyboardOpen })}
+        {children(portrait, { headerRef: toolbar, assetKey: actor?.assetKey, readingHistory: below, roleVisible: !ask, keyboardOpen })}
         {pending.message !== undefined && <div className="scene-pending" role="status">
           {pending.message && <p className="conversation-reader">{pending.message}</p>}
           {pending.checking ? '正在核对这次回复…' : slow ? '还在等待回应，可能需要几十秒。无需重复发送。' : copy.waiting}

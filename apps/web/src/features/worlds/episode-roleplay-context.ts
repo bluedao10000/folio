@@ -17,6 +17,22 @@ export type RoleplayWorkContext = {
   earlier: { episode: number; href: string }[]
 }
 
+export function publicRoleplayArt(chapters: readonly { image?: string | null }[]) {
+  // A public work can reuse a chapter still under a resized URL or a cast
+  // record. Compare the underlying image paths before showing the watch gate.
+  const chapterImages = new Set<string>()
+  for (const item of chapters) {
+    const src = typeof item.image === 'string' && imageUrl(item.image)
+    if (src) chapterImages.add(new URL(src).pathname)
+  }
+  function publicArt(reference: unknown) {
+    if (typeof reference !== 'string' || /(?:^|\/)(?:episode[-_]|episode-scenes\/|episodes\/|scenes\/)/i.test(reference)) return
+    const src = imageUrl(reference)
+    if (src && !chapterImages.has(new URL(src).pathname)) return src
+  }
+  return publicArt
+}
+
 export async function readRoleplayWorkContext(work: string, chapter: string, episode: number, signal?: AbortSignal): Promise<RoleplayWorkContext | undefined> {
   if (!roleplaySlug(work)) return
   const origin = typeof window === 'undefined' ? serverKnowledgeApiUrl() : window.location.origin
@@ -36,18 +52,7 @@ export async function readRoleplayWorkContext(work: string, chapter: string, epi
       if (item.episode === undefined || !Number.isSafeInteger(item.episode) || item.episode < 1 || item.episode >= episode || !roleplaySlug(item.slug)) continue
       if (item.href === roleplayChapterHref(work, item.slug)) earlier.set(item.episode, { episode: item.episode, href: item.href })
     }
-    // A public work can reuse a chapter still under a resized URL or a cast
-    // record. Compare the underlying image paths before showing the watch gate.
-    const chapterImages = new Set<string>()
-    for (const item of chapters) {
-      const src = typeof item.image === 'string' && imageUrl(item.image)
-      if (src) chapterImages.add(new URL(src).pathname)
-    }
-    function publicArt(reference: unknown) {
-      if (typeof reference !== 'string' || /(?:^|\/)(?:episode[-_]|episode-scenes\/|episodes\/|scenes\/)/i.test(reference)) return
-      const src = imageUrl(reference)
-      if (src && !chapterImages.has(new URL(src).pathname)) return src
-    }
+    const publicArt = publicRoleplayArt(chapters)
     const poster = publicArt(overview.work.hero_asset_key)
     const edition = typeof overview.work.edition_label === 'string' && overview.work.edition_label.trim()
       ? overview.work.edition_label.trim()

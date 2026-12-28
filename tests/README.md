@@ -65,6 +65,21 @@ npm run test:journey:ops
 
 Ops 自建临时 PostgreSQL，邮件、排期和第三方身份服务用本地 fixture。H5 在该场景中验证真实 BFF HTML；iOS 只验证接口数据。不得把它称为全平台真实用户端到端验收。完整慢回归仍可执行 `npm run check:all`。
 
+## 角色对话和舞台专项回归
+
+目标是从角色页、作品对话和指定分集进入同一角色时，只显示该角色的一个舞台。切换问答、展开或收起舞台、等待登录恢复时，读者的发言和未发送草稿都要留在对应会话里。普通分集旧链接应在作品对话中打开指定集和历史会话。
+
+在仓库根目录执行 `npm run check` 后运行以下专项。前两项使用本地构建和本地 HTTP 服务，后两项使用 Vite。浏览器沿用上文的 Chromium 配置。
+
+| 场景 | 命令 | 验收 |
+| --- | --- | --- |
+| ROOM-01 | `node apps/web/test/chat-acrobat-browser.mjs` | 小景和展开舞台均局限于聊天之外。猫猫追药籽，壬氏响应玉佩 |
+| ROOM-02 | `node apps/web/test/chat-companion-browser.mjs` | 验证别名、切人、旧请求晚到、收起、减动、静默、输入法、长对话、窄屏键盘、素材降级与停用。原悬浮层的文字避让用例改为检查局部舞台不相交、问 Folio 无画布 |
+| ROOM-03 | `node apps/web/test/episode-roleplay-browser.mjs` | 角色与分集入口、场次失效、游客登录恢复、草稿、超时及重试。延迟历史请求时不得先出现空白首轮输入框 |
+| ROOM-04 | `node apps/web/test/dynamic-suggestions-browser.mjs` | 问答话题与角色接话、迟到响应、换回答、静默、海报邀请和草稿保护 |
+
+这些专项使用固定回复。真实会话恢复与旧分集链接另由 `npm run test:journey:reader` 中的 `TestExplorationBrowserRestoresChapter` 覆盖。素材开关和回退见[角色指南](../docs/chat-companion-characters.md)。
+
 ## 失败证据与评审
 
 CI 即使失败也上传 `.local/quality/`、`.local/test-results/web-journeys/` 和 `apps/ops/.local/journeys/`，保留 7 天。报告包含实际场景和结果；浏览器失败附截图/trace。使用合成账号与临时凭据，不上传生产数据。

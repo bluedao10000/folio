@@ -1,7 +1,7 @@
 /* Full-Height Split Roleplay & Plot Discussion Stage */
 
 .episode-roleplay-page:has(.scene-stage) {
-  width: min(76rem, calc(100% - 2rem));
+  width: min(68rem, calc(100% - 2rem));
   max-width: none;
   margin: auto;
   padding: 0 0 14px;
@@ -34,7 +34,7 @@
   padding: 10px 0 12px;
 }
 
-.episode-roleplay-heading-bar > :is(h1, h2) {
+.episode-roleplay-page .episode-roleplay-heading-bar > :is(h1, h2) {
   font: 600 15.5px / 1.4 var(--font);
   color: var(--text);
   margin: 0;
@@ -85,7 +85,7 @@
   display: grid;
   grid-template-columns: minmax(270px, 34%) minmax(0, 1fr);
   gap: clamp(16px, 2.6vw, 28px);
-  height: clamp(26rem, calc(var(--scene-height, 100dvh) - 8.25rem), 56rem);
+  height: clamp(26rem, calc(var(--scene-height, 100dvh) - 164px), 660px);
   min-width: 0;
   color: var(--text);
 }
@@ -94,7 +94,7 @@
   display: none !important;
 }
 
-.scene-stage :is(button, a),
+.scene-stage :is(button, a):where(:not(.folio-acrobat-pill)),
 .wc-fan-dock .wc-fan-input button.ui-btn {
   min-height: 44px;
   min-width: 44px;
@@ -102,7 +102,7 @@
   white-space: normal;
 }
 
-.scene-stage button {
+.scene-stage button:where(:not(.folio-acrobat-pill)) {
   font: inherit;
   color: inherit;
   background: none;
@@ -319,35 +319,6 @@
   margin-right: 10px;
   color: var(--green);
   font-size: 13px;
-}
-
-/* Segmented Role / Plot Switch */
-.scene-switch {
-  flex: none;
-  display: flex;
-  margin: 0 16px 10px;
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--pill);
-  background: color-mix(in srgb, var(--page) 70%, var(--surface));
-  gap: 4px;
-  font-size: 13.5px;
-}
-
-.scene-switch button {
-  flex: 1;
-  min-height: 36px;
-  border-radius: var(--pill);
-  color: var(--muted);
-  font-weight: 500;
-  transition: background-color 160ms ease, color 160ms ease;
-}
-
-.scene-switch button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent) 18%, var(--raised));
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-  font-weight: 650;
-  color: var(--accent);
 }
 
 /* Scrollable Conversation Pane */
@@ -691,9 +662,6 @@
     font-size: 12.5px;
   }
 
-  .scene-switch {
-    margin: 0 0 6px;
-  }
 
   .scene-role {
     padding-inline: 2px;
@@ -739,14 +707,8 @@
     display: none;
   }
 
-  .scene-stage {
-    display: block;
-    height: auto;
-  }
-
-  .scene-chat {
-    min-height: 260px;
-    height: calc(var(--scene-height, 100dvh) - 3.5rem);
+  .scene-stage:not([data-embedded]) {
+    height: max(190px, calc(var(--scene-height, 100dvh) - 138px));
   }
 
   .scene-stage .scene-expand {
@@ -768,10 +730,6 @@
     border-color: var(--accent-line);
   }
 
-  .scene-switch button:enabled:hover:not([aria-pressed="true"]) {
-    color: var(--text);
-    background-color: var(--hover);
-  }
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { usesBase, styleLabels, type Asset, type Pack, type PackChange } from "@/src/contracts/ops-types";
 import { channelLabels, imageAssets, mediaPath, packName, previewLink, safeLink } from "./ops-data";
 import { PackImage } from "./PackImage";
+import { MentionCopy } from "./MentionCopy";
 import { PackActions, PackBadge } from "./PackActions";
 
 interface Picture { src: string; label: string }
@@ -98,7 +99,8 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
   const body = useRef<HTMLParagraphElement>(null);
   const [selected, setSelected] = useState<{ packId: string; text: string }>();
   const [picture, setPicture] = useState<Picture>();
-  const [copied, setCopied] = useState<{ url: string; ok: boolean }>();
+  const copyRequest = useRef(0);
+  const [copied, setCopied] = useState<{ text: string; ok: boolean }>();
   const link = safeLink(pack?.link.targetUrl);
   const preview = previewLink(pack?.link.targetUrl);
 
@@ -116,14 +118,16 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
     return () => document.removeEventListener("selectionchange", trackSelection);
   }, [copy?.copyBody, copy?.copyTitle, pack?.id, snapshot]);
 
-  async function copyLink() {
-    if (!link) return;
+  async function copyText(text?: string) {
+    const request = ++copyRequest.current;
+    setCopied(undefined);
+    if (!text) return;
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(link);
-      setCopied({ url: link, ok: true });
-    } catch {
-      setCopied({ url: link, ok: false });
-    }
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch { /* Show a manual copy fallback for the active request. */ }
+    if (request === copyRequest.current) setCopied({ text, ok });
   }
 
   if (!pack) return (
@@ -174,6 +178,9 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
               <h3 className="ops-section-label">发布文案</h3>
               <strong ref={title}>{copy.copyTitle}</strong>
               <p className="ops-copy-text" ref={body}>{copy.copyBody}</p>
+              {!snapshot && (pack.status === "DRAFT" || pack.status === "APPROVED") && copy.copyTitle && copy.copyBody &&
+                <MentionCopy key={pack.id + ":" + pack.version} pack={pack} title={copy.copyTitle}
+                  body={copy.copyBody} copied={copied} onCopy={copyText} />}
             </>}
             {selection && (
               <button className="ops-selection-action" type="button" onPointerDown={(event) => event.preventDefault()}
@@ -185,10 +192,10 @@ export function StudioPane({ pack, running, working, snapshot, onEdit, onPolish,
               <div className="ops-link-row">
                 <LinkIcon width={15} height={15} aria-hidden="true" />
                 <a href={preview} title="内部试聊不计入推广数据" target="_blank" rel="noreferrer">内部试聊 <OpenNewWindow width={12} height={12} /></a>
-                <button type="button" className="ops-button ops-secondary ops-small-button" data-testid="copy-link" onClick={copyLink}>复制推广链接</button>
+                <button type="button" className="ops-button ops-secondary ops-small-button" data-testid="copy-link" onClick={() => copyText(link)}>复制推广链接</button>
               </div>
             )}
-            {link && copied?.url === link && <p className="ops-canvas-notice" role="status">
+            {link && copied?.text === link && <p className="ops-canvas-notice" role="status">
               {copied.ok ? "推广链接已复制" : <>剪贴板不可用，请手动复制推广链接
                 <input readOnly aria-label="推广链接" value={link} onFocus={event => event.currentTarget.select()} /></>}
             </p>}

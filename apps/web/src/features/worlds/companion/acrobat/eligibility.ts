@@ -9,16 +9,14 @@ import { getAcrobatTheme } from './themes'
 export function isAcrobatStageEnabled(assetKey: string): boolean {
   if (typeof window === 'undefined') return false
   const theme = getAcrobatTheme(assetKey)
-  if (!theme || !theme.productionReady) return false
+  if (theme && !theme.productionReady) return false
   const cfg = readCompanionFeatureConfig()
   if (!isCompanionAllowed(assetKey, cfg)) return false
-  if (cfg.source === 'test-override' || cfg.playgroundScene !== null) return false
   if (isLoopbackHost()) {
     try {
       const params = new URLSearchParams(window.location.search)
       const q = params.get('acrobat')
       if (q === '0' || q === 'false') return false
-      if (params.has('companionScene') || params.get('companionPlayground') === '0') return false
     } catch {}
   }
   return true

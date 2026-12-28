@@ -87,6 +87,11 @@ export function hasSceneCredit(work: string, slug: string) {
   return credits.some(rule => rule.work === work && rule.slug === slug)
 }
 
+export function matchesSceneName(work: string, person: Pick<CharacterCard, 'slug' | 'name'>, name: string) {
+  return person.name === name || credits.some(rule => rule.work === work && rule.slug === person.slug &&
+    rule.name === person.name && rule.credit === name)
+}
+
 /**
  * Shared cast ID resolver used by both roleplay entry routing and chat companion identity.
  * Maps unambiguous canonical slugs and Ops `cast-<sha256[:12]>` aliases back to canonical slugs.

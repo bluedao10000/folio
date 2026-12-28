@@ -1,19 +1,26 @@
-/* The episode overlay uses the viewport. A character page can provide its own stage. */
+/* Navigation, composition and reading are never covered by the stage. */
+[data-acrobat-room] {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  touch-action: manipulation;
+  container-type: inline-size;
+}
 
 .folio-acrobat-canvas {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  z-index: 38;
+  z-index: 1;
   pointer-events: none;
   display: block;
 }
 
 .folio-acrobat-bar {
-  position: fixed;
-  top: calc(8px + env(safe-area-inset-top, 0px));
+  position: absolute;
+  top: 7px;
   right: 8px;
-  max-width: calc(100vw - 16px);
-  z-index: 42;
+  max-width: calc(100% - 16px);
+  z-index: 2;
   display: inline-flex;
   align-items: center;
   transition: opacity 180ms ease;
@@ -31,7 +38,7 @@
   align-items: center;
   justify-content: center;
   min-height: 30px;
-  padding: 0 8px;
+  padding: 0 7px;
   border-radius: 999px;
   border: 1px solid rgba(216, 180, 116, 0.28);
   background: rgba(244, 229, 200, 0.1);
@@ -58,12 +65,6 @@
   color: #eef9e7;
 }
 
-.folio-acrobat-pill-quiet {
-  color: rgba(246, 234, 212, 0.76);
-  background: transparent;
-  border-color: rgba(216, 180, 116, 0.16);
-}
-
 .folio-acrobat-flower-badge {
   display: inline-flex;
   align-items: center;
@@ -73,25 +74,9 @@
   color: #f3c49d;
 }
 
-[data-acrobat-room] {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  touch-action: manipulation;
-}
-
-[data-acrobat-room] .folio-acrobat-canvas {
-  position: absolute;
-  z-index: 1;
-}
-
-[data-acrobat-room] .folio-acrobat-bar {
-  position: absolute;
-  z-index: 2;
-  top: 7px;
-  right: 8px;
-  background: rgba(19, 39, 35, 0.88);
-  border-color: rgba(229, 197, 138, 0.46);
+[data-acrobat-state='hidden'] .folio-acrobat-bar {
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .folio-acrobat-bar:is([data-scrolling='true'], [data-reading='true']):not([data-expanded='true']):not(:has(:focus-visible)) {
@@ -112,11 +97,11 @@
 .folio-acrobat-extra {
   display: none;
   position: absolute;
-  top: calc(100% + 5px);
+  top: calc(100% + 3px);
   right: 0;
-  grid-template-columns: repeat(2, auto);
-  gap: 6px;
-  padding: 7px;
+  grid-template-columns: repeat(3, auto);
+  gap: 3px;
+  padding: 5px;
   border: 1px solid rgba(229, 197, 138, 0.42);
   border-radius: 16px;
   background: rgba(18, 35, 32, 0.96);
@@ -127,22 +112,16 @@
   display: grid;
 }
 
-/* Keep the full set of controls only on wide, full-viewport stages. */
-@media (min-width: 681px) {
-  body > .folio-acrobat-bar {
-    top: 66px;
-    right: 16px;
-    gap: 5px;
-    padding: 5px 8px;
+.folio-acrobat-scale { display: none }
+@container (max-width: 344px) {
+  .folio-acrobat-bar {
+    top: 4px;
+    right: 4px;
+    gap: 2px;
   }
-
-  body > .folio-acrobat-bar .folio-acrobat-more {
-    display: none;
-  }
-
-  body > .folio-acrobat-bar[data-expanded] .folio-acrobat-extra {
-    display: contents;
-  }
+  .folio-acrobat-pill { padding-inline: 5px; }
+  .folio-acrobat-size { display: none }
+  .folio-acrobat-scale { display: block }
 }
 
 @media (prefers-reduced-motion: reduce) {

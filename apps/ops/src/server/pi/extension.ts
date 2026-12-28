@@ -62,10 +62,14 @@ function businessTool<K extends ToolName>(
           if (name === "folio_get_episode_hooks") {
             throw new OpsError("缺少有效的作品或章节标识，请先用 @ 选择剧集");
           }
+          if (name === "generate_creative_meme" || name === "edit_creative_meme") {
+            throw new OpsError("请检查封面参数和参考图，图片提示词和编辑指令中不可包含 @ 账号");
+          }
           if (name === "render_slide2_chat") {
             const fields = parsed.error.issues.map(issue => issue.path[0]);
-            if (fields.includes("title")) throw new OpsError("标题须为一行且最多 20 字，请只修订标题并重试图 2");
-            if (fields.includes("copyBody")) throw new OpsError("正文须为1 至 4 句且最多 90 字，不含深链。文末可另附最多 5 个 #话题，用空格分隔。请只修订配文并重试图 2");
+            if (fields.includes("hookPrompt") || fields.includes("followUp")) throw new OpsError("首问最多 600 字，续问最多 40 字，均不含 @ 账号。请检查问题并重试图 2");
+            if (fields.includes("title")) throw new OpsError("标题须为一行且最多 20 字，不含 @ 账号。请只修订标题并重试图 2");
+            if (fields.includes("copyBody")) throw new OpsError("正文须为 1 至 4 句且最多 90 字，不含深链或 @ 账号。文末可另附最多 5 个 #话题，用空格分隔。请只修订配文并重试图 2");
           }
           throw new OpsError("工具参数无效，请检查范围和必填字段");
         }
@@ -83,7 +87,10 @@ export const folioOpsExtension = (turn: CampaignTurn): ExtensionFactory => pi =>
   pi.registerTool(businessTool(turn, "folio_get_episode_hooks",
     "读取当集人物、剧情钩子、冲突、开场问题和可选海报参考图。使用真实的作品和章节标识。",
     (input, signal) => turn.getHooks(input, signal),
-    async hooks => ({ ...hooks, coverReferences: await turn.referenceChoices(hooks.workSlug) })));
+    async hooks => {
+      const [coverReferences, topicHints] = await Promise.all([turn.referenceChoices(hooks.workSlug), turn.topicHints(hooks)]);
+      return { ...hooks, coverReferences, topicHints };
+    }));
   pi.registerTool(businessTool(turn, "generate_creative_meme",
     "先读剧情。original、scene、free 使用无字竖图，系统处理参考图与排版，勿传 referenceImages。其他构图用双引号标出最多18字标题，需要时可选历史封面。成功后调用 render_slide2_chat 保存草稿。",
     (input, signal) => turn.generate(input, signal)));
@@ -91,7 +98,7 @@ export const folioOpsExtension = (turn: CampaignTurn): ExtensionFactory => pi =>
     "使用本轮选定的模型生态和构图精修当前封面，保存为派生草稿。assetId 用当前包图 1 的 UUID。original、scene、free 由系统提供底图与参考。其他模式当前封面自动作为首张图，仅在需要时从 coverReferences 选最多 3 个其他 assetId 填入 referenceImages。",
     (input, signal) => turn.edit(input, signal)));
   pi.registerTool(businessTool(turn, "render_slide2_chat",
-    "把新海报、真实角色试聊、配文和独立追踪深链保存为草稿。使用已读取的角色。followUp 只接首问的同一处细节，没有合适的就省略。标题写出本集人名和具体事件或物件，单行不超过 20 字，正文1 至 4 句且不超过 90 字。文末可另附最多 5 个用空格分隔的 #话题。",
+    "把新海报、真实角色试聊、配文和独立追踪深链保存为草稿。使用已读取的角色。followUp 只接首问的同一处细节，没有合适的就省略。标题用本集人名和具体细节留悬念，单行不超过 20 字。正文用反差或轻吐槽引出一个开放问题，不揭底。1 至 4 句且不超过 90 字。优先从 topicHints 选相关 #话题，最多 5 个。不要写 @ 账号。",
     (input, signal) => turn.render(input, signal)));
   pi.registerTool(businessTool(turn, "manage_packs",
     "query 按作品、状态、构图、渠道等条件查图文包。insights 查询真实转化漏斗。preview 需要编辑明确要求定稿、登记发布或归档，返回待确认方案。登记发布需要选中图文包并提供实际帖子链接。查询全部记录可用空对象筛选。",

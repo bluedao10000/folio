@@ -25,7 +25,7 @@ const {
   dispatchCompanionIntent,
   stepCompanionState,
 } = await vite.ssrLoadModule('/src/features/worlds/companion/scheduler.ts')
-const { matchCompanionTurn, decideCompanionIntent } = await vite.ssrLoadModule('/src/features/worlds/companion/turn-adapter.ts')
+const { matchCompanionTurn, decideCompanionIntent, shouldStayQuiet } = await vite.ssrLoadModule('/src/features/worlds/companion/turn-adapter.ts')
 const { CompanionConversationTracker } = await vite.ssrLoadModule('/src/features/worlds/companion/controller.ts')
 const { ExplorationSignalAdapter } = await vite.ssrLoadModule('/src/features/worlds/companion/exploration-signals.ts')
 const {
@@ -138,6 +138,15 @@ test('production registry only registers real production packs and allowlist def
   validateCompanionPackConfig(maomaoPkg, maomaoAtlas, 'apothecary-diaries-s3-2026/maomao')
   validateCompanionPackConfig(mockPkg, mockAtlas, 'apothecary-diaries-s3-2026/jinshi')
   assert.throws(() => validateCompanionPackConfig(maomaoPkg, maomaoAtlas, 'wrong-work/maomao'))
+})
+
+test('reject an incomplete reaction config before the first delivered chat reply can crash the room', () => {
+  for (const key of ['intentMap', 'moodMap', 'fallback']) {
+    for (const value of [undefined, null, []]) {
+      const invalid = { ...maomaoPkg, [key]: value }
+      assert.throws(() => validateCompanionPackConfig(invalid, maomaoAtlas, 'apothecary-diaries-s3-2026/maomao'), /reaction config/)
+    }
+  }
 })
 
 test('generalized scheduler runs Maomao 24f and non-Maomao 10f packs without hardcoded action names', () => {
@@ -300,6 +309,11 @@ test('turn matching rejects stale retry sessions and strictly verifies speak and
 })
 
 test('context-aware intent decision handles same question under different priors, negations, and mood guards', () => {
+  assert.equal(shouldStayQuiet('你先别说话，陪我一会。'), true)
+  assert.equal(shouldStayQuiet('哎，先安静一会。', '点点头。'), true)
+  assert.equal(shouldStayQuiet('想看看吗？'), false)
+  assert.equal(shouldStayQuiet('想看看吗？', '……'), true)
+  assert.equal(shouldStayQuiet('想看看吗？', '凑近瞧了瞧。'), false)
   // Same question "你想看看吗" after "我找到了稀有种子" + warm curious reply -> curious_step
   const curious = decideCompanionIntent({
     turn: { id: 't2', text: '你想看看吗', answer: '稀有种子？快拿来看看是什么品种。', cue: '眼睛一亮凑近半步', mode: 'acting', mood: 'warm' },
@@ -358,6 +372,14 @@ test('context-aware intent decision handles same question under different priors
     atlas: mockAtlas,
   })
   assert.notEqual(rollUnsupported.intent, 'playful_tumble')
+  const walkOnly = decideCompanionIntent({
+    turn: { id: 'no-roll', answer: '好吧，就这一次。', mode: 'acting', mood: 'warm' },
+    userText: '打个滚看看？',
+    priorTurns: [],
+    pkg: { ...maomaoPkg, intentMap: { ...maomaoPkg.intentMap, playful_tumble: { action: 'walk' } } },
+    atlas: maomaoAtlas,
+  })
+  assert.equal(walkOnly.intent, 'idle_rest')
 
   // Explicit invitation + refusal -> NOT playful_tumble
   const rollRefused = decideCompanionIntent({

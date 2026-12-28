@@ -26,7 +26,7 @@ const defaultSystem = `你是 Folio 时光的视觉与内容搭档，懂二次�
 const actionDirectives: Record<Action, string> = {
   pack: "制作新包，顺序调用 folio_get_episode_hooks、generate_creative_meme、render_slide2_chat。生成图 2 时一并提交标题和正文。每一步等上一步成功后再调用。",
   edit: "只修订当前焦点包的图 1。请用 edit_creative_meme，编辑要求写入 editInstruction。",
-  polish: "按编辑要求把选中文字改得更灵动、有钩子，贴合二次元社区同好的口吻，去掉 AI 总结腔与采访腔。保留其余原文，替换后完整标题单行最多 20 字，正文最多 90 字（1 至 4 句），文末可另附最多 5 个用空格分隔的 #话题。只输出可替换选中文字的纯文本。",
+  polish: "按编辑要求润色选中文字。只取原文里一个能核实的细节，删去剧透和情节流水账。标题保留人名和细节，正文可写观众情绪、轻吐槽或反差，用具体的开放问题接话。保留其余原文和相关话题，不写 @ 账号。替换后完整标题单行最多 20 字，正文最多 90 字（1 至 4 句），文末可另附最多 5 个用空格分隔的 #话题。只输出可替换选中文字的纯文本。",
   records: "使用 manage_packs。查询用 query。遇到明确的状态变更请求，从编辑指令提取目标和筛选范围，用 preview。编辑提到已知作品时，用 workSlug 筛选。缺少必要范围时请编辑补充。",
   insights: "用 manage_packs 的 insights 查询已发布图文包。按工具返回的推荐和门槛做同渠道比较，样本不足时不选优。访问按推广包和访客会话去重，两轮代表对话深度，认领包含已有账号。不能据此推算次日留存或新增注册。",
   publish: "用 manage_packs 的 preview 给当前焦点包生成 PUBLISHED 待确认计划。使用编辑提交的外部帖子链接。",
@@ -92,7 +92,7 @@ async function messageFor(turn: CampaignTurn) {
   ].join("\n") : actionDirectives[action];
   const regenerate = request.regenerate
     ? "为当前焦点包重新制作完整草稿。必须使用源包的作品、章节、角色、场景、试聊问题和渠道。以本轮所选模型重新创作封面。" : undefined;
-  const referenceWork = source?.workSlug ?? episode?.workSlug;
+  const referenceWork = action === "edit" ? source?.workSlug : episode?.workSlug ?? source?.workSlug;
   const coverReferences = referenceWork && (action === "edit" || (action === "chat" && request.mode === "studio"))
     ? await turn.referenceChoices(referenceWork) : undefined;
   const context = JSON.stringify({

@@ -168,14 +168,6 @@ async function exercise(page: Page) {
   for (const key of ["chapter", "roleCharacter", "roleScene", "latestRevision", "prompt"]) {
     assert.equal(qa.searchParams.get(key), link.searchParams.get(key));
   }
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
-      async writeText(value: string) { document.body.dataset.copiedLink = value; },
-    } });
-  });
-  await get("copy-link").click();
-  assert.equal(await page.locator("body").getAttribute("data-copied-link"), pack.link.targetUrl);
-  await page.evaluate(() => { Reflect.deleteProperty(navigator, "clipboard"); delete document.body.dataset.copiedLink; });
   for (const image of pack.assets.filter(a => a.mediaUrl)) {
     const bytes = await (await page.request.get(origin + image.mediaUrl)).body();
     const w = bytes.readUInt32BE(16), h = bytes.readUInt32BE(20);
@@ -214,6 +206,56 @@ async function exercise(page: Page) {
     } else await get("lightbox-close").click();
     await viewer.waitFor({ state: "hidden" });
   }
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      async writeText(value: string) { document.body.dataset.copiedLink = value; },
+    } });
+  });
+  await get("copy-link").click();
+  assert.equal(await page.locator("body").getAttribute("data-copied-link"), pack.link.targetUrl);
+  assert.match(copy.copyBody, /？ #药屋少女的呢喃 #猫猫 #追番$/u);
+  assert.doesNotMatch(copy.copyBody, /北方|虫灾|[@＠]/u);
+  const mention = get("pack-canvas").locator(".ops-mention");
+  await mention.locator("summary").click();
+  const profile = mention.getByLabel("账号主页链接");
+  const account = mention.getByLabel("小红书 账号名");
+  const consent = mention.getByRole("checkbox", { name: /核对主页.*药屋/ });
+  const copyMention = mention.getByRole("button", { name: "复制含 @ 的文案" });
+  await account.fill("@示例创作者");
+  await profile.fill("https://space.bilibili.com/123456");
+  assert(await consent.isDisabled());
+  await profile.fill("https://www.xiaohongshu.com/user/profile/testaccount?source=test");
+  assert(await copyMention.isDisabled());
+  await consent.check();
+  await account.fill("@测试创作者");
+  assert(await copyMention.isDisabled());
+  await consent.check();
+  await copyMention.click();
+  assert.equal(await page.locator("body").getAttribute("data-copied-link"),
+    copy.copyTitle + "\n\n" + copy.copyBody + "\n@测试创作者");
+  assert.equal(await get("pack-canvas").getByText("推广链接已复制").count(), 0);
+  await capture("studio-mention");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "画布", exact: true }).click();
+  if (!(await profile.isVisible())) await mention.locator("summary").click();
+  await mention.getByLabel("账号主页链接").scrollIntoViewIfNeeded();
+  await capture("mobile-mention");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      async writeText() { throw new Error("clipboard denied"); },
+    } });
+  });
+  await copyMention.click();
+  const fallback = mention.getByLabel("请手动复制含 @ 的文案");
+  assert.equal(await fallback.inputValue(), copy.copyTitle + "\n\n" + copy.copyBody + "\n@测试创作者");
+  await profile.fill("https://www.xiaohongshu.com/user/profile/another");
+  assert(!(await consent.isChecked()));
+  assert(await copyMention.isDisabled());
+  assert.equal(await fallback.count(), 0);
+  await page.setViewportSize({ width: 1440, height: 950 });
+  if (await profile.isVisible()) await mention.locator("summary").click();
+  assert.deepEqual((await readBrief()).packs[0], pack);
+  await page.evaluate(() => { Reflect.deleteProperty(navigator, "clipboard"); delete document.body.dataset.copiedLink; });
   // Export directly from the new draft, before any status change.
   const downloaded = page.waitForEvent("download");
   await get("draft-export").click();
@@ -225,6 +267,8 @@ async function exercise(page: Page) {
   for (const name of ["01-引流梗图.png", "02-站内试聊.png", "发布文案.txt", "试聊链接.txt", pack.link.targetUrl]) {
     assert(zip.includes(Buffer.from(name)));
   }
+  assert(zip.includes(Buffer.from(copy.copyBody)));
+  assert(!zip.includes(Buffer.from("@测试创作者")));
   assert.equal((await readBrief()).packs[0].status, "DRAFT");
   await save("finalize-pack");
   assert.equal((await readBrief()).packs[0].status, "APPROVED");

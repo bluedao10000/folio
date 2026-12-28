@@ -70,7 +70,7 @@ export interface CompanionIntentDecision {
 }
 
 const SILENCE_ONLY_RE = /^[\s.。…·\-—~～!?！？,，、]*$/
-const QUIET_REQUEST_RE = /(别打滚|不要打滚|别翻滚|不要翻滚|别闹|安静点|安静一下|先安静|别动|严肃点|正经点|说正经的|别开玩笑)/
+const QUIET_REQUEST_RE = /(?:别|不要|不许|不用|禁止|先不|请勿)(?:再|继续|跟我)?(?:说话|开口|出声|吭声|讲话|聊天|打滚|翻滚|闹|动|开玩笑)|安静(?:点|一下|一会)|(?:请|先|保持)安静|严肃点|正经点|说正经的/
 const DISTRESS_RE = /(难过|伤心|哭|流泪|委屈|嘲笑|欺负|孤单|害怕|崩溃|痛苦|焦虑|失眠|被骂|讨厌我|笑话我|冷落|受伤|心烦|压抑|低落|纸条.*嘲|嘲笑.*纸条|心情不好|很累|撑不住)/
 const COMFORT_RE = /(别难过|别怕|没事的|会好起来|别理他们|别放在心上|我陪着你|陪你坐一会儿|辛苦了|先歇会儿|不必在意那些人|委屈你了|别哭)/
 const PLAYFUL_INVITE_RE = /(打个滚|打滚|翻个跟头|翻跟头|翻个滚|滚一个|滚一圈|来个翻滚)/
@@ -79,8 +79,10 @@ const PLAYFUL_REFUSAL_RE = /(才不|不要|不行|没空|别闹|正经|拒绝|�
 const PLAYFUL_AGREE_RE = /(好吧|行吧|那就|看好了|只此一次|就一次|来一个|滚给你|翻一个|顺势|蜷身|打了个滚|翻了过去|滚了一圈|接招|既然你想看|陪你闹)/
 const CURIOSITY_APPROACH_RE = /(看看|瞧瞧|给我看|拿来看看|让我看看|凑近|凑过来|探头|走近|靠近|过来|稀奇|稀有|什么品种|什么药|什么草|有意思|好奇|仔细看看|眼睛一亮|拿来|给我瞧|研究|闻闻)/
 
-function isSilenceReply(answer: string): boolean {
-  return SILENCE_ONLY_RE.test(answer.trim())
+/** Omit lastAnswer while sending. A delivered empty or punctuation-only reply is silence. */
+export function shouldStayQuiet(userText: string, lastAnswer?: string): boolean {
+  return QUIET_REQUEST_RE.test(userText) || DISTRESS_RE.test(userText) ||
+    (lastAnswer !== undefined && (SILENCE_ONLY_RE.test(lastAnswer) || DISTRESS_RE.test(lastAnswer)))
 }
 
 /**
@@ -113,13 +115,13 @@ export function decideCompanionIntent(params: {
     .join(' ')
 
   // 1. Silence, explicit quiet request, or sad/distressed context
-  if (!answer || isSilenceReply(answer)) {
+  if (SILENCE_ONLY_RE.test(answer)) {
     return { intent: 'quiet_companion', reason: '回复仅含省略号/沉默，保持安静陪伴' }
   }
   if (QUIET_REQUEST_RE.test(userText)) {
     return { intent: 'quiet_companion', reason: '读者请求安静或停止玩闹，收住动作' }
   }
-  if (DISTRESS_RE.test(userText) || DISTRESS_RE.test(priorText) || DISTRESS_RE.test(combinedReply)) {
+  if (shouldStayQuiet(userText, answer) || DISTRESS_RE.test(priorText) || DISTRESS_RE.test(cue)) {
     return { intent: 'quiet_companion', reason: '检测到难过/受挫/严肃前情，保持安静陪伴' }
   }
 
@@ -132,6 +134,7 @@ export function decideCompanionIntent(params: {
     const packSupportsTumble =
       Boolean(tumbleMapping?.action) &&
       tumbleMapping!.action !== pkg.defaultAction &&
+      pkg.actions[tumbleMapping!.action]?.tag === 'roll' &&
       isActionPlayable(pkg, tumbleMapping!.action, available, disabledActions)
 
     if (moodCompatible && agreed && packSupportsTumble) {

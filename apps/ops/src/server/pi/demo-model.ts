@@ -7,6 +7,7 @@ import type { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import type { EpisodeRef, Hooks, ToolInputs, ToolName } from "../../contracts/ops-types";
 import { demoLedger, externalPostUrl, requestsPublication, type Action } from "./actions";
 import type { CampaignTurn } from "./campaign";
+import { campaignTopics } from "./campaign-copy";
 import { demoEpisodes } from "./fixtures";
 import { uuid } from "./validation";
 
@@ -58,13 +59,14 @@ async function reply(turn: CampaignTurn, step: number): Promise<string | ToolCal
       const prior = source?.assets.find(asset => asset.slot === "slide_1_meme")?.promptUsed;
       const variation = !request.regenerate ? "" : prior?.includes("青蓝逆光") ? "金紫撞色，" : "青蓝逆光，";
       const angle=request.layout==="magazine" ? 1 : request.layout==="subtitle" ? 2 : 0;
-      const title = angle === 1 ? (cowboy ? "卡特琳娜进门先找出口" : "鱼刚换完，又夸发簪？") :
+      const title = angle === 1 ? (cowboy ? "卡特琳娜进门先找出口？" : "猫猫想摘，陆孙偏夸发簪？") :
         angle === 2 ? (cowboy ? "卡特琳娜找退路，他找买家" : "陆孙偏夸猫猫想摘的发簪") :
-        cowboy ? "卡特琳娜进门先看退路" : "陆孙越是殷勤，猫猫越不敢动筷";
-      const body = angle === 1 ? (cowboy ? "倒回去看她进门那一眼，买家哪有出口要紧。" : "鱼脍刚换好，陆孙又夸起发簪。这顿饭我光顾着看猫猫的反应了。") :
-        angle === 2 ? (cowboy ? "他盘算着卖货，她盘算着怎么带他走。再看一眼那扇门，突然笑不出来了。" : "猫猫正愁这套发饰什么时候能卸，陆孙偏挑发簪夸。也太会挑了吧。") : cowboy
-        ? "一个进门找买家，一个进门找出口。图 2 她这句回得可真够快的。"
-        : "我还在看鱼脍，猫猫已经盯上换鱼的人了。翻到图 2，换你接她这句。";
+        cowboy ? "卡特琳娜这一眼，谁还顾得上买家" : "陆孙越是殷勤，我越替猫猫捏把汗";
+      const body = angle === 1 ? (cowboy ? "本来只顾着看他找买家，倒回去才注意到她在看门。你第一眼看的是哪儿？" : "她想卸发饰，他偏夸发簪。陆孙也太会挑了，换你怎么接这句夸奖？") :
+        angle === 2 ? (cowboy ? "他忙着找买家，她先看出口。我怎么跟着紧张起来了？换你会先提醒谁？" : "全桌那么多东西，陆孙偏偏夸了猫猫想摘的发簪。谁来替她回一句？") : cowboy
+        ? "买家还没找着，我已经跟着卡特琳娜看了三遍门口。那一眼让你想到了什么？"
+        : "陆孙换个鱼脍，我怎么比猫猫还紧张。换你坐她旁边，会悄悄提醒她什么？";
+      const tags = campaignTopics(episode, turn.channel, []).fallback.join(" ");
       if (step === 0) return toolCall("folio_get_episode_hooks", { workSlug, chapterSlug });
       if (step === 1) return toolCall("generate_creative_meme", {
         aspectRatio: "3:4",
@@ -74,7 +76,7 @@ async function reply(turn: CampaignTurn, step: number): Promise<string | ToolCal
           : '3:4 斜切漫画分镜，猫猫一脸嫌弃地扶住发簪，陆孙含笑端起鱼脍，漆器朱红与烛光冷暖对撞，手写粗体大字“陆孙为何给猫猫换鱼脍？”。'),
       });
       if (step === 2) return toolCall("render_slide2_chat", {
-        workSlug, chapterSlug, characterSlug, hookPrompt: request.regenerate && source ? source.hookPrompt : question, title, copyBody: body,
+        workSlug, chapterSlug, characterSlug, hookPrompt: request.regenerate && source ? source.hookPrompt : question, title, copyBody: body + " " + tags,
         followUp: cowboy ? "那买家还没谈拢，你先往门口走吗？" : "陆孙换鱼这么快，你想问问他吗？",
       });
       return "演示双图包已备好。右侧可查看封面、角色试聊和配文。";
@@ -94,16 +96,17 @@ async function reply(turn: CampaignTurn, step: number): Promise<string | ToolCal
       const copy = source?.assets.find(asset => asset.slot === "social_copy");
       const cowboy = source?.workSlug === "cowboy-bebop-tv";
       if (selected === copy?.copyTitle) {
-        return cowboy ? "卡特琳娜一进酒吧，为什么先找出口？" : "陆孙刚开口，猫猫先看谁没动筷";
+        return cowboy ? "卡特琳娜一进酒吧，为什么先找出口？" : "陆孙夸发簪，换你怎么替猫猫接？";
       }
       if (selected === copy?.copyBody) {
-        return cowboy
-          ? "阿西莫夫进门就找买家，卡特琳娜先扫了一眼出口。这笔生意结束后，他们还能一起走吗？"
-          : "陆孙换过鱼脍，又问起猫猫头上的发簪。北方虫灾的话刚落，谁先放下了筷子？";
+        const tags = selected.includes("#") ? " " + selected.slice(selected.indexOf("#")) : "";
+        return (cowboy
+          ? "阿西莫夫盯着买家，我和卡特琳娜只顾看门口。你会给她留条什么退路？"
+          : "别人看陆孙换鱼脍，我光顾着替猫猫捏把汗。你会怎么问他？") + tags;
       }
       const ending = selected.trim().match(/[。？！，；、.!?]$/u)?.[0] ?? "";
       return cowboy ? `他盯着买家，她已经在盘算怎么退出酒吧${ending}`
-        : `陆孙话音刚落，猫猫先看了看满桌谁没动筷${ending}`;
+        : `全桌那么多好东西，陆孙偏挑发簪夸${ending}`;
     }
     case "publish": {
       const url = externalPostUrl(instruction);

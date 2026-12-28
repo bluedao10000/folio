@@ -21,7 +21,7 @@ export const Route = createFileRoute('/work/$work/$kind/$slug')({
           const world = await overview({ data: data.work })
           const chapter = readableChapters(world).find(item => item.slug === data.slug)
           if (!chapter || world.work.slug !== data.work) throw notFound()
-          return { kind: 'chat' as const, work: world.work, chapter }
+          return { kind: 'chat' as const, world, chapter }
         }
         return { kind: 'chapter' as const, targeted: deps.roleplay, ...data }
       }

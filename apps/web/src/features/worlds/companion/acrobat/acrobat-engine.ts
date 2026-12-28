@@ -16,9 +16,9 @@ import type {
   AcrobatTrayState,
 } from './types'
 import { MAOMAO_APOTHECARY_THEME, type AcrobatCharacterTheme } from './themes'
+import type { PerformanceIntent } from '../types'
 
 const BASE_GRAVITY = 1700
-const JUMP_GRAVITY = 2050
 const SEED_RADIUS = 17
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -79,7 +79,15 @@ export class ChatAcrobatEngine {
   room = false
   scaleM = 1
   get rollDuration(): number { return this.room ? 0.72 : 0.96 }
-  private pendingReaction: 'listen' | 'roll' | 'seed' | null = null
+  get kind() { return this.theme.kind }
+  private get speed() {
+    return this.small ? this.theme.locomotion.maxSpeedMobile : this.theme.locomotion.maxSpeedDesktop
+  }
+  private get canRoll() { return this.kind === 'apothecary' && this.rollAvailable }
+  private rollAvailable = true
+  private conversationQuiet = false
+  private pendingReaction: 'listen' | 'roll' | 'seed' | 'approach' | 'sleeve' | 'pendant' | null = null
+  private pace: { from: number; to: number; start: number; duration: number; gesture: boolean; retreat: boolean } | null = null
   private aimedToss = false
   trayHalfW = 58
   T = 0
@@ -157,8 +165,8 @@ export class ChatAcrobatEngine {
   }) {
     this.rng = new SeededRng(options.seed ?? 20261227)
     this.calm = Boolean(options.reducedMotion)
-    this.showToys = options.showToys ?? true
     this.theme = options.theme ?? MAOMAO_APOTHECARY_THEME
+    this.showToys = this.kind !== 'basic' && (options.showToys ?? true)
     this.callbacks = options.callbacks ?? {}
     this.buildLedges(options.viewport)
     this.resetWorld()
@@ -237,6 +245,10 @@ export class ChatAcrobatEngine {
     this.actor.settle = 0
     this.actor.vx = 0
     this.actor.vy = 0
+    this.pace = null
+    this.actor.call = 0
+    this.actor.dare = null
+    this.stopPlay()
 
     this.setTray((this.tray.x / Math.max(1, oldW)) * this.W, this.tray.base)
     this.seed.x = clamp((this.seed.x / Math.max(1, oldW)) * this.W, SEED_RADIUS, this.W - SEED_RADIUS)
@@ -255,6 +267,7 @@ export class ChatAcrobatEngine {
     const l1 = this.ledges[1]
     this.tray = { x: 0, y: 0, base: 0, soft: true, flipT: -5, bump: -5 }
     this.pendingReaction = null
+    this.pace = null
     this.aimedToss = false
     this.setTray(this.W * (this.room ? 0.61 : 0.74), 0)
 
@@ -276,18 +289,23 @@ export class ChatAcrobatEngine {
     }
 
     if (this.room) {
-      this.seed.x = l2.a + 20
-      this.seed.y = l2.y - SEED_RADIUS
+      // The palace room opens on a flowering peony. Only the apothecary
+      // plays the toss-and-catch game on the shelves.
+      this.seed.flower = this.kind === 'imperial'
+      this.seed.x = this.seed.flower ? this.tray.x : l2.a + 20
+      this.seed.y = (this.seed.flower ? this.tray.y : l2.y) - SEED_RADIUS
       this.seed.vx = this.seed.vy = 0
-      this.seed.floor = 2
+      this.seed.floor = this.seed.flower ? 99 : 2
     }
-    const startX = this.room ? this.bounds(1)[1] : clamp(l1.b - 48, ...this.bounds(1))
+    const base = this.kind === 'apothecary' ? 1 : 0
+    const startX = base === 0 ? this.W * (this.kind === 'basic' ? 0.5 : 0.34)
+      : this.room ? this.bounds(1)[1] : clamp(l1.b - 48, ...this.bounds(1))
     this.actor = {
       x: startX,
-      y: l1.y,
+      y: this.ledges[base].y,
       vx: 0,
       vy: 0,
-      base: 1,
+      base,
       face: 1,
       mode: 'watch',
       learn: 0,
@@ -296,7 +314,7 @@ export class ChatAcrobatEngine {
       call: 0,
       callAt: -5,
       tx: startX,
-      tk: 1,
+      tk: base,
       stun: 0,
       react: -9,
       lastTap: -9,
@@ -313,13 +331,14 @@ export class ChatAcrobatEngine {
       stride: 0,
       cycle: 0,
       pass: false,
-      text: this.theme.lines.debut,
+      text: this.conversationQuiet || this.calm ? ''
+        : this.room ? (this.theme.lines.roomDebut ?? this.theme.lines.debut) : this.theme.lines.debut,
       until: this.T + 2.6,
       thought: this.T + 5,
     }
-    this.visitedLedges.add(1)
-    this.minVisitedY = Math.min(this.minVisitedY, l1.y)
-    this.maxVisitedY = Math.max(this.maxVisitedY, l1.y)
+    this.visitedLedges.add(base)
+    this.minVisitedY = Math.min(this.minVisitedY, this.actor.y)
+    this.maxVisitedY = Math.max(this.maxVisitedY, this.actor.y)
 
     this.toys = {
       lampLit: true,
@@ -341,7 +360,7 @@ export class ChatAcrobatEngine {
     }
     this.syncToyPositions()
 
-    this.moth = this.calm || this.room ? null : { x: this.W * 0.56, y: Math.max(120, this.H * 0.32), k: 2 }
+    this.moth = this.calm || this.room || this.kind === 'basic' ? null : { x: this.W * 0.56, y: Math.max(120, this.H * 0.32), k: 2 }
     this.flight = null
     this.plan = null
     this.particles = []
@@ -371,20 +390,54 @@ export class ChatAcrobatEngine {
     }
   }
 
+  setRollAvailable(value: boolean): void {
+    this.rollAvailable = value
+    if (!value) {
+      if (this.pendingReaction === 'roll') this.pendingReaction = null
+      this.actor.tumble = null
+    }
+  }
+
+  setConversationQuiet(value: boolean): void {
+    this.conversationQuiet = value
+    if (value) this.settleActor()
+  }
+
+  private settleActor(): void {
+    // A response may arrive between pointerdown and pointerup. Cancel any
+    // held prop before a late release can throw a seed or change tray settings.
+    if (this.grip) this.pointerUp(0, 0, true)
+    this.pendingReaction = null
+    this.pace = null
+    this.stopPlay()
+    const a = this.actor
+    a.text = ''
+    a.until = this.T
+    a.tumble = a.coil = a.dare = a.skid = null
+    a.call = 0
+    a.running = a.moving = false
+    a.react = this.interestedAt = this.guardedAt = -9
+    if (!a.jump) a.vx = 0
+    a.mode = 'quiet'
+    this.moth = this.flight = null
+    this.particles = []
+    this.petals = []
+    this.trail = []
+  }
+
   setReducedMotion(value: boolean): void {
     this.calm = value
-    if (value) {
-      this.pendingReaction = null
-      this.moth = null
-      this.flight = null
-      this.particles = []
-      this.trail = []
-    }
+    if (value) this.settleActor()
   }
 
   setQuietTyping(value: boolean): void {
     this.quietTyping = value
-    if (!value || this.calm || this.pendingReaction) return
+    if (!value || this.calm || this.conversationQuiet || this.pendingReaction) return
+    if (this.kind !== 'apothecary') {
+      this.pace = null
+      if (!this.actor.jump) this.actor.vx = 0
+      return
+    }
     if (this.room) {
       this.stopPlay()
       this.actor.dare = null
@@ -397,7 +450,7 @@ export class ChatAcrobatEngine {
   }
 
   setShowToys(value: boolean): void {
-    this.showToys = value
+    this.showToys = this.kind !== 'basic' && value
     this.callbacks.onStateChange?.()
   }
 
@@ -416,6 +469,7 @@ export class ChatAcrobatEngine {
   }
 
   say(text: string, duration = 1.8): void {
+    if (this.conversationQuiet || this.calm) return
     this.actor.text = text
     this.actor.until = this.T + duration
   }
@@ -427,11 +481,12 @@ export class ChatAcrobatEngine {
   }
 
   private pitch(hz: number, dur = 0.12, toHz = hz * 0.6, vol = 0.05): void {
+    if (this.conversationQuiet || this.calm) return
     this.callbacks.onSound?.(hz, dur, toHz, vol)
   }
 
   private burst(x: number, y: number, n: number, color: string, speed = 150): void {
-    if (this.calm) return
+    if (this.calm || this.conversationQuiet) return
     for (let i = 0; i < n; i++) {
       const a = this.rng.range(0, Math.PI * 2)
       const v = this.rng.range(22, speed)
@@ -461,31 +516,97 @@ export class ChatAcrobatEngine {
   // ---- Chat-driven lively reactions (no separate page needed!) ----
 
   onChatMessageSent(): void {
-    if (this.calm) return
+    if (this.calm || this.conversationQuiet) return
     this.notifyPlayerAction()
     this.pendingReaction = 'listen'
     const lines = this.theme.lines.chatSent
     this.say(lines[Math.floor(this.rng.next() * lines.length)], 1.25)
   }
 
-  onChatReplyArrived(mood?: string): void {
-    if (this.calm) return
+  onChatReplyArrived(mood?: string, intent?: PerformanceIntent): void {
+    if (intent === 'quiet_companion' || mood === 'silent') {
+      this.setConversationQuiet(true)
+      return
+    }
+    if (this.calm || this.conversationQuiet) return
     this.notifyPlayerAction()
     const lines = this.theme.lines
     this.actor.next = this.T + 1.8
     this.actor.call = 0
     this.actor.react = this.T
-    if (mood === 'warm') {
-      this.say(lines.chatReplyWarm, 1.9)
+    if (this.canRoll && (intent === 'playful_tumble' || (!intent && mood === 'warm' && this.seed.flower))) {
+      this.say(intent ? lines.doubleTapRoll : lines.chatReplyWarm, 1.9)
       this.pendingReaction = 'roll'
       if (this.seed.flower) this.loosePetals()
-    } else if (mood === 'flustered') {
+    } else if (intent === 'curious_step') {
+      this.pendingReaction = 'approach'
+      this.say(lines.chatReplyWarm, 1.6)
+    } else if (intent === 'bashful_react' || (!intent && mood === 'flustered')) {
+      if (this.kind === 'imperial') this.pendingReaction = 'sleeve'
       this.say(lines.chatReplyBashful, 1.8)
     } else if (mood === 'sharp' || mood === 'guarded') {
       this.guardedAt = this.T
       this.say(lines.chatReplyDry, 1.6)
+    } else if (mood === 'warm') {
+      // Stay close without interrupting a comforting answer.
+      if (this.kind === 'imperial') this.actor.face = this.actor.x < this.W / 2 ? 1 : -1
+      else this.guardedAt = this.T
+      if (!intent) this.say(lines.chatReplyWarm, 1.9)
+      else this.actor.until = this.T
     } else {
+      if (intent === 'idle_rest') this.guardedAt = this.T
       this.say(lines.chatReply[Math.floor(this.rng.next() * lines.chatReply.length)], 1.65)
+    }
+  }
+
+  // A measured step on the current ledge, with a pause before Jinshi turns.
+  private startPace(target: number, action?: 'listen' | 'approach' | 'sleeve' | 'pendant'): void {
+    const a = this.actor
+    const [lo, hi] = this.paceBounds()
+    const to = clamp(target, lo, hi)
+    const gesture = action === 'sleeve'
+    const step = action && this.theme.locomotion.responseStep
+    const duration = step === 'sidestep' ? 0.23 : Math.max(0.35, 1.5 * Math.abs(to - a.x) / this.speed)
+    const start = this.T + (this.kind === 'imperial' ? 0.17 : 0)
+    this.pace = { from: a.x, to, start, duration, gesture, retreat: step === 'hesitate' }
+    a.react = -9
+    a.vx = 0
+    const hold = step === 'sidestep' ? 1.7 : gesture ? 1.25 : 1.05
+    a.next = start + duration + hold
+  }
+
+  private paceBounds(): [number, number] {
+    const a = this.actor
+    const [lo, hi] = this.bounds(a.base)
+    if (this.kind === 'basic' || this.tray.base !== a.base) return [lo, hi]
+    const gap = this.trayHalfW + 26 * this.scaleM
+    const left = this.tray.x - gap
+    const right = this.tray.x + gap
+    if (left > lo && (a.x < this.tray.x || right >= hi)) return [lo, left]
+    return right < hi ? [right, hi] : [lo, hi]
+  }
+
+  private stepPace(dt: number): void {
+    const p = this.pace!
+    const a = this.actor
+    const u = clamp((this.T - p.start) / p.duration, 0, 1)
+    const x = p.from + (p.to - p.from) * u * u * (3 - 2 * u)
+    a.vx = (x - a.x) / dt
+    a.x = x
+    if (Math.abs(a.vx) > 1) a.face = a.vx > 0 ? 1 : -1
+    if (u < 1) return
+    if (p.retreat) {
+      // Keep the return inside the same cancellable movement, including its pause.
+      this.pace = { ...p, from: p.to, to: p.from, start: this.T + 0.24, retreat: false }
+      a.vx = 0
+      a.next = this.pace.start + p.duration + 1.05
+      return
+    }
+    this.pace = null
+    a.vx = 0
+    if (p.gesture) {
+      a.face = p.to < p.from ? 1 : -1
+      a.react = this.T
     }
   }
 
@@ -497,6 +618,23 @@ export class ChatAcrobatEngine {
     const a = this.actor
     a.call = 0
     a.mode = 'play'
+    if (action === 'approach' || action === 'sleeve' || action === 'pendant' ||
+        (action === 'listen' && this.kind !== 'apothecary')) {
+      const [lo, hi] = this.paceBounds()
+      const dir = a.x - lo > hi - a.x ? -1 : 1
+      const style = this.theme.locomotion.responseStep
+      if (style === 'pause' && action === 'listen') {
+        a.vx = 0
+        a.face = dir > 0 ? -1 : 1
+        a.react = this.guardedAt = this.T
+        a.next = this.T + 2
+        return
+      }
+      const step = Math.min((style === 'pause' ? 14 : 42) * this.scaleM, (hi - lo) * 0.55)
+      const target = action === 'pendant' ? this.toys.dollX + 38 : a.x + dir * step
+      this.startPace(target, action)
+      return
+    }
     if (action === 'roll') {
       const [lo, hi] = this.bounds(a.base)
       const dir = hi - a.x > a.x - lo ? 1 : -1
@@ -522,6 +660,8 @@ export class ChatAcrobatEngine {
 
   private notifyPlayerAction(): void {
     this.pendingReaction = null
+    if (this.pace) this.actor.vx = 0
+    this.pace = null
     this.interestedAt = -9
     this.guardedAt = -9
     this.actor.dare = null
@@ -546,7 +686,12 @@ export class ChatAcrobatEngine {
   }
 
   tossSeed(): void {
-    if (this.grip) return
+    if (this.grip || this.kind === 'basic' || this.conversationQuiet || this.calm) return
+    if (this.kind === 'imperial' && this.room) {
+      this.loosePetals()
+      this.say(this.theme.lines.bloom)
+      return
+    }
     this.notifyPlayerAction()
     const wasFlower = this.seed.flower
     this.seed.flower = false
@@ -561,7 +706,7 @@ export class ChatAcrobatEngine {
       const vx = (this.tray.x - x) * 0.12 / (1 - Math.exp(-0.12 * flight))
       this.releaseSeed(x, y, vx, vy)
       this.aimedToss = true
-      if (!this.calm) this.pendingReaction = 'seed'
+      if (!this.calm && this.kind === 'apothecary') this.pendingReaction = 'seed'
     } else {
       const vx = (this.W * 0.5 - x) * 0.65 + this.rng.range(-180, 180)
       const vy = -Math.min(1040, Math.sqrt(2 * BASE_GRAVITY * Math.max(120, y - this.H * 0.14)))
@@ -581,6 +726,7 @@ export class ChatAcrobatEngine {
   }
 
   flipTray(): void {
+    if (this.kind === 'basic' || (this.kind === 'imperial' && this.room)) return
     this.notifyPlayerAction()
     if (this.seed.flower) this.tossSeed()
     this.tray.soft = !this.tray.soft
@@ -596,11 +742,12 @@ export class ChatAcrobatEngine {
   }
 
   callToPoint(x: number, k: number): void {
+    if (!this.ledges[k] || (this.kind === 'basic' && k !== 0)) return
     this.notifyPlayerAction()
     const [lo, hi] = this.bounds(k)
     this.actor.tx = clamp(x, lo, hi)
     this.actor.tk = k
-    this.actor.call = this.T + Math.max(2.3, Math.abs(this.actor.tx - this.actor.x) / (this.small ? 345 : 465) + 1.8)
+    this.actor.call = this.T + Math.max(2.3, Math.abs(this.actor.tx - this.actor.x) / this.speed + 1.8)
     if (this.actor.coil) this.actor.coil = null
     this.actor.react = -9
     this.actor.callAt = this.T
@@ -613,6 +760,7 @@ export class ChatAcrobatEngine {
   }
 
   tease(direct = false): void {
+    if (this.calm || this.conversationQuiet) return
     const found = this.hiding()
     const invited = Boolean(this.plan?.waiting)
     this.notifyPlayerAction()
@@ -652,7 +800,17 @@ export class ChatAcrobatEngine {
     this.actor.mode = 'play'
     this.burst(this.actor.x, this.actor.y - 74, 9, '#ffae85', 130)
 
-    if (!this.calm && this.T - this.actor.lastTap < 1.6 && roomForRoll >= (this.room ? 10 : 35 * this.scaleM)) {
+    const repeated = this.T - this.actor.lastTap < 1.6
+    if (this.kind !== 'apothecary') {
+      const sleeve = repeated && this.kind === 'imperial'
+      this.actor.lastTap = repeated ? -9 : this.T
+      this.actor.react = this.T
+      this.actor.next = this.T + 1.25
+      if (sleeve) this.pendingReaction = 'sleeve'
+      else if (repeated && this.theme.locomotion.responseStep) this.pendingReaction = 'listen'
+      else if (this.kind === 'imperial') this.guardedAt = this.T
+      this.say(sleeve ? this.theme.lines.doubleTapRoll : this.theme.lines.teaseGrounded, 1.5)
+    } else if (this.canRoll && repeated && roomForRoll >= (this.room ? 10 : 35 * this.scaleM)) {
       this.familiarTapCount += 1
       this.startRoll(dx, Math.min(82 * this.scaleM, roomForRoll))
       this.actor.lastTap = -9
@@ -729,10 +887,17 @@ export class ChatAcrobatEngine {
   }
 
   nudgeDoll(): void {
+    if (!this.showToys || this.calm || this.conversationQuiet) return
+    const pendant = this.kind === 'imperial'
+    if (pendant) {
+      this.notifyPlayerAction()
+      this.pendingReaction = 'pendant'
+      if (this.seed.flower) this.loosePetals()
+    }
     this.toys.dollAngVel += (this.rng.chance(0.5) ? 1 : -1) * 3.4
     this.burst(this.toys.dollX, this.toys.dollY, 7, '#ffcf7d', 85)
-    this.pitch(420, 0.1, 300, 0.04)
-    if (this.toys.lampLit) {
+    this.pitch(pendant ? 1030 : 420, pendant ? 0.21 : 0.1, pendant ? 890 : 300, 0.04)
+    if (pendant || this.toys.lampLit) {
       this.say(this.theme.lines.dollNudge, 1.6)
     }
   }
@@ -740,9 +905,11 @@ export class ChatAcrobatEngine {
   // ---- Hit testing & pointer interaction ----
 
   hitTest(x: number, y: number): AcrobatHitTarget | null {
+    if (this.calm || this.conversationQuiet) return null
     const h = this.hiding()
-    if (this.room && Math.abs(x - this.actor.x) < 30 * this.scaleM &&
+    if ((this.room || this.kind === 'basic') && Math.abs(x - this.actor.x) < 30 * this.scaleM &&
         y > this.actor.y - 91 * this.scaleM && y < this.actor.y) return { kind: 'cat' }
+    if (this.kind === 'basic') return null
     if (h) {
       const lx = this.actor.x + this.lookOutOffset(h)
       if (Math.abs(x - lx) < 46 && y > this.actor.y - 118 && y < this.actor.y + 8) {
@@ -753,7 +920,7 @@ export class ChatAcrobatEngine {
       return { kind: 'seed' }
     }
     if (Math.abs(x - this.tray.x) < this.trayHalfW + 8 && Math.abs(y - this.tray.y - 6) < 26) {
-      return { kind: 'tray' }
+      return { kind: this.kind === 'imperial' && this.room ? 'seed' : 'tray' }
     }
     if (this.moth && Math.hypot(this.moth.x - x, this.moth.y - y) < 30) {
       return { kind: 'moth' }
@@ -920,9 +1087,11 @@ export class ChatAcrobatEngine {
 
   private simulateSubstep(dt: number): void {
     this.T += dt
-    this.stepToys(dt)
-    this.stepSeed(dt)
-    this.stepSenses(dt)
+    if (this.kind !== 'basic') {
+      this.stepToys(dt)
+      this.stepSeed(dt)
+      this.stepSenses(dt)
+    }
 
     const hide = this.hiding()
     if (hide && hide.look !== undefined && hide.want !== undefined) {
@@ -1011,12 +1180,16 @@ export class ChatAcrobatEngine {
   }
 
   private bloomSeed(): void {
+    this.seed.flower = true
+    this.seed.vx = 0
+    if (this.conversationQuiet || this.calm) {
+      this.seed.open = -9
+      return
+    }
     this.stopPlay(0.6)
     this.hideAt = this.T + this.rng.range(1.4, 3.8)
-    this.seed.flower = true
     this.seed.open = this.T
     this.flowers += 1
-    this.seed.vx = 0
     this.burst(this.seed.x, this.seed.y, this.room ? 14 : 32, '#ffae95', 240)
     this.burst(this.seed.x, this.seed.y, this.room ? 9 : 16, '#fff6a3', 180)
     this.loosePetals()
@@ -1125,12 +1298,13 @@ export class ChatAcrobatEngine {
       }
     }
 
-    if (!this.calm && Math.hypot(b.vx, b.vy) > 160) {
+    if (!this.calm && !this.conversationQuiet && Math.hypot(b.vx, b.vy) > 160) {
       this.trail.push({ x: b.x, y: b.y, t: this.T })
     }
   }
 
   private checkSeedShock(): void {
+    if (this.kind !== 'apothecary' || this.conversationQuiet || this.calm) return
     const b = this.seed
     const a = this.actor
     if (b.floor < 0 || b.floor === 99 || b.floor !== a.base || Math.abs(a.x - b.x) > 124 || this.T < b.lock || this.grip?.kind === 'seed' || a.mode === 'quiet' || b.flower) {
@@ -1192,8 +1366,9 @@ export class ChatAcrobatEngine {
     const arc = dy === 0 ? Math.min(78, 45 + Math.abs(dx) * 0.28) : dy > 0 ? 58 : Math.min(118, this.H * 0.14)
     const clearance = Math.min(a.y, this.ledges[c.k].y) - (48 + 109 * this.scaleM)
     const rise = this.room ? Math.min(arc, Math.max(4, clearance)) : arc
-    const v = Math.sqrt(2 * JUMP_GRAVITY * (Math.max(0, -dy) + rise))
-    const t = (v + Math.sqrt(Math.max(0, v * v + 2 * JUMP_GRAVITY * dy))) / JUMP_GRAVITY
+    const gravity = this.theme.locomotion.jumpGravity
+    const v = Math.sqrt(2 * gravity * (Math.max(0, -dy) + rise))
+    const t = (v + Math.sqrt(Math.max(0, v * v + 2 * gravity * dy))) / gravity
     a.jump = { x: c.end, k: c.k, t, startX: a.x, startY: a.y, v, age: 0 }
     a.coil = null
     a.vx = dx / t
@@ -1235,8 +1410,9 @@ export class ChatAcrobatEngine {
       j.age = Math.min(j.age + dt, j.t)
       const t = j.age
       a.x = j.startX + a.vx * t
-      a.y = j.startY - j.v * t + 0.5 * JUMP_GRAVITY * t * t
-      a.vy = -j.v + JUMP_GRAVITY * t
+      const gravity = this.theme.locomotion.jumpGravity
+      a.y = j.startY - j.v * t + 0.5 * gravity * t * t
+      a.vy = -j.v + gravity * t
       if (t >= j.t) {
         a.base = j.k
         a.y = this.ledges[j.k].y
@@ -1307,6 +1483,7 @@ export class ChatAcrobatEngine {
   }
 
   private loosePetals(): void {
+    if (this.conversationQuiet || this.calm) return
     for (let i = 0; i < (this.room ? 7 : 11); i++) {
       this.petals.push({
         x: this.tray.x,
@@ -1342,7 +1519,7 @@ export class ChatAcrobatEngine {
     }
 
     // Step butterfly flight
-    if (this.calm) {
+    if (this.calm || this.conversationQuiet) {
       this.moth = null
       this.flight = null
       return
@@ -1428,7 +1605,7 @@ export class ChatAcrobatEngine {
         const l = this.ledges[k]
         const side: 1 | -1 = k === 1 ? 1 : -1
         const hideX = k === 1 ? l.a + 32 : l.b - 32
-        const weight = (1.8 + this.missCount * 0.7) * (this.lastHideLedge === k ? 0.3 : 1)
+        const weight = this.theme.locomotion.hideWeight * (11 + this.missCount * 4) * (this.lastHideLedge === k ? 0.3 : 1)
         offer('hide', weight, 6.5, 5.8, { k, x: hideX, side })
       }
     }
@@ -1449,8 +1626,8 @@ export class ChatAcrobatEngine {
     const l = this.ledges[a.base]
     const dir: 1 | -1 = l.b - a.x > a.x - l.a ? 1 : -1
     const space = dir > 0 ? l.b - a.x : a.x - l.a
-    if (space > 96) {
-      offer('roll', 0.9 + fresh * 1.6, 7.5, 1.05, { dir, space })
+    if (this.canRoll && space > 96) {
+      offer('roll', this.theme.locomotion.rollWeight * (6 + fresh * 11), 7.5, 1.05, { dir, space })
     }
 
     if (this.moth && a.base === this.moth.k && nearMoth && space > 125) {
@@ -1673,7 +1850,7 @@ export class ChatAcrobatEngine {
 
   private stepActor(dt: number): void {
     const a = this.actor
-    if (this.advanceMotion(dt) || this.calm) return
+    if (this.advanceMotion(dt) || this.calm || this.conversationQuiet) return
 
     if (a.dare && this.T >= a.dare.at) {
       const q = a.dare
@@ -1703,6 +1880,21 @@ export class ChatAcrobatEngine {
 
     if (this.pendingReaction) {
       this.playReaction()
+      return
+    }
+    if (this.pace) {
+      this.stepPace(dt)
+      return
+    }
+    if (this.kind !== 'apothecary' && this.T >= a.call) {
+      // Stay clear of the reader and the props. Only an explicit ledge call
+      // moves the courtier off his current footing. Other packs stay grounded.
+      if (this.T >= a.next && !this.quietTyping) {
+        const [lo, hi] = this.paceBounds()
+        const dir = a.x > (lo + hi) / 2 ? -1 : 1
+        this.startPace(clamp(a.x + dir * this.rng.range(36, 92) * this.scaleM, lo, hi))
+        a.next += this.rng.range(2.8, 5.8)
+      }
       return
     }
     if (this.room && this.quietTyping && this.T >= a.next && this.T >= a.call) {
@@ -1770,7 +1962,7 @@ export class ChatAcrobatEngine {
     const cautious = !task && !called && !heldSeed && a.learn >= 2 && this.seed.floor >= 0 && !inTray && dist < 190
     const mode = task ? 'roam' : called ? 'play' : heldSeed ? 'look' : inTray ? 'watch' : cautious ? 'quiet' : 'chase'
     const l = this.ledges[a.base]
-    const speed = this.small ? 345 : 465
+    const speed = this.speed
     let stop = task?.stop ?? (called ? 10 : heldSeed ? 90 : inTray ? 105 : cautious ? 48 : 38)
 
     // Cross-ledge vaulting! (exact 2-bound wide gap logic from `别跑，它会听见.html`)

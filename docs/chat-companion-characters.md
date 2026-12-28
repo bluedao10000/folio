@@ -1,6 +1,6 @@
 # 国内 H5 聊天伴随角色 · 新增角色指南与覆盖表
 
-Ops 的伴随角色页可以按作品核对最近三集的公开试聊入口。素材清单和分集场景分别维护。只有作品、角色和已播分集都能匹配时，核对结果才会显示试聊链接。下方历史表只记录本地注册表基线，实际素材以已发布清单为准。
+Ops 的伴随角色页可以按作品核对最近三集的公开试聊入口。素材清单和分集场景分别维护。只有作品、角色和已播分集都能匹配时，核对结果才会显示试聊链接。实际可用素材以发布清单和当前构建的允许列表为准。
 
 分集编辑器提供三份可选草稿，分别对应《药屋少女的呢喃》第 12 集的壬氏、《黑暗召唤师》第 12 集的罗尼和《乱马》第 10 集的早乙女乱马。加入草稿后请核对本集出处、角色口吻及已有场景。保存草稿不会自动发布。《乱马》第三季的“良牙”可匹配目录中的“响良牙”，其他作品不套用这个别名。
 
@@ -19,9 +19,9 @@ Ops 的伴随角色页可以按作品核对最近三集的公开试聊入口。�
 
 在根目录运行 `node tools/sync-cast-credits.mjs` 更新 H5、Ops 和 iOS 的独立构建副本，再运行 `node tools/sync-cast-credits.mjs --check` 验证一致性。将源表和生成结果一起提交。已发布的客户端需要更新后才能读取新规则。
 
-## 一、新增一个角色的操作步骤（零聊天组件/调度器改动）
+## 一、接入角色素材
 
-新增第三个及后续角色只需准备素材包并在注册表加一行动态导入，**无需修改 `episode-roleplay.tsx`、`scene-stage.tsx`、`work-chat.tsx`、调度器或对话模型**：
+常规新增角色走第四节的 Ops 审核与 CDN 分发流程。以下步骤只用于维护随 Web 构建打包的内置素材。
 
 1. **确认线上已发布角色身份**
    - 核对目标作品 `workSlug` 与 `world.characters` 中的标准 `canonicalCharacterSlug`（Ops 发布的 `cast-<sha256[:12]>` 会通过 `roleplay-cast.ts` 自动映射回标准 slug）。
@@ -30,7 +30,7 @@ Ops 的伴随角色页可以按作品核对最近三集的公开试聊入口。�
    - 创建 `apps/web/src/features/worlds/companion/packs/<workSlug>/<canonicalCharacterSlug>/`，放入 4 个文件：
      - `atlas.png`：8-bit RGBA 透明精灵图集（禁止放进 `apps/web/public`，禁止使用 `/characters/...` 绝对路径）。
      - `atlas.json`：Aseprite JSON（`frames[]`、`meta.size`、`meta.frameTags[]`）。
-     - `fallback.png`：8-bit RGBA 透明静态备用图（用于图集失败、软键盘收起与降级显示）。
+     - `fallback.png`：8-bit RGBA 透明静态备用图（用于图集加载失败时的降级显示）。
      - `character.json`：配置 `schemaVersion: 1`、`workId`、`characterId`、`assetVersion`、`baseFacing`、`defaultAction`、`display`（含 `standingHeightPx` 与 `footPadPx`）、`actions`、`intentMap`、`moodMap`、`fallback`。新包**只强制要求有效的 `defaultAction`**，支持任意动作名、帧数、无眨眼待机、无行走原地出场。
    - 新增同目录入口 `index.ts`：静态导入 `character.json` / `atlas.json`，并用 Vite `?url` 导入 `atlas.png?url` 与 `fallback.png?url`（确保构建后以扁平带哈希的 `/assets/*.png` 产物输出，兼容 `deploy/activate-site.sh`）。
 3. **注册懒加载入口**
@@ -47,30 +47,27 @@ Ops 的伴随角色页可以按作品核对最近三集的公开试聊入口。�
 
 ---
 
-## 二、角色覆盖表（2026-12-25 基线核对）
+## 二、入口与动作
 
-| 作品 Slug | 角色 | 标准 Slug / Ops 别名 | 线上公开角色入口 | 正式素材包 | 当前状态与缺口 |
-| --- | --- | --- | --- | --- | --- |
-| `apothecary-diaries-s3-2026` | 猫猫 | `maomao` / `cast-941326814856` | 已发布（第 9 集 `maomao`；第 10/11/12 集 `cast-941326814856`） | 已注册（24 帧 `idle/walk/shy/roll`，`2026.12.25-v1`） | **已接入**（默认关闭，白名单可控） |
-| `apothecary-diaries-s3-2026` | 壬氏 | `jinshi` / `cast-a2bb4d05cccf` | **未发布**（第 9–12 集公开 status 均未返回壬氏） | **缺失**（无真实图集与静态备用图） | **待补入口与真实素材**（仅本地测试夹具验证通用播放器，未写入正式注册表） |
-| `apothecary-diaries-s3-2026` | 赵迂 | `chou-u` / `cast-551cd3a18668` | 未发布 | 无包（保留作为第三种降级对照） | 自动维持原聊天头像与布局，不占空白条 |
+角色页在已播场次中查找最近可用的一场。分集链接保持原集、角色、修订和场景约束。普通分集问答和无可聊场次的普通分集入口都使用作品对话，保留本集和指定会话。失效的指定角色链接提供恢复选项。点「问 Folio」暂停舞台，切回角色时保留草稿。
 
----
+[SceneStage](../apps/web/src/features/worlds/scene-stage.tsx) 提供局部舞台，只有本作品角色表验证通过的标识才能选择素材。展开、收起和改尺寸都在同一聊天页完成。聊天、滚动和文字选择不经过舞台的指针处理器。
 
-## 三、开关、用户偏好与回退办法
+| 已有素材 | 互动与验收重点 |
+| --- | --- |
+| 猫猫 | 追药籽、开花、翻滚。只有具备相应动作标签的包才使用翻滚帧 |
+| 壬氏 | 拨玉佩、看牡丹、缓步回应。检查远端 16 帧与内置 24 帧两种版本 |
+| 寿子、罗尼、早乙女乱马 | 分别试用停步、靠近再退、快速侧步。复用基础包，待人工确认表现 |
+| 其他通过审核的角色 | 使用通用互动。缺动作时使用待机帧，无包时保留聊天与头像 |
 
-- **默认状态**：功能默认关闭（`VITE_CHAT_COMPANION_ENABLED` 未设置或为 `false`）。关闭时不下载任何角色包 chunk 或 PNG、不启动 `requestAnimationFrame` 时钟、不占布局高度。
-- **正式环境开关（构建时开关，需重新构建并发布）**：
-  - `VITE_CHAT_COMPANION_ENABLED=true`：开启国内站伴随角色功能。
-  - `VITE_CHAT_COMPANION_ALLOWLIST=apothecary-diaries-s3-2026/maomao`：按 `workSlug/canonicalCharacterSlug`（或 `workSlug/*`）白名单放量。
-  - **注意**：当前国内静态站点没有服务端运行时总开关，线上开启或关闭均**需要重新执行 `npm run build:web`（及配套 `build:reader-api`）并发布**，不能承诺免发布即时关停。
-- **本地 / 预览临时开关**：仅限本机回环域名（`127.0.0.1` / `localhost`）支持 URL 参数 `?companion=1`（或 `?companion=0`）与 `?companionAllow=...`，正式域名上不生效。
-- **用户级隐藏偏好**：点击伴随区「隐藏」按钮后写入 `localStorage['folio.chat-companion.hidden'] = '1'`，立即停止动画时钟并记忆偏好；点击「显示小人」恢复。
-- **测试/预发布回退步骤**：
-  1. **静态包回退**：在回退到未开启版本时，恢复上一版本的 `index.html` 与 `folio-assets.html`（已发布的带哈希 `/assets/*` 保留兼容旧标签页），或以默认 `VITE_CHAT_COMPANION_ENABLED=false` 重新构建 `apps/web/dist/site` 与 `apps/web/dist/reader-api` 并成套切换。
-  2. **确认无残留**：核对目标页无 `/assets/maomao-*.js`、`/assets/atlas-*.png` 请求且 `data-companion-stage` 不存在。
+[主题配置](../apps/web/src/features/worlds/companion/acrobat/themes.ts) 按完整素材键选择行为。[选帧逻辑](../apps/web/src/features/worlds/companion/acrobat/actor-frames.ts) 读取图集实际标签和尺寸。新增时请检查脚底锚点、透明边、循环和静默，对照发送、等待、回复、重试及切换角色。浏览器验收见[测试说明](../tests/README.md#角色对话和舞台专项回归)。
 
----
+## 三、开关、用户偏好与回退
+
+- 未配置构建白名单时，默认允许猫猫和壬氏。使用 `VITE_CHAT_COMPANION_ALLOWLIST=manifest` 时只接受清单中获准的包，清单停用、不可读或缺项时保留对话。清单有缓存，已打开的标签页可能需要刷新。
+- 如需随构建关闭舞台，设置 `VITE_CHAT_COMPANION_ENABLED=0`，重新构建并按授权发布。核对没有角色图集下载、运行时钟或 `data-companion-stage`。关闭舞台不影响输入和模式切换。恢复旧路由需要回退对应 Web 版本。
+- 仅本机回环地址支持 `?companion=0`、`?companion=1` 和 `?companionAllow=...` 等调试参数。
+- 用户可在「更多互动」中选择「收起」，用「唤出」恢复。偏好保存在 `folio.chat-companion.hidden`。设为减少动态效果时使用静态呈现。
 
 ## 四、批量制图与 Ops CDN 独立分发（规模化补全角色）
 

@@ -116,6 +116,7 @@ const serverState = {
   phase: 'init',
   nextReplyOverride: null,
   replyDelayMs: 0,
+  replyBlock: null,
   turnStatusCode: 200,
   turnErrorCode: '',
   injectNewerTurnOnSpeak: false,
@@ -131,6 +132,7 @@ function resetServerState() {
   serverState.phase = 'init'
   serverState.nextReplyOverride = null
   serverState.replyDelayMs = 0
+  serverState.replyBlock = null
   serverState.turnStatusCode = 200
   serverState.turnErrorCode = ''
   serverState.injectNewerTurnOnSpeak = false
@@ -272,6 +274,7 @@ const apiServer = createServer((req, res) => {
           const { _key, ...pub } = rec
           return json(pub)
         }
+        if (serverState.replyBlock) await serverState.replyBlock
         if (serverState.replyDelayMs > 0) {
           await new Promise(r => setTimeout(r, serverState.replyDelayMs))
         }
@@ -358,6 +361,7 @@ const mime = {
 
 let remoteManifestEnabled = true
 const remoteJinshiPrefix = '/published/v1/companions/packs/apothecary-diaries-s3-2026/jinshi/2026.12.26-cdn-aabbccddeeff'
+const genericPrefix = remoteJinshiPrefix.replace('/jinshi/', '/chou-u/')
 const remoteJinshiBundle = {
   schemaVersion: 1,
   assetKey: 'apothecary-diaries-s3-2026/jinshi',
@@ -388,6 +392,13 @@ const proxyServer = createServer(async (req, res) => {
           atlasUrl: `${remoteJinshiPrefix}/atlas.png`,
           fallbackUrl: `${remoteJinshiPrefix}/fallback.png`,
         },
+        'apothecary-diaries-s3-2026/chou-u': {
+          workId: mockConfig.workId, characterId: 'chou-u', displayName: '赵迂',
+          assetVersion: mockConfig.assetVersion, packSha256: 'b'.repeat(64),
+          packUrl: `${genericPrefix}/pack.json`,
+          atlasUrl: `${genericPrefix}/atlas.png`,
+          fallbackUrl: `${genericPrefix}/fallback.png`,
+        },
       },
     }))
     return
@@ -396,11 +407,19 @@ const proxyServer = createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify(remoteJinshiBundle))
     return
   }
-  if (url.pathname === `${remoteJinshiPrefix}/atlas.png`) {
+  if (url.pathname === `${genericPrefix}/pack.json`) {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({
+      ...remoteJinshiBundle, assetKey: 'apothecary-diaries-s3-2026/chou-u', packSha256: 'b'.repeat(64),
+      config: { ...mockConfig, characterId: 'chou-u', displayName: '赵迂' },
+      atlasUrl: `${genericPrefix}/atlas.png`, fallbackUrl: `${genericPrefix}/fallback.png`,
+    }))
+    return
+  }
+  if (url.pathname === `${remoteJinshiPrefix}/atlas.png` || url.pathname === `${genericPrefix}/atlas.png`) {
     res.writeHead(200, { 'Content-Type': 'image/png' }).end(mockAtlasPng)
     return
   }
-  if (url.pathname === `${remoteJinshiPrefix}/fallback.png`) {
+  if (url.pathname === `${remoteJinshiPrefix}/fallback.png` || url.pathname === `${genericPrefix}/fallback.png`) {
     res.writeHead(200, { 'Content-Type': 'image/png' }).end(mockFallbackPng)
     return
   }
@@ -469,7 +488,7 @@ const browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath:
 
 async function inspectCanvasPixels(page) {
   return page.evaluate(() => {
-    const canvas = document.querySelector('.chat-companion-canvas')
+    const canvas = document.querySelector('[data-acrobat-room] canvas[data-acrobat-stage]')
     if (!(canvas instanceof HTMLCanvasElement)) return { found: false, nonZeroAlpha: 0, width: 0, height: 0 }
     const ctx = canvas.getContext('2d')
     if (!ctx || !canvas.width || !canvas.height) return { found: true, nonZeroAlpha: 0, width: canvas.width, height: canvas.height }
@@ -626,8 +645,10 @@ try {
     assert.equal(await stage.getAttribute('data-character'), 'apothecary-diaries-s3-2026/maomao')
     assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 1)
 
-    // Wait for entrance walk to settle to idle
-    await page.waitForFunction(() => document.querySelector('[data-companion-stage="1"]')?.dataset.phase === 'idle')
+    // This is a bounded stage with one engine. Opening a conversation never adds a second actor.
+    const firstCanvas = await stage.elementHandle()
+    assert.equal(await stage.getAttribute('data-acrobat-theme'), 'apothecary-maomao')
+    assert.equal(await page.locator('body > .folio-acrobat-canvas, .chat-companion-actor').count(), 0)
 
     // First-time guest send: promotes guest session, MUST NOT re-enter or change conversationId,
     // preserves original `cast-*` expectedCharacter, and mentioning 壬氏 keeps Maomao!
@@ -641,7 +662,7 @@ try {
 
     assert.equal(await stage.getAttribute('data-conversation'), convBeforeSend)
     assert.equal(await stage.getAttribute('data-character'), 'apothecary-diaries-s3-2026/maomao')
-    assert.notEqual(await stage.getAttribute('data-phase'), 'entrance')
+    assert.equal(await stage.evaluate((current, before) => current === before, firstCanvas), true)
     const sessionWrite = serverState.writes.find(w => w.path.endsWith('/sessions'))
     assert.equal(sessionWrite?.input?.expectedCharacter, maomaoCast)
     assert.equal(serverState.writes.filter(w => w.phase === 'on-first-send').length, 2) // Zero extra chat requests!
@@ -655,7 +676,7 @@ try {
     assert.equal(serverState.writes.filter(w => w.phase === 'on-reroll').length, 1)
 
     // Switch to 剧情问答 (ask=true) -> activeClocks MUST drop to 0!
-    await page.getByRole('button', { name: '剧情问答' }).click()
+    await page.getByRole('button', { name: '问 Folio' }).click()
     await page.waitForFunction(() => (window.__FOLIO_COMPANION_METRICS__?.activeClocks ?? -1) === 0)
     // Return to Maomao chat -> clock resumes cleanly at 1 without replaying shy
     await page.getByRole('button', { name: '和猫猫聊' }).click()
@@ -666,7 +687,7 @@ try {
     await page.getByText('茶末里的草乌味很淡').waitFor()
     await stage.waitFor()
     await page.waitForTimeout(200)
-    assert.equal(await stage.getAttribute('data-phase'), 'idle')
+    assert.equal(await page.evaluate(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().actor.speech), '')
     assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.eventHistory.length ?? 0), 0)
 
     // "开始新对话" resets conversationId
@@ -772,14 +793,14 @@ try {
     assert.equal(assetResponses.some(r => r.path.includes('atlas-')), false)
     assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks ?? 0), 0)
 
-    // Switch to 角色演绎 (`fan === true`) and enter Maomao scene -> renders inside `.wc-fan-dock .scene-compose`
+    // Switch to 角色演绎 (`fan === true`) and enter Maomao scene -> renders in its own room above the dock
     await page.getByRole('tab', { name: '角色演绎' }).click()
     await page.getByRole('button', { name: '找猫猫聊聊' }).click()
-    await page.locator('.wc-fan-dock .scene-compose [data-companion-stage="1"]').waitFor()
+    await page.locator('[data-embedded] [data-acrobat-room] [data-companion-stage="1"]').waitFor()
     await page.waitForFunction(() => (window.__FOLIO_COMPANION_METRICS__?.activeClocks ?? 0) === 1)
 
     // Switch back to 剧情问答 (`fan === false`) -> clock immediately drops to 0!
-    await page.locator('.wc-fan-dock').getByRole('tab', { name: '剧情问答' }).click()
+    await page.locator('.wc-fan-dock').getByRole('tab', { name: '问 Folio' }).click()
     await page.waitForFunction(() => (window.__FOLIO_COMPANION_METRICS__?.activeClocks ?? -1) === 0)
 
     // Ops poster deep link (`roleScene=after-banquet`) -> enters Maomao SceneChat directly when watched,
@@ -827,6 +848,7 @@ try {
     await page.getByRole('button', { name: '找壬氏聊聊' }).click()
     const stage = page.locator('[data-companion-stage="1"]')
     await stage.waitFor()
+    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks === 1)
     assert.equal(await stage.getAttribute('data-character'), 'apothecary-diaries-s3-2026/jinshi')
     assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 1)
 
@@ -913,11 +935,12 @@ try {
     assert.equal(await rmCtx.page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 0)
 
     // User hide button persists across reload & can be restored
-    await rmCtx.page.getByRole('button', { name: '隐藏小人' }).click()
+    await rmCtx.page.getByRole('button', { name: '更多互动' }).click()
+    await rmCtx.page.getByRole('button', { name: '隐藏猫猫' }).click()
     await rmCtx.page.locator('[data-companion-hidden="1"]').waitFor()
     await rmCtx.page.reload({ waitUntil: 'domcontentloaded' })
     await rmCtx.page.locator('[data-companion-hidden="1"]').waitFor()
-    await rmCtx.page.getByRole('button', { name: '显示小人' }).click()
+    await rmCtx.page.getByRole('button', { name: '唤出猫猫' }).click()
     await rmCtx.page.locator('[data-companion-stage="1"]').waitFor()
     await rmCtx.context.close()
     console.log('PASS 5: atlas 404 fallback draw, broken config isolation, reduced-motion zero clocks, user hide persistence')
@@ -949,8 +972,19 @@ try {
       const inputBox = await page.locator('.scene-compose textarea').boundingBox()
       const sendBox = await page.getByRole('button', { name: '发送' }).boundingBox()
       assert.ok(stageBox && inputBox && sendBox, `missing boxes on ${vp.width}x${vp.height}`)
-      assert.ok(stageBox.height >= 72 && stageBox.height <= 112, `unexpected stage height ${stageBox.height} on ${vp.width}x${vp.height}`)
+      assert.ok(stageBox.height >= (vp.height < 600 ? 142 : 164) && stageBox.height < vp.height * 0.6, `unexpected stage height ${stageBox.height} on ${vp.width}x${vp.height}`)
       assert.ok(sendBox.x + sendBox.width <= vp.width + 1, `send button clipped on ${vp.width}x${vp.height}`)
+
+      if (vp.width === 320) {
+        const toggle = page.getByRole('button', { name: '更多互动' })
+        await toggle.click()
+        const menu = await page.locator('.folio-acrobat-extra').boundingBox()
+        assert.ok(menu && menu.x >= stageBox.x && menu.y + menu.height <= stageBox.y + stageBox.height + 1,
+          'More actions including Hide must fit inside the smallest supported room')
+        await page.keyboard.press('Escape')
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false')
+        assert.ok(await toggle.evaluate(el => document.activeElement === el))
+      }
 
       if (vp.width === 390) {
         const box = page.getByRole('textbox', { name: '想对猫猫说什么？' })
@@ -975,17 +1009,19 @@ try {
           if (el) { el.scrollTop = 0; el.dispatchEvent(new Event('scroll')) }
         })
         await page.getByRole('button', { name: '回到最新消息' }).waitFor()
+        await page.waitForFunction(() => document.querySelector('[data-acrobat-stage]')?.dataset.motion === 'reading')
         await page.getByRole('button', { name: '回到最新消息' }).click()
+        await page.waitForFunction(() => document.querySelector('[data-acrobat-stage]')?.dataset.motion === 'active')
 
         // Share dialog opens & closes without obstruction
         await page.getByRole('button', { name: '分享场景' }).click()
         await page.getByRole('button', { name: '关闭' }).click()
 
-        // Simulated soft keyboard (short landscape/keyboard viewport) -> collapses to compact static avatar,
+        // Simulated soft keyboard (short landscape/keyboard viewport) -> collapses the entire room,
         // zero clocks, textarea stays focused, and composer remains completely inside viewport!
         await box.focus()
         await page.setViewportSize({ width: 390, height: 380 })
-        await page.locator('[data-companion-compact="1"]').waitFor()
+        await page.locator('[data-acrobat-state="compact"]').waitFor()
         assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 0)
         assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
         const kbInputBox = await box.boundingBox()
@@ -1005,15 +1041,15 @@ try {
     const manifestUrl = `${base}/published/v1/companions/manifest.json`
     remoteManifestEnabled = true
 
-    // Jinshi now defaults to the bundled acrobat stage, tested in chat-acrobat-browser.
-    // Use the loopback switch to exercise the separate CDN renderer and its kill switch.
+    // The same local stage must accept a CDN-only character package.
+    // Exercise the manifest allowlist and its kill switch without a bundled fallback.
     {
       resetServerState()
       serverState.watched.add('apothecary-diaries-s3-2026/episode-12')
       const { context, page, assetResponses } = await openContext()
       await page.context().addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
       await page.goto(
-        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&acrobat=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
         { waitUntil: 'domcontentloaded' },
       )
       await page.getByRole('button', { name: '找壬氏聊聊' }).click()
@@ -1037,14 +1073,16 @@ try {
       resetServerState()
       serverState.watched.add('apothecary-diaries-s3-2026/episode-12')
       const { context, page, assetResponses } = await openContext()
+      const disabledManifest = page.waitForResponse(manifestUrl)
       await page.context().addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
       await page.goto(
-        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&acrobat=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
         { waitUntil: 'domcontentloaded' },
       )
       await page.getByRole('button', { name: '找壬氏聊聊' }).click()
       await page.getByRole('textbox', { name: '想对壬氏说什么？' }).waitFor()
-      await page.waitForTimeout(250)
+      assert.equal((await (await disabledManifest).json()).enabled, false)
+      await page.waitForLoadState('networkidle')
       assert.equal(await page.locator('[data-companion-stage]').count(), 0)
       const cdnPaths = assetResponses.map(r => r.path)
       assert.ok(cdnPaths.includes('/published/v1/companions/manifest.json'), 'Expected manifest.json kill-switch check')
@@ -1060,7 +1098,7 @@ try {
       const { context, page, assetResponses } = await openContext()
       await page.context().addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
       await page.goto(
-        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=0&acrobat=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=0&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
         { waitUntil: 'domcontentloaded' },
       )
       await page.getByRole('button', { name: '找壬氏聊聊' }).click()
@@ -1071,7 +1109,62 @@ try {
       await context.close()
     }
 
-    console.log('PASS 7: Remote Ops CDN manifest loads Jinshi via the companion renderer (zero rebuild), live kill-switch, and default-off zero-fetch')
+    // 7d. A new CDN-only role uses the shared renderer with no borrowed props.
+    // Switching to a bundled role excluded by this manifest MUST hide it.
+    {
+      resetServerState()
+      serverState.watched.add('apothecary-diaries-s3-2026/episode-12')
+      const { context, page, assetResponses } = await openContext()
+      await context.addCookies([{ name: 'folio_guest', value: guestToken, domain: '127.0.0.1', path: '/reader-auth' }])
+      await page.goto(
+        `${base}/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companionAllow=manifest&companionManifest=${encodeURIComponent(manifestUrl)}#episode-roleplay`,
+      )
+      await page.getByRole('button', { name: '找赵迂聊聊' }).click()
+      const stage = page.locator('[data-acrobat-room] canvas[data-companion-stage]')
+      await stage.waitFor()
+      assert.equal(await stage.getAttribute('data-acrobat-theme'), 'basic-apothecary-diaries-s3-2026/chou-u')
+      await page.getByRole('button', { name: '打招呼' }).click()
+      assert.ok((await inspectCanvasPixels(page)).nonZeroAlpha > 50)
+      assert.ok(assetResponses.some(r => r.path === genericPrefix + '/atlas.png'))
+      assert.equal(await page.getByRole('button', { name: /抛药籽|拨玉佩/ }).count(), 0)
+      assert.equal(await stage.getAttribute('data-acrobat-props'), null)
+      await page.getByRole('button', { name: '换一幕聊聊' }).click()
+      await page.getByRole('button', { name: '找猫猫聊聊' }).click()
+      await page.getByRole('textbox', { name: '想对猫猫说什么？' }).waitFor()
+      await page.waitForLoadState('networkidle')
+      assert.equal(await stage.count(), 0)
+      assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.activeClocks), 0)
+      assert.equal(assetResponses.some(r => r.path.includes('maomao')), false)
+
+      // 7e. Replace a pack without changing its human-readable version. The new
+      // atlas is a valid PNG of the wrong size. Never reuse the old pack's pixels.
+      const updated = await (await context.request.get(manifestUrl)).json()
+      const entry = updated.packs['apothecary-diaries-s3-2026/chou-u']
+      const nextPrefix = genericPrefix.replace('aabbccddeeff', 'cccccccccccc')
+      const newPack = await (await context.request.get(base + entry.packUrl)).json()
+      updated.manifestVersion++
+      entry.packSha256 = newPack.packSha256 = 'c'.repeat(64)
+      entry.packUrl = nextPrefix + '/pack.json'
+      entry.atlasUrl = newPack.atlasUrl = nextPrefix + '/atlas.png'
+      entry.fallbackUrl = newPack.fallbackUrl = nextPrefix + '/fallback.png'
+      await page.route(base + entry.packUrl, route => route.fulfill({ json: newPack }))
+      await page.route(base + entry.atlasUrl, route => route.fulfill({ contentType: 'image/png', body: mockFallbackPng }))
+      await page.route(base + entry.fallbackUrl, route => route.fulfill({ contentType: 'image/png', body: mockFallbackPng }))
+      await page.evaluate(manifestData => { window.__FOLIO_COMPANION_TEST_OVERRIDES__ = { manifestData } }, updated)
+      await page.getByRole('button', { name: '换一幕聊聊' }).click()
+      await page.getByRole('button', { name: '找赵迂聊聊' }).click()
+      await stage.waitFor()
+      assert.equal(await stage.getAttribute('data-fallback'), '1')
+      assert.ok(assetResponses.some(r => r.path === entry.atlasUrl))
+      assert.ok(assetResponses.some(r => r.path === entry.fallbackUrl))
+      assert.ok((await inspectCanvasPixels(page)).nonZeroAlpha > 50)
+      assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.activeClocks), 0)
+      await page.getByRole('textbox', { name: '想对赵迂说什么？' }).fill('新图集尺寸不对还能聊')
+      await page.getByRole('button', { name: '发送' }).click()
+      await page.getByText('听到了：新图集尺寸不对还能聊').waitFor()
+      await context.close()
+    }
+    console.log('PASS 7: CDN packs, live kill-switch, no bundled bypass, default-off zero-fetch and same-version replacement fallback')
   }
 
   if (screenshotDir && !existsSync(screenshotDir)) {
@@ -1079,519 +1172,263 @@ try {
   }
 
   // =========================================================================
-  // SCENARIO 8 (P0 Scene A: 她以为没人看见): 390x844 empty state on real person page
-  // =========================================================================
-  {
+  // The old full-window overlay projected the actor into an unrelated Folio
+  // answer. Re-run its character, history, source, IME and interaction fixtures
+  // against the bounded room. An exposed actor in Ask Folio is now a failure.
+  const profile = base + '/work/apothecary-diaries-s3-2026/character/maomao'
+  const stageSelector = '[data-acrobat-room] canvas[data-companion-stage="1"]'
+  const account = { name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }
+  const prepareProfile = async (options = {}, query = '') => {
     resetServerState()
-    const { context, page } = await openContext({
-      viewport: { width: 390, height: 844 },
-      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playgroundSeed: 77 },
-    })
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
-    const section = page.locator('section.exploration')
-    await section.scrollIntoViewIfNeeded()
-    const stage = page.locator('[data-companion-stage="1"]')
-    await stage.waitFor()
-    await page.locator('[data-companion-playground-layer="1"]').waitFor()
-
-    const starterBoxBefore = await page.locator('.exploration-starter-grid').boundingBox()
-    assert.ok(starterBoxBefore, 'starter grid should be visible in empty state')
-
-    // Natural rhythm (no forced scene!): debut pouch_leak MUST trigger within 4s!
-    const tStart = performance.now()
-    await page.waitForFunction(() => {
-      const pg = window.__FOLIO_COMPANION_METRICS__?.playground
-      return Boolean(pg && pg.sceneId === 'pouch_leak' && pg.propCount >= 1)
-    }, undefined, { timeout: 4500 })
-    const debutTriggerMs = Math.round(performance.now() - tStart)
-    assert.ok(debutTriggerMs <= 4200, `Expected debut prop cause within 4s, took ${debutTriggerMs}ms`)
-
-    // Sample during pouch_leak: verify brisk walk, facing turn, and stationary foot >= 1s with >=2 prop changes!
-    const samples = []
-    for (let i = 0; i < 42; i++) {
-      await page.waitForTimeout(160)
-      const s = await page.evaluate(() => ({
-        t: performance.now(),
-        pg: window.__FOLIO_COMPANION_METRICS__?.playground,
-      }))
-      if (s.pg) samples.push(s)
-      if (i === 18 && screenshotDir) {
-        await section.screenshot({ path: join(screenshotDir, 'p0_sceneA_mobile_390_sprout.png') })
-      }
+    serverState.forceAccountState = true
+    serverState.watched.add('apothecary-diaries-s3-2026/episode-12')
+    const session = await openContext(options)
+    const { page, context } = session
+    await context.addCookies([account])
+    await page.goto(profile + '?companionManifest=off' + query, { waitUntil: 'domcontentloaded' })
+    await page.getByRole('textbox', { name: '想对猫猫说什么？' }).waitFor()
+    return { ...session, stage: page.locator(stageSelector) }
+  }
+  const checkFolio = async page => {
+    await page.locator('.person-chat-qa textarea').waitFor()
+    await page.locator('[data-acrobat-stage]').waitFor({ state: 'detached' })
+    assert.equal(await page.locator('body > canvas, .folio-acrobat-bar, [data-companion-playground-layer]').count(), 0)
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeRafs ?? 0), 0)
+  }
+  const assertNoOverlap = async page => {
+    const room = await page.locator(stageSelector).boundingBox()
+    assert.ok(room && room.height >= 142 && room.width > 200)
+    for (const selector of ['.scene-compose textarea', '.scene-role']) {
+      const box = await page.locator(selector).boundingBox()
+      assert.ok(box && (room.x + room.width <= box.x + 1 || room.y + room.height <= box.y + 1), 'Actor cannot cover ' + selector)
     }
-    const walked = samples.some(s => s.pg.action === 'walk')
-    const facings = new Set(samples.map(s => s.pg.facing))
-    assert.equal(walked, true, 'Scene A must include brisk walk step')
-    assert.ok(facings.size >= 2, `Scene A must include a clear turn, got facings=${[...facings]}`)
-
-    // Verify stationary foot span >= 1000ms during afterglow while props change state >= 2 times!
-    const afterglowSamples = samples.filter(s => s.pg.stage === 'afterglow')
-    assert.ok(afterglowSamples.length >= 6, `Expected afterglow samples, got ${afterglowSamples.length}`)
-    const agFootX = afterglowSamples[0].pg.footX
-    const agStationary = afterglowSamples.every(s => Math.abs(s.pg.footX - agFootX) <= 1)
-    const agSpanMs = afterglowSamples.at(-1).t - afterglowSamples[0].t
-    const distinctPropSigs = new Set(afterglowSamples.map(s => s.pg.propSignature).filter(Boolean))
-    assert.equal(agStationary, true, 'Actor foot must stay stationary during afterglow')
-    assert.ok(agSpanMs >= 1000, `Expected >=1s stationary afterglow, got ${Math.round(agSpanMs)}ms`)
-    assert.ok(distinctPropSigs.size >= 2, `Expected >=2 distinct prop states while stationary, got ${[...distinctPropSigs]}`)
-
-    // Starter grid did NOT shift or get occluded!
-    const starterBoxAfter = await page.locator('.exploration-starter-grid').boundingBox()
-    assert.ok(Math.abs(starterBoxAfter.y - starterBoxBefore.y) <= 1 && Math.abs(starterBoxAfter.height - starterBoxBefore.height) <= 1)
-
-    metricsReport.p0SceneA = { debutTriggerMs, facings: [...facings], afterglowSpanMs: Math.round(agSpanMs), propStates: [...distinctPropSigs] }
-    await context.close()
-    console.log('PASS 8: P0 Scene A (390x844 empty state natural debut, brisk walk, turn, stationary sprout afterglow)')
   }
 
-  // =========================================================================
-  // SCENARIO 8b: Normal user path WITHOUT forced companionScene/companionSeed
-  //   Opens /work/apothecary-diaries-s3-2026/character/maomao with NO forced scene or seed,
-  //   watches natural debut -> sends a real short question -> receives reply -> natural autonomous play!
-  // =========================================================================
+  // 8. Real profile default, no forced scene or seed. The idle character moves,
+  // waits and changes direction inside the room. Folio remains a separate tab.
   {
-    resetServerState()
-    const { context, page } = await openContext({
-      viewport: { width: 1440, height: 900 },
-      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], speedScale: 4 },
+    const { context, page, stage } = await prepareProfile()
+    await stage.waitFor()
+    await page.waitForFunction(() => document.querySelector('[data-acrobat-stage]')?.dataset.acrobatProps === 'ready', null, { timeout: 4000 })
+    await assertNoOverlap(page)
+    assert.equal(await stage.getAttribute('data-acrobat-theme'), 'apothecary-maomao')
+    const debut = await page.evaluate(() => {
+      const d = window.__FOLIO_ACROBAT_DEBUG__
+      const start = d.getSnapshot()
+      const trace = [start]
+      for (let i = 0; i < 240; i++) {
+        d.step(0.05)
+        trace.push(d.getSnapshot())
+      }
+      return {
+        entry: start.actor.speech,
+        firstMove: trace.findIndex(s => s.actor.x !== start.actor.x || s.actor.airborne) * 50,
+        faces: [...new Set(trace.map(s => s.actor.face))],
+        footStationary: trace.slice(0, 21).every(s => s.actor.x === start.actor.x),
+        jump: trace.some(s => s.actor.airborne),
+        seed: start.seed,
+        tray: start.tray,
+      }
     })
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
-    const section = page.locator('section.exploration')
-    await section.scrollIntoViewIfNeeded()
-    await page.locator('[data-companion-playground-layer="1"]').waitFor()
-
-    // 1. Natural debut (no companionScene / no companionSeed!) fires on its own
-    await page.waitForFunction(() => Boolean(window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId), undefined, { timeout: 5000 })
-    const naturalDebutScene = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId)
-    assert.equal(naturalDebutScene, 'pouch_leak')
-
-    // 2. Real user types & sends a short question -> editing yields immediately -> reply renders -> blurs -> natural autonomous next scene triggers!
-    const box = page.locator('.exploration textarea')
-    await box.click()
+    assert.ok(debut.entry && debut.seed.x !== debut.tray.x)
+    assert.ok(debut.firstMove > 0 && debut.firstMove <= 4000 && debut.footStationary, JSON.stringify(debut))
+    assert.ok(debut.jump && debut.faces.length === 2, JSON.stringify(debut))
+    metricsReport.roomDebut = debut
+    const draft = page.locator('.scene-compose textarea')
+    await draft.fill('我只问猫猫这一句')
+    await page.getByRole('button', { name: '问 Folio' }).click()
+    await checkFolio(page)
+    const grid = page.locator('.exploration-starter-grid')
+    const start = await grid.boundingBox()
+    assert.ok(start && start.width > 100)
+    const box = page.locator('.person-chat-qa textarea')
     await box.fill('猫猫最喜欢什么药草？')
-    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground?.stage), 'paused')
     await page.getByRole('button', { name: '发送问题' }).click()
     await page.getByText('猫猫对罕见药草与毒性配比格外敏锐。').waitFor()
-    // Blur textarea so user is idle reading
-    await page.locator('.exploration-head h2').click()
-    await page.waitForFunction(() => {
-      const pg = window.__FOLIO_COMPANION_METRICS__?.playground
-      return Boolean(pg && pg.sceneId && pg.sceneId !== 'pouch_leak')
-    }, undefined, { timeout: 14000 })
-    const naturalNextScene = await page.evaluate(() => ({
-      sceneId: window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId,
-      anchorZone: window.__FOLIO_COMPANION_METRICS__?.playground?.anchorZone,
-    }))
-    metricsReport.normalUserPath = { naturalDebutScene, ...naturalNextScene }
-    await context.close()
-    console.log(`PASS 8b: Normal user path (NO forced scene/seed) natural debut=${naturalDebutScene} -> live send -> natural follow-up=${naturalNextScene.sceneId}`)
-  }
+    await checkFolio(page)
+    await page.getByRole('button', { name: '和猫猫聊' }).click()
+    await stage.waitFor()
+    assert.equal(await draft.inputValue(), '我只问猫猫这一句')
+    assert.equal(await page.locator('[data-acrobat-stage]').count(), 1)
 
-  // =========================================================================
-  // SCENARIO 9 (P0 Scene B: 从问题旁偷看): 390x844 & 1440x900 + squeezed failure case
-  // =========================================================================
-  for (const vp of [{ width: 390, height: 844, tag: 'mobile_390' }, { width: 1440, height: 900, tag: 'desktop_1440' }]) {
-    resetServerState()
-    serverState.forceAccountState = true
-    serverState.explorationTurns = [
-      {
-        id: 'short-q-1',
-        question: '关于猫猫：猫猫最喜欢什么药草？',
-        chapter: '',
-        scene: '',
-        status: 'completed',
-        answer: '她对牛黄、稀奇毒草与罕见药材几乎没有抵抗力。',
-        followUps: [],
-        cards: [],
-      },
-    ]
-    const { context, page } = await openContext({
-      viewport: { width: vp.width, height: vp.height },
-      initOverrides: {
-        enabled: true,
-        allowlist: ['apothecary-diaries-s3-2026/maomao'],
-        playgroundSeed: 21,
-        playgroundScene: 'bubble_peek',
-      },
-    })
-    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=bubble_peek&companionSeed=21`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await page.getByText('猫猫最喜欢什么药草？').waitFor()
-    const section = page.locator('section.exploration')
-    await section.scrollIntoViewIfNeeded()
-    await page.locator('[data-companion-playground-layer="1"]').waitFor()
-
-    // Wait for Maomao to peek at `.conversation-reader` left outer side!
+    // 8b. The original role tab stays mounted in the background. Deliver its
+    // response while Ask Folio is visible, then return within the event TTL.
+    const { promise, resolve } = Promise.withResolvers()
+    serverState.replyBlock = promise
     try {
-      await page.waitForFunction(() => {
-        const pg = window.__FOLIO_COMPANION_METRICS__?.playground
-        return Boolean(pg && pg.anchorZone === 'bubble' && pg.sceneId === 'bubble_peek')
-      }, undefined, { timeout: 6000 })
-    } catch (err) {
-      if (screenshotDir) {
-        await section.screenshot({ path: join(screenshotDir, `debug_sceneB_${vp.tag}_fail.png`) })
-      }
-      const diag = await page.evaluate(() => {
-        const root = document.querySelector('section.exploration')
-        const rr = root?.getBoundingClientRect()
-        const sel = '.exploration-head, .exploration-empty-lead, .exploration-answer, .exploration-meta, .exploration-draft-kept, .conversation-speaker, .conversation-sources, .exploration-cards, .wc-trace, .chat-progress, .exploration-starter-btn, .exploration-starter-grid, .wc-follow, .exploration-inline-retry, .chat-companion-controls, .chat-companion-toggle, .exploration-save-link, .exploration-dock-card, .chat-inputbox, .chat-tray, .chat-notice, .exploration-sessions-panel'
-        const nodes = root ? [...root.querySelectorAll(sel)].map(el => {
-          const r = el.getBoundingClientRect()
-          return { cls: el.className, x: Math.round(r.left - rr.left), y: Math.round(r.top - rr.top), w: Math.round(r.width), h: Math.round(r.height) }
-        }) : []
-        return {
-          metrics: window.__FOLIO_COMPANION_METRICS__,
-          bubbleRect: document.querySelector('.conversation-reader')?.getBoundingClientRect(),
-          bodyRect: document.querySelector('.exploration-body')?.getBoundingClientRect(),
-          rootRect: rr,
-          nodes,
-        }
-      })
-      throw new Error(`Scene B (${vp.tag}) did not enter bubble_peek: ${JSON.stringify(diag)}`, { cause: err })
+      await draft.fill('打个滚给我看看')
+      await page.getByRole('button', { name: '发送', exact: true }).click()
+      await page.getByRole('button', { name: '问 Folio' }).click()
+      await checkFolio(page)
+    } finally {
+      resolve()
+      serverState.replyBlock = null
     }
-
-    // Verify continuous >= 500ms visible face inside .exploration-body, outside stage, 6-32px left of bubble, ZERO pixels inside bubble!
-    let continuousStart = null
-    let continuousMs = 0
-    let lastGeom = null
-    for (let i = 0; i < 14; i++) {
-      const geom = await page.evaluate(() => {
-        const root = document.querySelector('section.exploration')?.getBoundingClientRect()
-        const body = document.querySelector('.exploration-body')?.getBoundingClientRect()
-        const stage = document.querySelector('[data-companion-stage="1"]')?.getBoundingClientRect()
-        const bubble = document.querySelector('.conversation-reader')?.getBoundingClientRect()
-        const clip = document.querySelector('.chat-companion-actor-clip')?.getBoundingClientRect()
-        const actor = document.querySelector('.chat-companion-actor--playground')?.getBoundingClientRect()
-        const clipVis = document.querySelector('.chat-companion-actor-clip')
-          ? getComputedStyle(document.querySelector('.chat-companion-actor-clip')).visibility
-          : 'hidden'
-        const pg = window.__FOLIO_COMPANION_METRICS__?.playground
-        if (!root || !body || !stage || !bubble || !clip || !actor || !pg) return null
-        const visLeft = Math.max(clip.left, actor.left)
-        const visRight = Math.min(clip.right, actor.right)
-        const visTop = Math.max(clip.top, actor.top)
-        const visBottom = Math.min(clip.bottom, actor.bottom)
-        // Face center distance from bubble left edge
-        const faceCenterDist = bubble.left - (root.left + pg.footX)
-        return {
-          visible: clipVis === 'visible' && visRight - visLeft >= 24 && visBottom - visTop >= 28,
-          inBody: visTop >= body.top - 2 && visBottom <= body.bottom + 2,
-          outsideStage: visBottom <= stage.top + 4,
-          zeroInsideBubble: visRight <= bubble.left - 1,
-          faceCenterDist,
-          anchorZone: pg.anchorZone,
-        }
-      })
-      if (geom && geom.visible && geom.inBody && geom.outsideStage && geom.zeroInsideBubble && geom.faceCenterDist >= 6 && geom.faceCenterDist <= 32) {
-        if (continuousStart === null) continuousStart = performance.now()
-        continuousMs = performance.now() - continuousStart
-        lastGeom = geom
-        if (continuousMs >= 520) break
-      } else if (continuousStart !== null && continuousMs < 520) {
-        continuousStart = null
-      }
-      await page.waitForTimeout(80)
-    }
-    assert.ok(continuousMs >= 500, `Scene B (${vp.tag}) expected >=500ms continuous bubble peek, got ${Math.round(continuousMs)}ms, last=${JSON.stringify(lastGeom)}`)
-    if (screenshotDir) {
-      await section.screenshot({ path: join(screenshotDir, `p0_sceneB_${vp.tag}_peek.png`) })
-    }
-    metricsReport[`p0SceneB_${vp.tag}`] = { continuousMs: Math.round(continuousMs), faceCenterDist: Math.round(lastGeom.faceCenterDist) }
+    const answer = page.getByText('好吧，就这一次，看好了。')
+    await answer.waitFor({ state: 'attached' })
+    await page.getByRole('button', { name: '和猫猫聊' }).click()
+    await answer.waitFor()
+    await stage.waitFor()
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.eventHistory.length), 0)
+    // Hiding a tab must not suppress the next visible turn.
+    await draft.fill('猫猫真厉害')
+    await page.getByRole('button', { name: '发送', exact: true }).click()
+    await page.getByText('别突然说这种话……只是寻常试毒罢了。').waitFor()
+    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__.lastIntent === 'bashful_react')
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.eventHistory.length), 1)
     await context.close()
-    console.log(`PASS 9 (${vp.tag}): P0 Scene B bubble peek verified (${Math.round(continuousMs)}ms continuous, ${Math.round(lastGeom.faceCenterDist)}px left of bubble, zero pixels inside bubble)`)
+    console.log('PASS 8: natural debut, isolated Ask Folio, draft continuity, no hidden reply replay, one live reaction')
   }
 
-  // Scene B failure case: long question + long answer + open sources squeezes out Zone B -> cleanly excluded!
-  {
+  // 9. Restored short questions and long expanded sources are fully readable.
+  const shortQuestion = {
+    id: 'short-q-1', question: '关于猫猫：猫猫最喜欢什么药草？',
+    answer: '她对牛黄、稀奇毒草与罕见药材几乎没有抵抗力。',
+  }
+  const longQuestion = {
+    id: 'long-q-1', question: '关于猫猫：请把猫猫在后宫历次试毒案件中如何从极微小的植物气味和器皿残渣推理出幕后真凶的全部细节都详细梳理一遍？',
+    answer: '这是一段很长的详细回答，用来占满人物页窄屏对话主体区域并配合展开的回看线索，验证气泡左侧空间不足时安全排除跨区探头。',
+    cards: [{ id: 'c1', kind: 'scene', title: '大广间余波', text: '茶盏底部的草乌残渣。', source: '第 12 集' }],
+  }
+  const historyFixtures = [
+    [390, shortQuestion], [1440, shortQuestion], [390, longQuestion],
+    [1440, { id: 'short-q-d', question: '关于猫猫：猫猫最喜欢什么？', answer: '稀奇药草与试毒研究。' }],
+    [1440, { id: 'p1-q-1', question: '关于猫猫：猫猫今天下班去哪了？', answer: '她多半又沿着廊边去找新冒头的稀有草药了。' }],
+  ]
+  for (const [width, fixture] of historyFixtures) {
     resetServerState()
     serverState.forceAccountState = true
-    serverState.explorationTurns = [
-      {
-        id: 'long-q-1',
-        question: '关于猫猫：请把猫猫在后宫历次试毒案件中如何从极微小的植物气味和器皿残渣推理出幕后真凶的全部细节都详细梳理一遍？',
-        chapter: '',
-        scene: '',
-        status: 'completed',
-        answer: '这是一段很长的详细回答，用来占满人物页窄屏对话主体区域并配合展开的回看线索，验证气泡左侧空间不足时安全排除跨区探头。',
-        followUps: [],
-        cards: [{ id: 'c1', kind: 'scene', title: '大广间余波', text: '茶盏底部的草乌残渣。', source: '第 12 集' }],
-      },
-    ]
-    const { context, page } = await openContext({
-      viewport: { width: 390, height: 844 },
-      initOverrides: {
-        enabled: true,
-        allowlist: ['apothecary-diaries-s3-2026/maomao'],
-        playgroundSeed: 21,
-        playgroundScene: 'bubble_peek',
-      },
-    })
-    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=bubble_peek`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await page.locator('details.conversation-sources summary').click()
-    const section = page.locator('section.exploration')
-    await section.scrollIntoViewIfNeeded()
-    await page.waitForTimeout(900)
-    const pg = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground)
-    assert.ok(pg, 'expected playground metrics')
-    assert.notEqual(pg.anchorZone, 'bubble', 'squeezed long bubble MUST NOT allow bubble peek')
-    assert.ok(
-      pg.degradeReasons.includes('bubble_left_too_narrow') || pg.degradeReasons.includes('bubble_vertical_blocked'),
-      `Expected anonymous bubble degrade reason, got ${JSON.stringify(pg.degradeReasons)}`,
-    )
-    await context.close()
-    console.log('PASS 9b: Squeezed long question + open sources cleanly excludes Zone B with anonymous degrade reason')
-  }
-
-  // =========================================================================
-  // SCENARIO 10 (P0 Scene C: 到底追哪一个): 1440x900 two seeds + tap/tease + narrow degradation
-  // =========================================================================
-  {
-    const runDualSeed = async (seed) => {
-      resetServerState()
-      const { context, page } = await openContext({
-        viewport: { width: 1440, height: 900 },
-        initOverrides: {
-          enabled: true,
-          allowlist: ['apothecary-diaries-s3-2026/maomao'],
-          playgroundSeed: seed,
-          playgroundScene: 'dual_chase',
-        },
-      })
-      await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=dual_chase&companionSeed=${seed}`, {
-        waitUntil: 'domcontentloaded',
-      })
-      const section = page.locator('section.exploration')
-      await section.scrollIntoViewIfNeeded()
-      await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId === 'dual_chase', undefined, { timeout: 4000 })
-
-      let sawDualProps = false
-      const facings = []
-      let endAction = ''
-      let maxFootX = -Infinity
-      let minFootX = Infinity
-      for (let i = 0; i < 22; i++) {
-        const pg = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground)
-        if (pg) {
-          if (pg.propCount >= 2 && pg.propSignature.includes('seed') && pg.propSignature.includes('leaf')) {
-            sawDualProps = true
-          }
-          facings.push(pg.facing)
-          if (pg.footX > maxFootX) maxFootX = pg.footX
-          if (pg.footX < minFootX) minFootX = pg.footX
-          if (pg.action === 'shy' || pg.stage === 'afterglow') endAction = pg.action
-        }
-        if (i === 7 && seed === 12 && screenshotDir) {
-          await section.screenshot({ path: join(screenshotDir, 'p0_sceneC_desktop_1440_dual.png') })
-        }
-        await page.waitForTimeout(120)
-      }
-      assert.equal(sawDualProps, true, `Seed ${seed}: expected simultaneous seed + leaf props`)
-
-      // Tap fixed "逗猫猫" button -> <100ms feedback, rapid double clicks NEVER duplicate actors!
-      const teaseBtn = page.getByRole('button', { name: '逗猫猫' })
-      await teaseBtn.click()
-      await page.waitForTimeout(80)
-      const afterTap = await page.evaluate(() => ({
-        sceneId: window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId,
-        actors: document.querySelectorAll('.chat-companion-actor--playground').length,
-      }))
-      assert.equal(afterTap.sceneId, 'tap_caught', 'Fixed 逗猫猫 button must respond within 100ms')
-      assert.equal(afterTap.actors, 1, 'Never duplicate actors on tap')
-      await teaseBtn.click()
-      await teaseBtn.click()
-      assert.equal(await page.locator('.chat-companion-actor--playground').count(), 1)
-
-      await context.close()
-      return { firstFacing: facings[0], maxFootX, minFootX, endAction }
+    serverState.explorationTurns = [{ chapter: '', scene: '', status: 'completed', followUps: [], cards: [], ...fixture }]
+    const { context, page } = await openContext({ viewport: { width, height: width === 390 ? 844 : 900 } })
+    await context.addCookies([account])
+    await page.goto(profile + '?discussion=1&companionManifest=off&companionScene=bubble_peek')
+    await page.getByText(fixture.question.replace('关于猫猫：', '')).waitFor()
+    if (fixture.cards) {
+      await page.locator('details.conversation-sources summary').click()
+      await page.getByText('茶盏底部的草乌残渣。').waitFor()
     }
-
-    const r1 = await runDualSeed(12) // variant 0 (right -> shy)
-    const r2 = await runDualSeed(13) // variant 1 (left -> calm blink)
-    const diffs = [
-      r1.firstFacing !== r2.firstFacing,
-      Math.abs(r1.maxFootX - r2.maxFootX) > 20 || Math.abs(r1.minFootX - r2.minFootX) > 20,
-      r1.endAction !== r2.endAction,
-    ].filter(Boolean).length
-    assert.ok(diffs >= 2, `Expected >=2 differences between seeds 12 and 13, got r1=${JSON.stringify(r1)} r2=${JSON.stringify(r2)}`)
-    console.log(`PASS 10: P0 Scene C dual curves + seeded variety (${diffs} diffs) + <100ms tease button`)
+    await checkFolio(page)
+    if (width === 390) {
+      const nav = await page.locator('.bottom-nav').boundingBox()
+      const send = await page.locator('.person-chat-qa .chat-send').boundingBox()
+      assert.ok(send && send.y + send.height <= (nav?.y ?? 844), 'Folio send must clear bottom navigation even with expanded sources')
+    }
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'folio-' + fixture.id + '-' + width + '.png') })
+    await context.close()
   }
+  console.log('PASS 9: historical short and long questions including expanded sources, no actor on Ask Folio')
 
-  // =========================================================================
-  // SCENARIO 11 (P0 Scene D: 随时把聊天还给用户 + Playground OFF fallback)
-  // =========================================================================
+  // 10. Use both original seeds. A real button press gives feedback on the
+  // next paint, repeated interaction never duplicates the actor or clock.
+  const paths = []
+  for (const seed of [12, 13]) {
+    const { context, page, stage } = await prepareProfile({ viewport: { width: 1440, height: 900 } }, '&companionSeed=' + seed)
+    await stage.waitFor()
+    await page.getByRole('button', { name: '抛药籽' }).click()
+    const trace = await page.evaluate(() => {
+      const d = window.__FOLIO_ACROBAT_DEBUG__
+      return Array.from({ length: 40 }, () => {
+        d.step(0.06)
+        const { actor, seed } = d.getSnapshot()
+        return [seed.x, seed.y, actor.x, actor.y]
+      })
+    })
+    assert.ok(new Set(trace.map(p => p[0])).size > 5 && new Set(trace.map(p => p[1])).size > 5)
+    paths.push(trace)
+    await page.getByRole('button', { name: '更多互动' }).click()
+    const tease = page.getByRole('button', { name: '逗猫猫' })
+    const response = await tease.evaluate(el => {
+      const d = window.__FOLIO_ACROBAT_DEBUG__
+      d.step(3)
+      const before = d.getSnapshot().actor.speech
+      const t = performance.now()
+      el.click()
+      return { time: performance.now() - t, before, after: d.getSnapshot().actor.speech }
+    })
+    assert.ok(response.time < 100 && response.after && response.after !== response.before, JSON.stringify(response))
+    await tease.dblclick()
+    assert.equal(await page.locator('[data-acrobat-stage]').count(), 1)
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.activeClocks), 1)
+    await assertNoOverlap(page)
+    await context.close()
+  }
+  assert.notDeepEqual(paths[0], paths[1], 'Seeds should vary the trajectory')
+  console.log('PASS 10: multi-seed interaction, immediate tease feedback and a single bounded actor')
+
+  // 11. Composition and silence, menu focus, hide/reload, reduced motion and
+  // the former playground-off flag all use the same room and preserve chat.
   {
-    resetServerState()
-    serverState.forceAccountState = true
-    serverState.explorationTurns = [
-      {
-        id: 'short-q-d',
-        question: '关于猫猫：猫猫最喜欢什么？',
-        chapter: '',
-        scene: '',
-        status: 'completed',
-        answer: '稀奇药草与试毒研究。',
-        followUps: [],
-        cards: [],
-      },
-    ]
-    const { context, page } = await openContext({
-      viewport: { width: 1440, height: 900 },
-      initOverrides: {
-        enabled: true,
-        allowlist: ['apothecary-diaries-s3-2026/maomao'],
-        playgroundSeed: 21,
-        playgroundScene: 'bubble_peek',
-      },
-    })
-    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=bubble_peek`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await page.getByText('猫猫最喜欢什么？').waitFor()
-    const section = page.locator('section.exploration')
-    await section.scrollIntoViewIfNeeded()
-    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.playground?.anchorZone === 'bubble', undefined, { timeout: 6000 })
-
-    // 1. Focus textarea -> next paint frame clears cross-region peek, props & hitbox immediately!
-    const box = page.locator('.exploration textarea')
-    await box.click()
-    await page.waitForTimeout(80)
-    const afterFocus = await page.evaluate(() => ({
-      pg: window.__FOLIO_COMPANION_METRICS__?.playground,
-      hitboxDisplay: getComputedStyle(document.querySelector('[data-companion-hitbox="1"]')).display,
-    }))
-    assert.equal(afterFocus.pg.stage, 'paused')
-    assert.equal(afterFocus.pg.anchorZone, 'stage')
-    assert.equal(afterFocus.pg.propCount, 0)
-    assert.equal(afterFocus.hitboxDisplay, 'none')
-
-    // 2. IME composition & typing still work cleanly without losing focus!
-    await box.fill('猫猫试毒')
+    const { context, page, stage } = await prepareProfile({ viewport: { width: 320, height: 568 } })
+    await stage.waitFor()
+    const box = page.locator('.scene-compose textarea')
+    await box.focus()
     await box.dispatchEvent('compositionstart')
+    await box.fill('猫猫试毒')
+    await box.dispatchEvent('keydown', { key: 'Enter', isComposing: true })
     await box.dispatchEvent('compositionend')
     assert.equal(await box.inputValue(), '猫猫试毒')
-    assert.equal(await page.evaluate(() => document.activeElement?.tagName), 'TEXTAREA')
-
-    // 3. Hide -> persists across reload -> show restores cleanly, ZERO clocks while hidden!
-    await page.getByRole('button', { name: '隐藏小人' }).click()
-    await page.locator('[data-companion-hidden="1"]').waitFor()
-    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 0)
-    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeRafs), 0)
-    await page.reload({ waitUntil: 'domcontentloaded' })
-    await page.locator('[data-companion-hidden="1"]').waitFor()
-    await page.getByRole('button', { name: '显示小人' }).click()
-    await page.locator('[data-companion-stage="1"]').waitFor()
+    assert.equal(await stage.getAttribute('data-motion'), 'reading')
+    assert.equal(await page.locator('.episode-roleplay-turns > div').count(), 0)
+    serverState.replyDelayMs = 650
+    await box.fill('你先别说话，陪我一会。')
+    await page.getByRole('button', { name: '发送' }).click()
+    await page.waitForFunction(() => document.querySelector('[data-acrobat-stage]')?.dataset.motion === 'quiet', null, { timeout: 500 })
+    await page.getByText('听到了：你先别说话，陪我一会。').waitFor()
+    assert.equal(await page.getByRole('button', { name: '抛药籽' }).count(), 0)
+    assert.equal(await page.evaluate(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().actor.speech), '')
+    await page.getByRole('button', { name: '更多互动' }).click()
+    await page.getByRole('button', { name: '隐藏猫猫' }).click()
+    await page.getByRole('button', { name: '唤出猫猫' }).waitFor()
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.activeClocks), 0)
+    await page.reload()
+    await page.getByRole('button', { name: '唤出猫猫' }).click()
+    await stage.waitFor()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.waitForFunction(() => document.querySelector('[data-acrobat-stage]')?.dataset.motion === 'still')
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.activeRafs), 0)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.goto(profile + '?companionPlayground=0&companionManifest=off')
+    await stage.waitFor()
+    assert.equal(await stage.getAttribute('data-motion'), 'still')
+    assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.activeRafs), 0)
+    assert.equal(await page.locator('.chat-companion-actor').count(), 0)
+    assert.ok((await inspectCanvasPixels(page)).nonZeroAlpha > 300)
     await context.close()
-
-    // 4. prefers-reduced-motion: reduce -> static parked pose, ZERO clocks & ZERO RAFs!
-    const rmCtx = await openContext({
-      viewport: { width: 390, height: 844 },
-      reducedMotion: true,
-      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playgroundSeed: 7 },
-    })
-    await rmCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await rmCtx.page.locator('section.exploration').scrollIntoViewIfNeeded()
-    await rmCtx.page.locator('[data-companion-stage="1"]').waitFor()
-    await rmCtx.page.waitForTimeout(300)
-    assert.equal(await rmCtx.page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks), 0)
-    assert.equal(await rmCtx.page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.activeRafs), 0)
-    await rmCtx.context.close()
-
-    // 5. ?companionPlayground=0 cleanly reverts to legacy stage (zero portal overlay!)
-    const legacyCtx = await openContext({
-      viewport: { width: 390, height: 844 },
-      initOverrides: { enabled: true, allowlist: ['apothecary-diaries-s3-2026/maomao'], playground: false },
-    })
-    await legacyCtx.page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionPlayground=0`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await legacyCtx.page.locator('[data-companion-stage="1"]').waitFor()
-    assert.equal(await legacyCtx.page.locator('[data-companion-playground-layer]').count(), 0)
-    await legacyCtx.context.close()
-    console.log('PASS 11: P0 Scene D (input/IME/scroll yield, hide persistence, reduced-motion zero clocks, playground=0 legacy fallback)')
+    console.log('PASS 11: IME, silence before and after delivery, persisted hide, reduced motion and static fallback')
   }
 
-  // =========================================================================
-  // SCENARIO 12 (P1 Cross-Region Running & Jumping: 药师下班了 + v1 Degradation)
-  // =========================================================================
+  // 12. A second atlas with run, brake and jump frames stays inside the room,
+  // even when traversing platforms in a rapidly resized expanded viewport.
   {
-    resetServerState()
-    serverState.forceAccountState = true
-    serverState.explorationTurns = [
-      {
-        id: 'p1-q-1',
-        question: '关于猫猫：猫猫今天下班去哪了？',
-        chapter: '',
-        scene: '',
-        status: 'completed',
-        answer: '她多半又沿着廊边去找新冒头的稀有草药了。',
-        followUps: [],
-        cards: [],
-      },
-    ]
-    const { context, page } = await openContext({
-      viewport: { width: 1440, height: 900 },
-      useP1MaomaoPack: true,
-      initOverrides: {
-        enabled: true,
-        allowlist: ['apothecary-diaries-s3-2026/maomao'],
-        playgroundSeed: 101,
-        playgroundScene: 'off_duty_run',
-      },
-    })
-    await page.context().addCookies([{ name: 'folio_reader', value: accountToken, domain: '127.0.0.1', path: '/reader-auth' }])
-    await page.goto(`${base}/work/apothecary-diaries-s3-2026/character/maomao?discussion=1&companion=1&companionManifest=off&companionScene=off_duty_run&companionSeed=101`, {
-      waitUntil: 'domcontentloaded',
-    })
-    await page.getByText('猫猫今天下班去哪了？').waitFor()
-    const section = page.locator('section.exploration')
-    await section.scrollIntoViewIfNeeded()
-    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.playground?.sceneId === 'off_duty_run', undefined, { timeout: 5000 })
-
-    const seenActions = new Set()
-    let maxRunCycles = 0
-    let sawBrake = false
-    let sawJump = false
-    let sawCorridorRun = false
-    let capturedP1 = false
-
-    for (let i = 0; i < 45; i++) {
-      const pg = await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__?.playground)
-      if (pg) {
-        seenActions.add(pg.action)
-        if (pg.runCycles > maxRunCycles) maxRunCycles = pg.runCycles
-        if (pg.action === 'brake' || pg.brakeCount >= 1) sawBrake = true
-        if (pg.action === 'jump' || pg.jumpCount >= 1) sawJump = true
-        if (pg.action === 'run' && pg.anchorZone === 'corridor') sawCorridorRun = true
-        if (!capturedP1 && (pg.action === 'jump' || pg.action === 'run') && pg.anchorZone === 'corridor' && screenshotDir) {
-          capturedP1 = true
-          await section.screenshot({ path: join(screenshotDir, 'p1_off_duty_run_desktop_1440.png') })
+    const { context, page, stage } = await prepareProfile({ viewport: { width: 1440, height: 900 }, useP1MaomaoPack: true }, '&companionSeed=101')
+    await stage.waitFor()
+    await page.getByRole('button', { name: '展开舞台' }).click()
+    await page.waitForFunction(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().viewport.width > 600)
+    const stats = await page.evaluate(() => {
+      const d = window.__FOLIO_ACROBAT_DEBUG__
+      let run = false, brake = false, jump = false, outside = false
+      for (const [index, ratio] of [[0, .1], [0, .92], [0, .16], [2, .44], [1, .52]]) {
+        d.callToLedge(index, ratio)
+        for (let n = 0; n < 150; n++) {
+          d.step(.02)
+          const { actor: a, viewport } = d.getSnapshot()
+          run ||= a.running
+          brake ||= a.skidding
+          jump ||= a.airborne
+          outside ||= a.x < 0 || a.x > viewport.width || a.y > viewport.height
         }
       }
-      await page.waitForTimeout(80)
-    }
-
-    assert.ok(seenActions.has('run'), `P1 expected run action, saw ${[...seenActions]}`)
-    assert.equal(sawCorridorRun, true, 'P1 expected full-body run outside topSlot stage in Zone C corridor')
-    assert.ok(maxRunCycles >= 2, `P1 expected >=2 complete run cycles, got ${maxRunCycles}`)
-    assert.equal(sawBrake, true, 'P1 expected supported brake turn')
-    assert.equal(sawJump, true, 'P1 expected parabolic jump over pill')
-    metricsReport.p1OffDutyRun = { maxRunCycles: Number(maxRunCycles.toFixed(2)), sawBrake, sawJump, sawCorridorRun, seenActions: [...seenActions] }
+      return { run, brake, jump, outside, ...d.getSnapshot().stats }
+    })
+    assert.ok(stats.run && stats.jump && stats.brake && !stats.outside && stats.visitedLedges.length === 3, JSON.stringify(stats))
+    assert.ok((await inspectCanvasPixels(page)).nonZeroAlpha > 300)
+    await assertNoOverlap(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.waitForFunction(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().viewport.width <= 390)
+    await assertNoOverlap(page)
+    metricsReport.roomRun = stats
     await context.close()
-    console.log(`PASS 12: P1 off_duty_run cross-region corridor run (${maxRunCycles.toFixed(2)} cycles, brake=${sawBrake}, jump=${sawJump})`)
+    console.log('PASS 12: alternate atlas run, brake, jump and resize, movement stays out of the conversation')
   }
 
   if (process.env.COMPANION_METRICS_OUT) {

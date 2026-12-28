@@ -5,7 +5,7 @@ import { createServer } from 'vite'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-let vite, PersonPage, SceneStage
+let vite, PersonPage, Exploration, SceneStage
 before(async () => {
   vite = await createServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
@@ -14,6 +14,7 @@ before(async () => {
     optimizeDeps: { noDiscovery: true },
   })
   ;({ PersonPage } = await vite.ssrLoadModule('/src/features/worlds/pages.tsx'))
+  ;({ Exploration } = await vite.ssrLoadModule('/src/features/worlds/exploration.tsx'))
   ;({ SceneStage } = await vite.ssrLoadModule('/src/features/worlds/scene-stage.tsx'))
 })
 after(() => vite?.close())
@@ -44,8 +45,15 @@ test('a brand-new character renders dynamic characterTopics with max 2 first-scr
     scene_previews: [],
   }
 
-  const withTopics = renderToStaticMarkup(createElement(PersonPage, {
-    ...base,
+  const profile = renderToStaticMarkup(createElement(PersonPage, base))
+  assert.match(profile, /和沉舟聊/)
+  assert.match(profile, /问 Folio/)
+  assert.doesNotMatch(profile, /exploration-starter-grid/)
+  // The Folio tab is now lazy on all profiles. Verify its server-provided
+  // topics without mounting a second conversation behind the role tab.
+  const discussion = { work: base.work, person: base.character, chapters: base.appearances }
+  const withTopics = renderToStaticMarkup(createElement(Exploration, {
+    ...discussion,
     characterTopics: [
       '沉舟为什么总把没拆的信攥到起皱？',
       '他不问收件人，是真不在意还是怕牵连？',
@@ -58,7 +66,7 @@ test('a brand-new character renders dynamic characterTopics with max 2 first-scr
   assert.doesNotMatch(withTopics, /第三条留在菜单里/)
   assert.doesNotMatch(withTopics, /整部作品的大问题|最关键的选择是什么|隐含关系|性格反差或成长变化/)
 
-  const withoutTopics = renderToStaticMarkup(createElement(PersonPage, { ...base }))
+  const withoutTopics = renderToStaticMarkup(createElement(Exploration, discussion))
   assert.match(withoutTopics, /跟 Folio 聊沉舟/)
   assert.doesNotMatch(withoutTopics, /exploration-starter-grid|最关键的选择是什么|隐含关系|整部作品的大问题/)
 })
@@ -94,4 +102,29 @@ test('SceneStage renders server readerStarters and hides starter block when evid
 
   const empty = renderToStaticMarkup(createElement(SceneStage, { ...common }))
   assert.doesNotMatch(empty, /class="scene-options"|我想先听听你的打算|你为什么会这么问/)
+})
+
+test('episode preview rejects chapter stills reused for a hero or portrait, and conflicting cast identities', () => {
+  const image = '/i/' + 'a'.repeat(64)
+  const render = (preview, name = '沉舟', character = 'courier') =>
+    renderToStaticMarkup(createElement(SceneStage, {
+      work: 'lantern-ferry', chapter: 'ep-1', storage: 'preview', preview,
+      name, character, label: '渡口', identity: '旅客', opening: '还没开船。', prompt: '', draft: '',
+      embedded: {
+        work: { slug: 'lantern-ferry', hero_asset_key: image + '?width=240' },
+        chapters: [{ slug: 'ep-1', image, intro: '剧透信息' }],
+        characters: [{ slug: 'courier', name: '沉舟', portrait: image }],
+      },
+      pending: {}, canSpeak: true, children: (portrait, context) => createElement('span', {
+        'data-portrait': portrait, 'data-asset': context.assetKey,
+      }),
+    }))
+  const before = render(true)
+  assert.match(before, /data-asset="lantern-ferry\/courier"/)
+  assert.doesNotMatch(before, /<img|data-portrait|剧透信息/)
+  const after = render(false)
+  assert.match(after, /<img/)
+  assert.match(after, /剧透信息/)
+  assert.doesNotMatch(render(false, '船主'), /data-asset=|data-portrait=/)
+  assert.doesNotMatch(render(false, '沉舟', 'unknown'), /data-asset=|data-portrait=/)
 })

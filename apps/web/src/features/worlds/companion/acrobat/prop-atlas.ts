@@ -35,7 +35,7 @@ export function loadAcrobatPropAtlas(
   theme: AcrobatCharacterTheme,
   onReady?: (atlas: AcrobatPropAtlas) => void,
 ): void {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') return
+  if (!theme.loadPropAtlasSource || typeof window === 'undefined' || typeof Image === 'undefined') return
   const existing = atlasCache.get(theme.id)
   if (existing) {
     if (existing.ready) {

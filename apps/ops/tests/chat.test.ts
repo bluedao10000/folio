@@ -184,6 +184,14 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     const lines = dbTranscript.entries_jsonl.trim().split("\n");
     assert.deepEqual(JSON.parse(lines[0]).id, sessionId);
     assert(dbTranscript.entries_jsonl.includes("做一套西都夜宴的小红书双图包"));
+    function latestTopics(entries: string) {
+      const hooks = entries.trim().split("\n").map(line => JSON.parse(line).message)
+        .findLast(row => row?.role === "toolResult" && row.toolName === "folio_get_episode_hooks");
+      return JSON.parse(hooks.content[0].text).topicHints;
+    }
+    assert.deepEqual(latestTopics(dbTranscript.entries_jsonl), {
+      recent: [], fallback: ["#药屋少女的呢喃", "#猫猫", "#追番"],
+    });
     assert(dbTranscript.entries_jsonl.includes("重启后继续聊构图"));
     assert.equal(dbTranscript.locked_until, null);
 
@@ -309,6 +317,16 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     })).artifacts, "pack").pack;
     assert.notEqual(otherWork.workSlug, pack.workSlug);
 
+    const futureId = randomUUID();
+    const futureLink = new URL(pack.link.targetUrl);
+    futureLink.searchParams.set("utm_content", futureId);
+    const futurePack = await store.saveDraft({
+      ...pack, id: futureId, episode: pack.episode + 1, chapterSlug: "episode-" + (pack.episode + 1),
+      title: "后续剧情不应被选为参考",
+      link: { ...pack.link, utmContent: futureId, targetUrl: futureLink.href },
+      assets: pack.assets.map(asset => ({ ...asset, id: randomUUID(), packId: futureId,
+        mediaUrl: asset.slot === "slide_1_meme" ? image(otherWork, "slide_1_meme").mediaUrl : asset.mediaUrl })),
+    });
     const sourceCover = image(pack, "slide_1_meme");
     const recentCover = image(naturalRevision, "slide_1_meme");
     const newCover = image(regenerated, "slide_1_meme");
@@ -320,6 +338,11 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
     });
     const objectId = (asset: ReturnType<typeof image>) => asset.mediaUrl!.split("/").at(-1)!;
     try {
+      await chat({
+        sessionId, provider: "gemini", mode: "studio", packId: pack.id,
+        message: `/pack 做一套西都夜宴的海报，参考 ${image(futurePack, "slide_1_meme").id}`,
+      }, /参考图须从本轮可选封面中选择/u);
+      assert.deepEqual(reads, []);
       const otherEpisode = initial.episodes.find(item => item.workSlug === otherWork.workSlug);
       assert(otherEpisode);
       await chat({
@@ -347,6 +370,7 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
       assert(choices.length <= 6);
       assert(choices.some(choice => choice.assetId === newCover.id));
       assert(!choices.some(choice => choice.assetId === image(otherWork, "slide_1_meme").id));
+      assert(!choices.some(choice => choice.assetId === image(futurePack, "slide_1_meme").id));
 
       await chat({
         sessionId, provider: "openai", mode: "studio", packId: naturalRevision.id,
@@ -391,6 +415,13 @@ test("the Pi SDK persists conversations and prepares editable two-image drafts f
       utmContent: pack.id, syncedAt: new Date().toISOString(),
       clicks: 80, guestTurn1Users: 36, guestTurn2Users: 20, registeredUsers: 5,
     }]);
+    await chat({ sessionId, provider: "openai", mode: "studio", channel: pack.link.channel, episode: lead, message: "查看本集剧情" });
+    const { rows: [afterMetrics] } = await pool.query<{ entries_jsonl: string }>(
+      "SELECT entries_jsonl FROM growth.pi_sessions WHERE session_id=$1", [sessionId],
+    );
+    assert.deepEqual(latestTopics(afterMetrics.entries_jsonl), {
+      recent: ["#药屋少女的呢喃", "#猫猫", "#追番"], fallback: [],
+    });
     const funnel = await chat({ sessionId, provider: "openai", mode: "insights", message: "/funnel", packId: pack.id });
     assert.deepEqual(funnel.activeTools, new Set(["manage_packs"]));
     const insights = artifact(funnel.artifacts, "insights");
@@ -448,6 +479,8 @@ test("image tools accept only asset UUID references within each image count", ()
   const ids = Array.from({ length: 5 }, () => randomUUID());
   const generation = { prompt: "“这顿饭不对劲”", aspectRatio: "3:4" };
   const edit = { assetId: randomUUID(), editInstruction: "暖金宫灯逆光" };
+  assert(!toolInputs.generate_creative_meme.safeParse({ ...generation, prompt: "文字“@未核实账号”" }).success);
+  assert(!toolInputs.edit_creative_meme.safeParse({ ...edit, editInstruction: "加上＠未核实账号" }).success);
   assert(toolInputs.generate_creative_meme.safeParse({ ...generation, referenceImages: ids.slice(0, 4) }).success);
   assert(!toolInputs.generate_creative_meme.safeParse({ ...generation, referenceImages: ids }).success);
   assert(toolInputs.edit_creative_meme.safeParse({ ...edit, referenceImages: ids.slice(0, 3) }).success);
@@ -462,7 +495,8 @@ test("the optional follow-up stays separate from the actual roleplay question", 
   assert.equal(schema.parse(input).followUp, undefined);
   const followUp = "你会先问谁？";
   assert.deepEqual(schema.parse({ ...input, followUp }), { ...input, followUp });
-  for (const value of ["问".repeat(41), "https://example.org", "问题\n答案"]) {
+  assert(!schema.safeParse({ ...input, hookPrompt: "@未核实账号 你看见了吗？" }).success);
+  for (const value of ["＠未核实账号 你会先问谁？", "问".repeat(41), "https://example.org", "问题\n答案"]) {
     assert(!schema.safeParse({ ...input, followUp: value }).success);
   }
 });

@@ -1,15 +1,9 @@
 import { recordLanding } from '../analytics/pack'
 import { TrialNotice } from '../reader/trial'
 import { Speaker } from './conversation'
-import { Suspense, lazy, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { ChatComposer, ChatProgress, questionLimit, type ComposerContext, type ComposerControls, type ComposerEditingState, type ComposerStarter } from './chat-composer'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { ChatComposer, ChatProgress, questionLimit, type ComposerContext, type ComposerControls, type ComposerStarter } from './chat-composer'
 import { Icon } from '../post/icons'
-import { ChatCompanion } from './companion/ChatCompanion'
-import { CompanionConversationTracker } from './companion/controller'
-import { ExplorationSignalAdapter } from './companion/exploration-signals'
-import { isAcrobatStageEnabled } from './companion/acrobat/eligibility'
-
-const LazyChatAcrobatStage = lazy(() => import('./companion/acrobat/ChatAcrobatStage'))
 import {
   assertionLabel,
   explorationContentHref,
@@ -53,7 +47,8 @@ type Context = (
   chapter?: ChapterCard
   scene?: SceneCard
   person?: CharacterCard
-  active?: boolean
+  chapterEntry?: boolean
+  unavailableRoleplayChapter?: string
   characterTopics?: string[]
   chapters?: ChapterCard[]
   scenes?: SceneCard[]
@@ -73,7 +68,7 @@ const cardLabel: Record<string, string> = {
 export function Exploration(props: Context) {
   const reader = useAccount()
   const [detailSession, setDetailSession] = useState<string | null>()
-  const isWorkPage = Boolean(props.overview)
+  const isWorkPage = Boolean(props.overview && !props.chapterEntry)
   useEffect(() => {
     if (props.stageKey) {
       let id: string | null = null
@@ -98,7 +93,7 @@ export function Exploration(props: Context) {
 }
 
 function ExplorationPanel({
-  work, overview, chatView: WorkChat, chapter, scene, person, active = true, characterTopics, chapters, scenes, workEntry, stageKey, readerId: accountId, requestedSession, accountPending, accountError,
+  work, overview, chatView: WorkChat, chapter, scene, person, chapterEntry, unavailableRoleplayChapter, characterTopics, chapters, scenes, workEntry, stageKey, readerId: accountId, requestedSession, accountPending, accountError,
 }: Context & {
   readerId?: string
   requestedSession?: string
@@ -139,34 +134,6 @@ function ExplorationPanel({
   const entrySession = useRef<{ id: string; request?: Promise<ExplorationSession> } | undefined>(undefined)
   const heading = useRef<HTMLHeadingElement>(null)
   const dock = useRef<HTMLDivElement>(null)
-  const sectionRef = useRef<HTMLElement>(null)
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const inputBoxRef = useRef<HTMLDivElement>(null)
-  const programmaticScrollUntilRef = useRef(0)
-  const companionTrackerRef = useRef<CompanionConversationTracker | null>(null)
-  if (!companionTrackerRef.current) companionTrackerRef.current = new CompanionConversationTracker()
-  const companionTracker = companionTrackerRef.current
-  const explorationSignalRef = useRef<ExplorationSignalAdapter | null>(null)
-  if (!explorationSignalRef.current) explorationSignalRef.current = new ExplorationSignalAdapter()
-  const explorationSignal = explorationSignalRef.current
-  const [companionActive, setCompanionActive] = useState(false)
-  const [composerEditing, setComposerEditing] = useState<ComposerEditingState>({
-    focused: false,
-    composing: false,
-    pointerActive: false,
-    menuOpen: false,
-  })
-  const [sessionsMenuOpen, setSessionsMenuOpen] = useState(false)
-  const [readingHistory, setReadingHistory] = useState(false)
-  const [hasSelection, setHasSelection] = useState(false)
-  const [clientMounted, setClientMounted] = useState(false)
-  useEffect(() => { setClientMounted(true) }, [])
-  const showPersonCompanion = Boolean(active && person && !isWorkPage && !stageKey)
-  const acrobatAssetKey = showPersonCompanion && person ? `${work.slug}/${person.slug}` : ''
-  const acrobatActive = Boolean(clientMounted && acrobatAssetKey && !accountPending && !accountError && isAcrobatStageEnabled(acrobatAssetKey))
-  const [acrobatSentTick, setAcrobatSentTick] = useState(0)
-  const prevTurnCountRef = useRef(0)
-  const [acrobatReplyTick, setAcrobatReplyTick] = useState(0)
   const turns = session?.turns ?? noTurns
   const lastCompleted = latestCompletedExplorationTurn(turns)
   const running = turns.find((turn) => turn.status === 'running')
@@ -192,7 +159,10 @@ function ExplorationPanel({
     : scenes?.find(item => item.slug === currentPosition.scene && item.chapter_slug === currentPosition.chapter)
   const pageHref = scene?.href ?? chapter?.href ?? person?.href ?? work.href
   const draftPrefix = 'folio.work-question.' + work.slug
-  const draftKey = stageKey ?? draftPrefix + '.' + (selected ?? pageHref)
+  // A chapter URL is kept on first entry. Unlike the work route it does
+  // not remount when we pin its newly created session in the address bar.
+  const draftSession = selected ?? (chapterEntry ? sessionId : undefined)
+  const draftKey = stageKey ?? draftPrefix + '.' + (draftSession ?? pageHref)
   const context = [currentChapter ? companionChapterLabel(work, currentChapter) : work.edition_label,
     currentScene?.title, person?.name].filter(Boolean).join(' · ')
 
@@ -299,7 +269,8 @@ function ExplorationPanel({
               sessionStorage.removeItem(guestStageKey)
             } catch {}
           } else data = await openEntry(activeReader)
-        } else if (!isWorkPage && !stageKey && explicitPosition && !positionSaved.current) {
+        } else if ((!isWorkPage || (chapterEntry && requested && requested === requestedSession)) &&
+            !stageKey && explicitPosition && !positionSaved.current) {
           data = await request(explorationSessionUrl(path + '/position', requested), explorationPosition(chapterSlug, sceneSlug), readerId)
         } else {
           data = await request(explorationSessionUrl(path, requested), undefined, readerId)
@@ -352,7 +323,7 @@ function ExplorationPanel({
       window.removeEventListener('online', visible)
       document.removeEventListener('visibilitychange', visible)
     }
-  }, [accountId, readerId, path, chapterSlug, sceneSlug, selected, busy, load, isWorkPage, workEntry, streamTurnId, missingSession])
+  }, [accountId, readerId, path, chapterSlug, sceneSlug, selected, busy, load, isWorkPage, workEntry, streamTurnId, missingSession, chapterEntry, requestedSession])
 
   useEffect(() => {
     const turn = getRunningTurn()
@@ -505,13 +476,6 @@ function ExplorationPanel({
     if (accountPending || accountError || missingSession || (readerId && !session) || running || attempt || mutation.current || !text.trim()) return
     const question = { ...position, id: failedId ?? crypto.randomUUID(), question: text.trim(),
       ...(failedId ? { retryFailed: true } : {}) }
-    if (showPersonCompanion) {
-      const snap = companionTracker.snapshot()
-      if (snap.localConversationId) {
-        explorationSignal.noteLocalSend(snap.localConversationId, question.id)
-      }
-      programmaticScrollUntilRef.current = typeof performance !== 'undefined' ? performance.now() + 420 : 0
-    }
     updateDraft(displayQuestion(question.question))
     setAttempt(question)
     requestAnimationFrame(() => thread.current?.lastElementChild?.scrollIntoView({ block: 'start' }))
@@ -557,8 +521,12 @@ function ExplorationPanel({
 
   function select(id: string, data?: ExplorationSession) {
     if (!explorationSessionId(id)) return
-    explorationSignal.clearActiveTicket()
-    setReadingHistory(false)
+    // A chapter URL explicitly moves its pinned session to that chapter.
+    // Switch history on the work route so the selected session keeps its own position.
+    if (chapterEntry && !data) {
+      window.location.assign(explorationSessionUrl(work.href + '?explore=1', id))
+      return
+    }
     replaceSessionInUrl(id)
     setSessionUnavailable(false)
     pinnedSession.current = id
@@ -606,7 +574,6 @@ function ExplorationPanel({
   const sessionMenu = readerId && (
     <details className="exploration-sessions" open={overview ? true : undefined} onToggle={(event) => {
       const isOpen = event.currentTarget.open
-      setSessionsMenuOpen(isOpen)
       if (isOpen) void listSessions()
     }}>
       <summary>
@@ -641,7 +608,6 @@ function ExplorationPanel({
     error: missingSession ? '这段对话暂时打不开。' : trialMessage || error || connectionIssue || (accountError ? '账户暂时没连上。' : ''),
     retrySend: () => attempt && void mutate('', attempt),
     edit: () => {
-      explorationSignal.clearActiveTicket()
       if (attempt) updateDraft(displayQuestion(attempt.question))
       setAttempt(undefined)
       setError('')
@@ -695,6 +661,7 @@ function ExplorationPanel({
       {listError && <div role="status">{listError} <button type="button" onClick={() => setLoad(n => n + 1)}>重试</button></div>}
     </nav>
     return <WorkChat key={guestChat} world={overview} turns={turns} navigation={navigation}
+      unavailableRoleplayChapter={unavailableRoleplayChapter}
       onNewChat={handleNewChat} activeSessionTitle={currentEntryTitle}
       sessionId={activeId}
       chapter={currentChapter} lockChapter={Boolean(currentChapter)} scene={currentScene}
@@ -727,119 +694,12 @@ function ExplorationPanel({
     onJumpToThread: () => heading.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
     fullChatHref,
   }
-  // Track whether user scrolled up inside `.exploration-body` (only when actually scrollable, 80/28px hysteresis)
-  useEffect(() => {
-    if (!showPersonCompanion) return
-    const el = bodyRef.current
-    if (!el) return
-    const syncReading = () => {
-      if (typeof performance !== 'undefined' && performance.now() < programmaticScrollUntilRef.current) return
-      const scrollable = el.scrollHeight > el.clientHeight + 8
-      if (!scrollable) {
-        setReadingHistory(false)
-        return
-      }
-      const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight
-      setReadingHistory(prev => (prev ? distFromBottom >= 28 : distFromBottom > 80))
-    }
-    el.addEventListener('scroll', syncReading, { passive: true })
-    return () => el.removeEventListener('scroll', syncReading)
-  }, [showPersonCompanion, turns.length])
-
-  // Pause cross-region play while the user selects text inside the exploration card
-  useEffect(() => {
-    if (!showPersonCompanion || typeof document === 'undefined') return
-    const onSelectionChange = () => {
-      const sel = document.getSelection()
-      const root = sectionRef.current
-      if (!sel || sel.isCollapsed || !root) {
-        setHasSelection(false)
-        return
-      }
-      const inCard =
-        (sel.anchorNode && root.contains(sel.anchorNode)) ||
-        (sel.focusNode && root.contains(sel.focusNode))
-      setHasSelection(Boolean(inCard))
-    }
-    document.addEventListener('selectionchange', onSelectionChange)
-    return () => document.removeEventListener('selectionchange', onSelectionChange)
-  }, [showPersonCompanion])
-
-  const companionSnap = showPersonCompanion
-    ? companionTracker.sync({
-        accountId,
-        guestId,
-        work: work.slug,
-        chapter: 'character-profile',
-        revision: undefined,
-        sceneId: 'character-profile:' + person!.slug,
-        rawSceneCharacter: person!.slug,
-        sessionId: sessionId ?? selected,
-        initialTurnCount: turns.length,
-      })
-    : undefined
-  const companionSignal = showPersonCompanion && companionSnap
-    ? explorationSignal.observe({
-        conversationId: companionSnap.localConversationId,
-        turns,
-        hasAttempt: Boolean(attempt),
-        busy,
-        hasError: Boolean(error || connectionIssue || accountError),
-        creditsExhausted,
-        trialExhausted: exhausted && Boolean(trialMessage),
-        missingSession,
-        offline: typeof navigator !== 'undefined' && navigator.onLine === false,
-      })
-    : null
-  const companionEditingActive =
-    composerEditing.focused ||
-    composerEditing.composing ||
-    composerEditing.pointerActive ||
-    composerEditing.menuOpen
-  useEffect(() => {
-    const completed = turns.filter(t => t.status === 'completed').length
-    if (completed > prevTurnCountRef.current) {
-      setAcrobatReplyTick(n => n + 1)
-    }
-    prevTurnCountRef.current = completed
-  }, [turns])
-
-  const companionNode = showPersonCompanion && !acrobatActive && person && companionSnap ? (
-    <ChatCompanion
-      work={work.slug}
-      sceneCharacter={person.slug}
-      cast={[person]}
-      visible={!accountPending && !accountError}
-      readingHistory={readingHistory}
-      keyboardOpen={false}
-      conversationId={companionSnap.localConversationId}
-      skipEntrance={companionSnap.skipEntrance}
-      tracker={companionTracker}
-      eventTick={0}
-      onStageActiveChange={setCompanionActive}
-      playground={{
-        hostKind: 'exploration-person',
-        rootRef: sectionRef,
-        bodyRef,
-        dockRef: dock,
-        inputBoxRef,
-        editingActive: companionEditingActive,
-        hasDraft: Boolean(draft.trim()),
-        modalOrMenuOpen: sessionsMenuOpen || hasSelection,
-        sessionRestored: companionSnap.skipEntrance,
-        signal: companionSignal,
-      }}
-    />
-  ) : null
   const hasConversation = Boolean(turns.length || attempt)
   return (
     <section
-      ref={sectionRef}
       className="exploration"
       data-has-messages={hasConversation ? 'true' : undefined}
       data-has-person={person ? 'true' : undefined}
-      data-companion-active={companionActive ? '1' : undefined}
-      data-acrobat-active={acrobatActive ? '1' : undefined}
       aria-labelledby="exploration"
     >
       <header className="exploration-head">
@@ -862,7 +722,7 @@ function ExplorationPanel({
           ) : null}
         </div>
       </header>
-      <div className="exploration-body" ref={bodyRef}>
+      <div className="exploration-body">
         {readerId && (
           <div ref={thread} className="exploration-turns" role="log" aria-label="对话记录">
             {turns.map((turn) => (
@@ -951,15 +811,9 @@ function ExplorationPanel({
           {!accountPending && !accountError ? (
             <ChatComposer
               controls={controls}
-              send={(text) => {
-                if (acrobatActive) setAcrobatSentTick(n => n + 1)
-                return submit(text)
-              }}
+              send={submit}
               context={composerContext}
               starters={hasConversation ? detailStarters : menuStarters}
-              topSlot={companionNode}
-              inputBoxRef={showPersonCompanion ? inputBoxRef : undefined}
-              onEditingChange={showPersonCompanion ? setComposerEditing : undefined}
               label={person ? `关于${person.name}的问题` : scene ? '关于这个场景的问题' : '关于这部作品的问题'}
               placeholder={person ? `关于${person.name}，你想问 Folio 什么？` : scene ? '想聊这一幕的哪一段？' : '关于这部作品，你想聊什么？'}
             >
@@ -977,21 +831,6 @@ function ExplorationPanel({
           )}
         </div>
       </div>
-      {acrobatActive && person && (
-        <Suspense fallback={null}>
-          <LazyChatAcrobatStage
-            assetKey={acrobatAssetKey}
-            characterName={person.name}
-            composerRef={inputBoxRef}
-            headerRef={sectionRef}
-            quietTyping={companionEditingActive || hasSelection}
-            hasConversation={hasConversation}
-            readingHistory={readingHistory}
-            sentTick={acrobatSentTick}
-            replyTick={acrobatReplyTick}
-          />
-        </Suspense>
-      )}
     </section>
   )
 }

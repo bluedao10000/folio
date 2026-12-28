@@ -1,4 +1,5 @@
-import type { CompanionSpriteSheet } from '../types'
+import type { AsepriteAtlas, CharacterPackageConfig, CompanionSpriteSheet } from '../types'
+import { actorClips, actorFrame } from './actor-frames'
 import type { ChatAcrobatEngine } from './acrobat-engine'
 import type { AcrobatPropAtlas, AcrobatPropId } from './prop-atlas'
 import { MAOMAO_APOTHECARY_THEME, type AcrobatThemePalette } from './themes'
@@ -12,10 +13,12 @@ export class AcrobatCanvasRenderer {
   private ctx: CanvasRenderingContext2D
   private dpr = 1
   private sprite: CompanionSpriteSheet | null = null
+  private clips: ReturnType<typeof actorClips> | null = null
   private props: AcrobatPropAtlas | null = null
   private palette: AcrobatThemePalette = MAOMAO_APOTHECARY_THEME.palette
   private themeId = MAOMAO_APOTHECARY_THEME.id
   private ambientOpacity = 1
+  private toolbarInset = 0
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -24,8 +27,19 @@ export class AcrobatCanvasRenderer {
     this.ctx = ctx
   }
 
-  setSpriteSheet(sheet: CompanionSpriteSheet | null): void {
+  setSpriteSheet(
+    sheet: CompanionSpriteSheet | null, atlas?: AsepriteAtlas, pkg?: CharacterPackageConfig, disabled?: readonly string[],
+  ): void {
     this.sprite = sheet
+    this.clips = sheet ? actorClips(sheet, atlas, pkg, disabled) : null
+  }
+
+  get hasRoll(): boolean {
+    return Boolean(this.clips?.roll.length)
+  }
+
+  setToolbarInset(width: number): void {
+    this.toolbarInset = Math.max(0, Math.ceil(width))
   }
 
   setPropAtlas(atlas: AcrobatPropAtlas | null): void {
@@ -64,7 +78,31 @@ export class AcrobatCanvasRenderer {
     g.imageSmoothingEnabled = true
     g.imageSmoothingQuality = 'high'
 
-    // 1. Antique carved rosewood apothecary shelves (softened automatically during dense multi-turn reading)
+    if (engine.kind !== 'basic') this.drawScenery(g, engine)
+
+    this.drawActor(g, engine)
+    const cover = engine.hiding()
+    if (cover && (cover.k === 1 || cover.k === 2)) {
+      g.save()
+      g.globalAlpha = Math.max(0.75, this.ambientOpacity)
+      this.drawCurtain(g, engine, cover.k)
+      g.restore()
+    }
+    if (engine.kind !== 'basic') {
+      this.drawTray(g, engine)
+      this.drawSeedOrFlower(g, engine)
+      this.drawPetals(g, engine)
+      this.drawButterfly(g, engine)
+      if (engine.showToys && engine.toys.swallow) this.drawSwallow(g, engine)
+    }
+    this.drawParticles(g, engine)
+    if (!cover && engine.T < engine.actor.until && engine.actor.text && !engine.calm) {
+      this.drawSpeechBubble(g, engine)
+    }
+    g.restore()
+  }
+
+  private drawScenery(g: CanvasRenderingContext2D, engine: ChatAcrobatEngine): void {
     g.save()
     g.globalAlpha = this.ambientOpacity
     for (const l of engine.ledges) {
@@ -81,29 +119,6 @@ export class AcrobatCanvasRenderer {
     if (engine.showToys && engine.room) this.drawToys(g, engine)
     g.restore()
 
-    // 4. Maomao with full parabolic jump/coil/skid/settle/roll squash-stretch + ledge drop shadow!
-    this.drawMaomao(g, engine)
-
-    // Hiding curtain drawn over Maomao so she genuinely peeks out from behind the silk!
-    if (cover && (cover.k === 1 || cover.k === 2)) {
-      g.save()
-      g.globalAlpha = Math.max(0.75, this.ambientOpacity)
-      this.drawCurtain(g, engine, cover.k)
-      g.restore()
-    }
-
-    // 5. Draggable hand-woven bamboo tray (soft sage cushion / hard plum drum) & spirit seed / peony flower
-    this.drawTray(g, engine)
-    this.drawSeedOrFlower(g, engine)
-
-    // 6. Ink-outlined petals, jade swallowtail butterfly, parchment origami swallow & warm gold dust motes
-    this.drawPetals(g, engine)
-    this.drawButterfly(g, engine)
-    if (engine.showToys && engine.toys.swallow) {
-      this.drawSwallow(g, engine)
-    }
-    this.drawParticles(g, engine)
-
     // 7. Subtle warm-gold ripple ring when player taps a ledge or butterfly
     if (engine.T - engine.actor.callAt < 0.5) {
       const f = (engine.T - engine.actor.callAt) * 2
@@ -118,12 +133,6 @@ export class AcrobatCanvasRenderer {
       g.restore()
     }
 
-    // 8. Refined warm-parchment apothecary speech tag right above Maomao
-    if (!cover && engine.T < engine.actor.until && engine.actor.text && !engine.calm) {
-      this.drawSpeechBubble(g, engine)
-    }
-
-    g.restore()
   }
 
   private drawProp(
@@ -398,7 +407,9 @@ export class AcrobatCanvasRenderer {
     }
   }
 
-  private drawMaomao(g: CanvasRenderingContext2D, engine: ChatAcrobatEngine): void {
+  private drawActor(g: CanvasRenderingContext2D, engine: ChatAcrobatEngine): void {
+    const sheet = this.sprite
+    if (!sheet || !this.clips || !sheet.image.complete || !sheet.image.naturalWidth) return
     const a = engine.actor
     const T = engine.T
     const cover = engine.hiding()
@@ -408,39 +419,6 @@ export class AcrobatCanvasRenderer {
       ? Math.min(123 * engine.scaleM, Math.max(1, (a.y - 48) / 0.91))
       : (engine.small ? 106 : 122) * engine.scaleM
     const foot = side * (246 / 256)
-
-    // Pick frame from Folio's official 24-frame Maomao atlas (`0..3 idle`, `4..11 walk`, `12..15 shy`, `16..23 roll`)
-    let frame = 0
-    const ageReact = T - a.react
-    if (air) {
-      const u = air.age / Math.max(0.01, air.t)
-      frame = u < 0.12 ? 16 : u < 0.45 ? 6 : u < 0.78 ? 10 : 16
-    } else if (a.coil) {
-      frame = 16
-    } else if (a.settle > 0 && T - a.land < 0.1) {
-      frame = 16
-    } else if (!engine.calm && a.tumble !== null && T - a.tumble < engine.rollDuration) {
-      const t = (T - a.tumble) * (0.96 / engine.rollDuration)
-      const stops = [0.11, 0.22, 0.335, 0.455, 0.575, 0.7, 0.83, 0.96]
-      const idx = stops.findIndex(v => t < v)
-      frame = 16 + (idx >= 0 ? idx : 7)
-    } else if (ageReact < 1.15 && !engine.calm) {
-      // A slow blink and a look away for a guarded reply, not a blush.
-      frame = a.react === engine.guardedAt
-        ? ageReact < 0.14 ? 1 : ageReact < 0.55 ? 2 : 3
-        : ageReact < 0.22 ? 12 : ageReact < 0.48 ? 13 : ageReact < 0.92 ? 14 : 15
-    } else if (a.mode === 'catch' || (engine.room && T < 2.6 && a.mode === 'watch' && !a.moving)) {
-      frame = 16
-    } else if (a.moving || a.running) {
-      const f = a.stride % 1
-      const stops = [0.14, 0.25, 0.37, 0.5, 0.64, 0.75, 0.87, 1]
-      const idx = stops.findIndex(v => f < v)
-      frame = 4 + (idx >= 0 ? idx : 0)
-    } else {
-      const beat = T % 3.7
-      frame = engine.calm ? 0 : beat < 1.38 ? 0 : beat < 2.46 ? 1 : beat < 2.56 ? 2 : 3
-    }
-    if (cover) frame = (cover.look ?? 0) > 0.32 ? (T % 2.9 < 0.14 ? 2 : 1) : 16
 
     // Dynamic drop shadow projected straight onto whichever ledge is beneath her in midair!
     let shadowY = air ? engine.ledges[0].y : a.y
@@ -499,8 +477,7 @@ export class AcrobatCanvasRenderer {
       g.translate(a.x, a.y)
     }
 
-    const sheet = this.sprite
-    const baseRight = (sheet?.baseFacing ?? 'right') === 'right'
+    const baseRight = sheet.baseFacing === 'right'
     const facingRight = a.face === 1
     const mirror = facingRight !== baseRight
     g.scale(a.face, 1)
@@ -508,29 +485,9 @@ export class AcrobatCanvasRenderer {
     g.scale(sx, sy)
     g.scale(a.face * (mirror ? -1 : 1), 1)
 
-    if (sheet && sheet.image.complete && sheet.image.naturalWidth > 0) {
-      const dy = frame >= 4 && frame < 12 ? [0, 1, 0, -1, 0, 1, 0, -1][frame - 4] * (side / 256) : 0
-      if (sheet.fallbackOnly || sheet.frameCount <= 1) {
-        g.drawImage(sheet.image, -side / 2, -foot + dy, side, side)
-      } else {
-        const col = frame % sheet.columns
-        const row = Math.floor(frame / sheet.columns)
-        g.drawImage(
-          sheet.image,
-          col * sheet.frameWidth,
-          row * sheet.frameHeight,
-          sheet.frameWidth,
-          sheet.frameHeight,
-          -side / 2,
-          -foot + dy,
-          side,
-          side,
-        )
-      }
-    } else {
-      this.roundBox(g, -20, -68, 40, 62, 14, '#3f7662', '#1d362d', 2)
-      this.ellipse(g, 0, -76, 17, 16, '#f5d9bf', '#5c382c', 2)
-    }
+    const frame = actorFrame(engine, this.clips)
+    const width = side * frame.w / frame.h
+    g.drawImage(sheet.image, frame.x, frame.y, frame.w, frame.h, -width / 2, -foot, width, side)
     g.restore()
 
     // A brief glint by her gaze on a warm reply, after the atlas roll settles.
@@ -597,6 +554,11 @@ export class AcrobatCanvasRenderer {
         '#382528',
         1.8,
       )
+    }
+
+    if (engine.kind === 'imperial' && engine.room) {
+      g.restore()
+      return
     }
 
     // Small tasteful apothecary seal tag on front rim so 软/硬 state reads clearly without looking plastic
@@ -785,13 +747,13 @@ export class AcrobatCanvasRenderer {
 
   private drawSpeechBubble(g: CanvasRenderingContext2D, engine: ChatAcrobatEngine): void {
     const a = engine.actor
+    const left = engine.room ? 9 : 12
+    const right = engine.room ? engine.W - (this.toolbarInset || (engine.W < 345 ? 142 : 174)) : engine.W - 12
+    if (right - left < 60) return
     g.save()
     g.font = '600 13px "PingFang SC", "Hiragino Sans GB", sans-serif'
     const textW = Math.min(236, g.measureText(a.text).width)
-    // Keep the top right corner free for the compact toolbar, including while airborne.
-    const left = engine.room ? 9 : 12
-    const right = engine.room ? engine.W - 174 : engine.W - 12
-    const w = engine.room ? Math.min(textW + 24, Math.max(60, right - left)) : textW + 28
+    const w = engine.room ? Math.min(textW + 24, right - left) : textW + 28
     const h = 32
     const x = clamp(a.x - w / 2, left, right - w)
     const y = engine.room ? 10 : clamp(a.y - (engine.small ? 124 : 142) * engine.scaleM, 14, engine.H - 76)

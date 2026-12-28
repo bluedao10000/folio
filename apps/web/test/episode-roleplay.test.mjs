@@ -78,6 +78,7 @@ test('exact scene landings use public status and published work context', async 
   assert.match(stale, /href="\/work\/serial\/chapter\/four\?roleplay=1#episode-roleplay">选择本集场景/)
   assert.match(stale, /href="\/work\/serial">查看作品/)
   assert.match(await run(path, 'roleplay=1&latestRevision=7&roleScene=gate'), /角色链接不完整/)
+  assert.match(await run(path, 'explore=1&latestRevision=7' + exact), /角色链接不完整/)
   assert.deepEqual(logged, [
     '/api/v1/reader/roleplay/serial/four/status',
     '/api/v1/knowledge/worlds/serial',
@@ -161,13 +162,17 @@ test('character SSR only links aired episodes with a public availability match',
 })
 
 test('approved short credits resolve to the same role in portrait links, SSR and the chat companion', async t => {
-  const { buildCastIdMap, castAliasForName } = await vite.ssrLoadModule('/src/features/worlds/roleplay-cast.ts')
+  const { buildCastIdMap, castAliasForName, matchesSceneName } = await vite.ssrLoadModule('/src/features/worlds/roleplay-cast.ts')
   const { resolveCompanionIdentity } = await vite.ssrLoadModule('/src/features/worlds/companion/identity.ts')
   const { workRoleplayLinks, resolveCharacterRoleplay } = await vite.ssrLoadModule('/src/features/worlds/roleplay-status.ts')
   const workSlug = 'seitokai-ana-tv-2026'
   const work = { slug: workSlug, title: '学生会也有洞！', href: '/work/' + workSlug }
   const person = { slug: 'hisako', name: '古都吹寿子', href: work.href + '/character/hisako', role: '成员' }
   const cast = [person, { slug: 'komaro', name: '陆奥小麻吕' }, { slug: 'arisu', name: '照井有栖' }]
+  assert.equal(matchesSceneName(workSlug, person, '寿子'), true)
+  assert.equal(matchesSceneName(workSlug, person, '吹寿子'), false)
+  assert.equal(matchesSceneName(workSlug, cast[1], '寿子'), false)
+  assert.equal(matchesSceneName('other', person, '寿子'), false)
   for (const [index, name] of ['寿子', '小麻吕', '有栖'].entries()) {
     const sceneCharacter = castAliasForName(name)
     const resolved = resolveCompanionIdentity({ workSlug, sceneCharacter, cast })
@@ -287,20 +292,27 @@ test('roleplay accepts old replies and optional performance fields, rejecting in
 })
 
 test('roleplay speakers use character art, quiet cues and one milestone per promotion', () => {
-  const render = (turns, characters = []) => {
+  const render = (turns, characters = [], work = {}) => {
     const current = room(turns)
     assert.ok(roleplaySession(current))
     const html = renderToStaticMarkup(createElement(SceneChat, {
       scene, current, reply: { message: '' }, storage: '', work: 'serial', chapter: 'four',
-      placement: { world: { work: {}, characters } },
+      placement: { world: { work, characters } },
     }))
     return html.split('role="log"')[1].split('<form')[0]
   }
   const cast = [{ slug: 'yuki', name: '雪', portrait }]
-  const html = render([turn, { ...turn, id: '2', mood: 'guarded', stage: 'guarded' },
+  const turns = [turn, { ...turn, id: '2', mood: 'guarded', stage: 'guarded' },
     { ...turn, id: '3', mood: 'wavering', stage: 'wavering', cue: '指尖按住车票', answer: '我再等会儿。' },
     { ...turn, id: '4', mood: 'calm', stage: 'wavering', cue: '  ' },
-    { ...turn, id: '5', mood: 'warm', stage: 'open' }, { ...turn, id: '6', stage: 'open' }], cast)
+    { ...turn, id: '5', mood: 'warm', stage: 'open' }, { ...turn, id: '6', stage: 'open' }]
+  const verified = [{ slug: 'yuki', name: '小雪', portrait }]
+  for (const unverified of [render(turns, cast), render(turns, cast, { slug: 'serial' }), render(turns, verified, { slug: 'elsewhere' })]) {
+    assert.equal(unverified.includes(portrait), false)
+    assert.equal(unverified.match(/<img /g).length, 1)
+    assert.ok(unverified.includes(variant))
+  }
+  const html = render(turns, verified, { slug: 'serial' })
   assert.equal(html.match(/class="wc-avatar"/g).length, 6)
   assert.equal(html.match(/<img /g).length, 6)
   assert.equal(html.match(new RegExp('src="[^"]*' + portrait, 'g')).length, 5)

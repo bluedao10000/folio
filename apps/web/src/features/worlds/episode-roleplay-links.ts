@@ -12,7 +12,9 @@ export function roleplaySlug(value: unknown): value is string {
 
 export function episodeRoleplayRequested(roleplay: unknown, targeted: boolean) {
   const values = Array.isArray(roleplay) ? roleplay : [roleplay]
-  return values.some(value => value === '1' || value === 1) || (roleplay !== undefined && targeted)
+  // Even a malformed scoped link must validate its target before showing
+  // content. Otherwise a lost roleplay flag silently opens an unrelated chat.
+  return targeted || values.some(value => value === '1' || value === 1)
 }
 
 export function episodeRoleplayTarget(search: URLSearchParams): EpisodeRoleplayTarget {

@@ -8,9 +8,9 @@ import {
 import { objects, store } from "../db";
 import { canUpdatePackStatus, OpsError as DatabaseError } from "../db/validation";
 import { externalPostUrl, selectedCopy, type Action } from "./actions";
-import { configuredUrl, OpsError } from "./config";
+import { configuredUrl, OpsError, upstreamSignal, waitWithSignal } from "./config";
 import { baseFor, library, rememberBase, selectReferences } from "./references";
-import { hasTitleContext, sceneFollowUp } from "./campaign-copy";
+import { campaignTopics, hasTitleContext, sceneFollowUp } from "./campaign-copy";
 import { directCover } from "./delivery";
 import { getHooks, roleplayReply, SceneSelectionError } from "./knowledge";
 import { creativePicture, renderChat, typeset } from "./media";
@@ -121,7 +121,7 @@ export class CampaignTurn {
   private previews = 0;
   private recordsShown = false;
   private insightsShown = false;
-  private readonly referencesByWork = new Map<string, Promise<CoverReference[]>>();
+  private readonly historyByWork = new Map<string, Promise<Pack[]>>();
 
   constructor(readonly options: TurnOptions) {
     this.packId = options.jobId ?? randomUUID();
@@ -155,11 +155,35 @@ export class CampaignTurn {
     return toolSignal ? AbortSignal.any([this.options.signal, toolSignal]) : this.options.signal;
   }
 
-  private async loadCoverReferences(workSlug: string) {
-    const source = this.options.source;
-    const recent = await store.list({ workSlug });
+  private workHistory(workSlug: string) {
+    let history = this.historyByWork.get(workSlug);
+    if (!history) {
+      history = store.list({ workSlug });
+      this.historyByWork.set(workSlug, history);
+    }
+    return history;
+  }
+
+  async topicHints(hooks: Hooks) {
+    if (this.options.action !== "pack" && this.options.request.mode !== "studio") return;
+    const workSlug = hooks.workSlug;
+    // Reuse any cover query. Base layouts need only the published channel snapshot.
+    const history = usesBase(this.visualStyle) || this.options.request.regenerate
+      ? store.list({ workSlug, status: "PUBLISHED", channel: this.channel })
+      : this.workHistory(workSlug);
+    // Optional tag suggestions must not stall the image job during a slow sync.
+    const packs = await waitWithSignal(history, upstreamSignal(this.options.signal, 1500)).catch(() => []);
+    this.options.signal.throwIfAborted();
+    return campaignTopics(hooks, this.channel, packs);
+  }
+
+  private async coverReferences(workSlug: string) {
+    const { action, source, request } = this.options;
+    const subject = action === "edit" ? source : this.hooks ?? request.episode ?? source;
+    const recent = await this.workHistory(workSlug);
     const selected = new Map<string, CoverReference>();
     for (const pack of source?.workSlug === workSlug ? [source, ...recent] : recent) {
+      if (subject?.workSlug === workSlug && pack.episode > subject.episode) continue;
       const cover = pack.assets.find(asset => asset.slot === "slide_1_meme");
       if (!cover?.mediaUrl) continue;
       const objectId = mediaObjectId(cover.mediaUrl);
@@ -169,14 +193,6 @@ export class CampaignTurn {
       if (selected.size === referenceCatalogLimit) break;
     }
     return [...selected.values()];
-  }
-
-  private coverReferences(workSlug: string) {
-    const cached = this.referencesByWork.get(workSlug);
-    if (cached) return cached;
-    const references = this.loadCoverReferences(workSlug);
-    this.referencesByWork.set(workSlug, references);
-    return references;
   }
 
   async referenceChoices(workSlug: string) {
@@ -422,7 +438,7 @@ export class CampaignTurn {
     copy[field] = text.slice(0, start) + clean + text.slice(start + request.selection.length);
     const valid = field === "copyTitle" ? copyTitle.safeParse(copy.copyTitle) : copyBody.safeParse(copy.copyBody);
     if (!valid.success) throw new OpsError(field === "copyTitle"
-      ? "润色后的标题须为一行且最多 20 字" : "润色后的正文最多 90 字且不超过 4 句");
+      ? "润色后的标题须为一行且最多 20 字，不含 @ 账号" : "润色后的正文最多 90 字且不超过 4 句，不含 @ 账号");
     await this.save(this.derivePack(source, field === "copyTitle" ? copy.copyTitle! : source.title, false, assets), signal);
   }
 

@@ -2,6 +2,7 @@ import type { AcrobatPropRect, AcrobatPropId } from './prop-atlas'
 
 export interface AcrobatThemeLines {
   debut: string
+  roomDebut?: string
   tossSeed: string
   tossAgain: string
   trayFlipBounce: string
@@ -50,6 +51,7 @@ export interface AcrobatThemePalette {
 }
 
 export interface AcrobatLocomotionProfile {
+  responseStep?: 'pause' | 'hesitate' | 'sidestep'
   maxSpeedDesktop: number
   maxSpeedMobile: number
   jumpGravity: number
@@ -63,6 +65,7 @@ export interface AcrobatPropAtlasSource {
 }
 
 export interface AcrobatCharacterTheme {
+  kind: 'apothecary' | 'imperial' | 'basic'
   id: string
   assetKey: string
   workSlug: string
@@ -72,13 +75,14 @@ export interface AcrobatCharacterTheme {
   toysLabel: string
   /** Whether this character's in-page stage is shipped in production by default. */
   productionReady: boolean
-  loadPropAtlasSource: () => Promise<AcrobatPropAtlasSource>
+  loadPropAtlasSource?: () => Promise<AcrobatPropAtlasSource>
   palette: AcrobatThemePalette
   locomotion: AcrobatLocomotionProfile
   lines: AcrobatThemeLines
 }
 
 export const MAOMAO_APOTHECARY_THEME: AcrobatCharacterTheme = {
+  kind: 'apothecary',
   id: 'apothecary-maomao',
   assetKey: 'apothecary-diaries-s3-2026/maomao',
   workSlug: 'apothecary-diaries-s3-2026',
@@ -153,6 +157,7 @@ export const MAOMAO_APOTHECARY_THEME: AcrobatCharacterTheme = {
 }
 
 export const JINSHI_IMPERIAL_THEME: AcrobatCharacterTheme = {
+  kind: 'imperial',
   id: 'imperial-jinshi',
   assetKey: 'apothecary-diaries-s3-2026/jinshi',
   workSlug: 'apothecary-diaries-s3-2026',
@@ -184,36 +189,37 @@ export const JINSHI_IMPERIAL_THEME: AcrobatCharacterTheme = {
     petalStroke: '#5b467a',
   },
   locomotion: {
-    maxSpeedDesktop: 445,
-    maxSpeedMobile: 335,
-    jumpGravity: 2020,
-    hideWeight: 0.14,
-    rollWeight: 0.12,
+    maxSpeedDesktop: 178,
+    maxSpeedMobile: 134,
+    jumpGravity: 1740,
+    hideWeight: 0,
+    rollWeight: 0,
   },
   lines: {
-    debut: '失礼了…这枚月华珠倒是颇有趣味。',
+    debut: '月华珠，借你赏玩片刻。',
+    roomDebut: '今夜倒是清静。',
     tossSeed: '接稳了。',
     tossAgain: '再来一次也无妨。',
     trayFlipBounce: '呵，弹得倒挺高。',
     trayHardBounce: '嗯？换了金鼓面么。',
     traySoftLand: '稳稳落下了…',
-    bloom: '紫牡丹开了，倒配此景。',
+    bloom: '牡丹开得正好。',
     sneeze: '咳…花香太浓了。',
     called: '这就过去。',
-    caught: '抓到你了。',
-    teaseGrounded: '别乱动本官的衣袖。',
-    teaseBusy: '且慢，先让我落脚！',
-    doubleTapRoll: '仅此一次，不可外传！',
+    caught: '有事要跟我说？',
+    teaseGrounded: '我的衣袖招惹你了？',
+    teaseBusy: '且慢。',
+    doubleTapRoll: '……笑什么？',
     foundHiding: '咳…你何时看穿的？',
     perchHigh: '登高望远，心境清朗不少。',
-    lampOn: '宫灯一亮，玉佩的影子也清晰了。',
-    lampOff: '灯影暗下，倒添几分静谧。',
-    windmillSpin: '清风徐来，折鹤飞过去啦！',
-    dollNudge: '玉佩晃得可真欢。',
-    chatSent: ['且听你细说。', '哦？有意思的话。', '说来听听。'],
-    chatReply: ['话已至此，可还满意？', '记在心上了。', '这件事，交给我便是。'],
-    chatReplyBashful: '别、别突然这么说啊……',
-    chatReplyWarm: '嗯，我很高兴。',
+    lampOn: '瞧，玉佩的影子。',
+    lampOff: '灯影暗下，倒也清静。',
+    windmillSpin: '风起了。',
+    dollNudge: '玉佩这么好看？',
+    chatSent: ['我听着。', '嗯？', '说来听听。'],
+    chatReply: ['还有什么想问的？', '我记下了。', '……怎么这样看我？'],
+    chatReplyBashful: '……袖子借我挡一挡。',
+    chatReplyWarm: '这话，我可当真了。',
     chatReplyDry: '此话当真？',
     familiarTap: '此事请替我保密。',
     hidingAgain: '又被你识破了。',
@@ -233,7 +239,46 @@ const ACROBAT_THEMES: Record<string, AcrobatCharacterTheme> = {
 
 export function getAcrobatTheme(assetKey: string | null | undefined): AcrobatCharacterTheme | null {
   if (!assetKey) return null
-  return ACROBAT_THEMES[assetKey] ?? null
+  return Object.hasOwn(ACROBAT_THEMES, assetKey) ? ACROBAT_THEMES[assetKey] : null
+}
+
+const basicSteps = new Map<string, AcrobatLocomotionProfile['responseStep']>([
+  ['seitokai-ana-tv-2026/hisako', 'pause'],
+  ['dark-summoner-on-air-2026/roni', 'hesitate'],
+  ['ranma-half-s3-2026/ranma', 'sidestep'],
+])
+
+// Called only after the host has checked eligibility and resolved the pack.
+// Unscripted characters can listen and react without borrowing another role's props or story.
+export function getStageTheme(assetKey: string, characterName: string): AcrobatCharacterTheme {
+  const dedicated = getAcrobatTheme(assetKey)
+  if (dedicated) return dedicated
+  const [workSlug, characterSlug] = assetKey.split('/')
+  return {
+    kind: 'basic',
+    id: `basic-${assetKey}`,
+    assetKey, workSlug, characterSlug, displayName: characterName,
+    toysLabel: '', productionReady: true,
+    palette: {
+      ...MAOMAO_APOTHECARY_THEME.palette,
+      bubbleBgTop: '#f4f6fd', bubbleBgBottom: '#e0e7f4', bubbleBorder: '#343952',
+      bubbleInnerBorder: '#b9c3dc', bubbleText: '#1b2541', rippleStroke: '#adcaff',
+    },
+    locomotion: {
+      responseStep: basicSteps.get(assetKey),
+      maxSpeedDesktop: 154, maxSpeedMobile: 125, jumpGravity: 1850,
+      hideWeight: 0, rollWeight: 0,
+    },
+    lines: {
+      debut: '', tossSeed: '', tossAgain: '', trayFlipBounce: '', trayHardBounce: '',
+      traySoftLand: '', bloom: '', sneeze: '', called: '', caught: '',
+      teaseGrounded: '嗯？', teaseBusy: '', doubleTapRoll: '', foundHiding: '',
+      perchHigh: '', lampOn: '', lampOff: '', windmillSpin: '', dollNudge: '',
+      chatSent: [''], chatReply: [''], chatReplyBashful: '', chatReplyWarm: '',
+      chatReplyDry: '', familiarTap: '', hidingAgain: '', chase: '', seedEscaped: '',
+      seedSlower: '', seedCaught: '', examine: '', butterfly: '',
+    },
+  }
 }
 
 export function listProductionAcrobatAssetKeys(): string[] {

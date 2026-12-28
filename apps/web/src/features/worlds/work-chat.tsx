@@ -31,6 +31,7 @@ type Props = {
   activeSessionTitle?: string
   chapter?: ChapterCard
   lockChapter?: boolean
+  unavailableRoleplayChapter?: string
   scene?: SceneCard
   sessionId?: string
   contextLabel: string
@@ -58,7 +59,7 @@ function PanelIcon() {
 
 export function WorkChat({
   world, turns, navigation, onNewChat, activeSessionTitle, sessionId, chapter, lockChapter, scene, contextLabel, positionHref, linkTo, signedIn, loginHref,
-  loading, topicsReady = true, controls, send, position, pending, retry,
+  loading, topicsReady = true, controls, send, position, pending, retry, unavailableRoleplayChapter,
 }: Props) {
   const { work } = world
   const orderedChapters = readableChapters(world)
@@ -442,7 +443,7 @@ export function WorkChat({
         </nav>}
       </div>}
 
-      {openingChapter && <div className="wc-fan-thread" hidden={!fan}>
+      {openingChapter && openingChapter.slug !== unavailableRoleplayChapter && <div className="wc-fan-thread" hidden={!fan}>
         <EpisodeRoleplay work={work.slug} chapter={openingChapter.slug} placement={{
           world, chapter: openingChapter.slug, switcher, dock: fan ? fanDock : null, active: fan, character: fanChoice?.character, onCatalog: setCatalog,
         }}/>

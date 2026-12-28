@@ -1,3 +1,7 @@
+export function withoutMention(value: string) {
+  return !/[@＠]/u.test(value);
+}
+
 export function isSingleLineCopy(value: string) {
   return !/[\r\n\u2028\u2029\0]|https?:\/\/|\?explore=/iu.test(value);
 }

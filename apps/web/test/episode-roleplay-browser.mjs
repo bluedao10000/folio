@@ -28,9 +28,24 @@ const pharmacyScene = {
   id: 'night', character: 'cast-941326814856', characterName: '猫猫', label: '药房',
   prompt: '客人来到药房时，你会怎么回应？', opening: '我还在分药，你先说吧。',
 }
+const palaceScene = {
+  id: 'bench', character: 'jinshi', characterName: '壬氏', label: '长椅上的指尖',
+  opening: '我若只想看星星，坐哪儿不成？', prompt: '那为什么偏偏是这里？',
+}
 const upstream = createHTTPServer((request, response) => {
+  if (request.url === '/api/v1/knowledge/worlds/test-serial/characters/visitor')
+    return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      work: { ...overview.work, title: '试着从长长的作品名回到作品页' },
+      character: { slug: 'visitor', name: '站台管理员', role: '管理员', href: workHref + '/character/visitor' },
+      appearances: [], intro: '末班车到了。', characterTopics: [], scene_previews: [],
+    }))
   if (request.url === '/api/v1/knowledge/worlds/' + pharmacy)
     return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(pharmacyWorld))
+  if (request.url === '/api/v1/knowledge/worlds/' + pharmacy + '/characters/jinshi')
+    return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      work: pharmacyWorld.work, character: pharmacyWorld.characters[1], appearances: [pharmacyWorld.chapters[0]], intro: '壬氏。',
+      characterTopics: ['壬氏为什么来这里？'], scene_previews: [],
+    }))
   if (request.url === '/api/v1/knowledge/worlds/' + pharmacy + '/characters/maomao')
     return response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       work: pharmacyWorld.work, character: pharmacist, appearances: [pharmacyWorld.chapters[2]], intro: '药师少女。',
@@ -68,7 +83,8 @@ try {
       isMobile: !!override.profile, hasTouch: !!override.profile })
     const state = { actor: null, guestKnown: false, watched: false, revision: 7, episode: 4, airing: 'aired',
       statusCode: 200, turnCode: 200, resumeFailures: 0, ...override }
-    const entryForScope = state.profile ? pharmacyScene : correct
+    const characterScene = state.palace ? palaceScene : pharmacyScene
+    const entryForScope = state.profile ? characterScene : correct
     const writes = [], reads = []
     const saved = new Map()
     await page.context().addInitScript(() => {
@@ -97,7 +113,10 @@ try {
       }
       if (input && !path.startsWith('exploration/')) writes.push({ path, input })
       else reads.push(path)
-      if (path === 'state') return json(state.actor)
+      if (path === 'state') {
+        if (state.accountDelay) await new Promise(resolve => setTimeout(resolve, state.accountDelay))
+        return json(state.actor)
+      }
       if (path === 'membership') return json({ enabled: false, plan: 'free', periodStart: '2026-01-01', periodEnd: '2026-02-01',
         credits: 100, usedMicro: 0, plans: [], orders: [] })
       if (path === 'code') return json({})
@@ -123,7 +142,13 @@ try {
         state.questions.push({ path, input, session: new URL(request.url()).searchParams.get('session') })
         if (input?.question && state.sendFailure) return json({ error: '发送中断' }, 503)
         if (state.loadFailure && !input?.question) return json({ error: '加载中断' }, 503)
+        if (path.endsWith('/sessions') && !input) return json({ sessions: state.historyList ?? [] })
         if (path.endsWith('/sessions')) state.askId = input.id
+        if (state.historyList) {
+          const requested = new URL(request.url()).searchParams.get('session') ?? state.askId
+          const previous = state.historyList.find(item => item.id === requested)
+          return json({ sessionId: requested, work: 'test-serial', contextKind: 'chapter', chapter: input?.chapter || previous?.chapter || 'four', turns: [] })
+        }
         if (state.generationFailure && input?.question) {
           state.failedTurn = { ...input, status: 'failed', streamAttempt: 1, errorCode: 'execution_failed', answer: '', cards: [] }
         }
@@ -135,16 +160,16 @@ try {
         const episode = Number(path.match(/episode-(\d+)\/status/)[1])
         const params = new URL(request.url()).searchParams
         if (params.get('preview') === '1') {
-          assert.equal(params.get('character'), pharmacyScene.character)
-          return json({ ...status, episode, preview: state.wrongPerson ? other : pharmacyScene })
+          assert.equal(params.get('character'), characterScene.character)
+          return json({ ...status, episode, preview: state.wrongPerson ? other : characterScene })
         }
-        assert.ok(params.get('characters').split(',').includes(pharmacyScene.character))
-        return json({ ...status, episode, status: episode === 13 ? 'scheduled' : 'aired', characters: [pharmacyScene.character] })
+        assert.ok(params.get('characters').split(',').includes(characterScene.character))
+        return json({ ...status, episode, status: episode === 13 ? 'scheduled' : 'aired', characters: state.noScene ? [] : [characterScene.character] })
       }
       if (path.endsWith('/status') && state.preview && new URL(request.url()).searchParams.has('preview'))
         return json({ ...status, preview: correct })
       if (path.endsWith('/status')) return state.statusCode === 200 ? json({ ...status, characters: ['yuki'] }) : json({}, state.statusCode)
-      if (state.profile && path === 'roleplay/' + pharmacy + '/episode-12')
+      if (state.profile && !state.deepLink && path === 'roleplay/' + pharmacy + '/episode-12')
         assert.equal(new URL(request.url()).searchParams.get('history'), '1', 'passive profile reads must not mark editorial content seen')
       if (!state.actor && !state.guestKnown) return json({}, 401)
       if (path.endsWith('/confirm')) {
@@ -176,6 +201,7 @@ try {
             { id: state.mismatched, text: '其他内容', answer: '其他回复', mode: 'acting' },
           ] } })
           if (state.resumeFailures-- > 0) return json({}, 503)
+          if (state.holdRestore) await state.holdRestore.promise
           if (state.restoreMode) record.state.mode = state.restoreMode
           return json(record)
         }
@@ -219,12 +245,77 @@ try {
   const composer = page => page.getByRole('textbox', { name: '想对小雪说什么？' })
   const send = page => page.getByRole('button', { name: '发送' })
 
+  // A chapter without a role scene can resolve before guest identity. Resolving
+  // the latter must not re-probe availability or replace an active workspace.
+  const early = await mock({ statusCode: 404, accountDelay: 450 })
+  await early.go(episode)
+  const earlyDraft = early.page.locator('.work-chat-shell textarea').first()
+  await earlyDraft.fill('这集先留一句')
+  await early.page.waitForTimeout(550)
+  assert.equal(early.reads.filter(path => path.endsWith('/status')).length, 1)
+  assert.equal(await earlyDraft.inputValue(), '这集先留一句')
+  assert.deepEqual(early.writes, [])
+  await early.page.close()
+
+  const longCard = await mock()
+  await longCard.go(workHref + '/character/visitor')
+  await longCard.page.getByRole('heading', { name: '站台管理员', exact: true }).waitFor()
+  for (const width of [320, 390]) {
+    await longCard.page.setViewportSize({ width, height: 844 })
+    const card = longCard.page.locator('.person-chat-card')
+    await card.getByRole('button', { name: '角色对话' }).waitFor()
+    assert.ok(await card.evaluate(node => {
+      const title = node.querySelector('h1')
+      return title.offsetHeight <= parseFloat(getComputedStyle(title).lineHeight) + 1 &&
+        node.scrollWidth <= node.clientWidth && [...node.querySelectorAll('button')].every(button =>
+          button.scrollWidth <= button.clientWidth && button.offsetHeight <= 38)
+    }), 'profile title and switches stay on one line at ' + width)
+  }
+  await longCard.page.close()
+
+  // An authenticated legacy chapter link creates a session without navigating
+  // away. Subsequent drafts belong to that session, even after a reload.
+  const earlier = { id: crypto.randomUUID(), title: '上次的站台', chapter: 'one', scene: '' }
+  const legacy = await mock({ actor, historyList: [earlier] })
+  await legacy.page.setViewportSize({ width: 1440, height: 880 })
+  await legacy.go(episode + '?explore=1')
+  await legacy.page.waitForURL(url => url.searchParams.has('session'))
+  const legacyBox = legacy.page.locator('.work-chat-shell textarea').first()
+  await legacyBox.fill('这句还没写完。')
+  await legacy.page.reload()
+  const earlierChat = legacy.page.locator('.wc-left .wc-chat-list button').filter({ hasText: earlier.title })
+  await earlierChat.waitFor()
+  assert.equal(await legacyBox.inputValue(), '这句还没写完。')
+  const selectedSession = legacy.state.askId
+  assert.equal(legacy.state.questions.filter(item => item.path.endsWith('/sessions') && item.input).length, 1)
+  // Picking a different history entry must not reapply the old chapter on reload.
+  await earlierChat.click()
+  await legacy.page.waitForURL(url => url.searchParams.get('session') === earlier.id)
+  await legacy.page.reload()
+  await earlierChat.waitFor()
+  assert.equal(await earlierChat.getAttribute('aria-pressed'), 'true')
+  assert.equal(await legacyBox.inputValue(), '')
+  assert.equal(legacy.state.questions.filter(item => item.path.endsWith('/position') && item.session === earlier.id).length, 0)
+  assert.equal(legacy.state.questions.find(item => item.path.endsWith('/position') && item.session === selectedSession)?.input.chapter, 'four')
+  await legacy.page.locator('.wc-tab').getByText(/第 1 集/).waitFor()
+  await legacy.page.close()
+
+  const oldProfile = await mock({ profile: true, episode: 12, revision: 2 })
+  await oldProfile.go(profilePath + '?explore=1')
+  await oldProfile.page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
+  await oldProfile.page.getByRole('button', { name: '和猫猫聊' }).click()
+  await oldProfile.page.reload()
+  await oldProfile.page.getByRole('textbox', { name: '想对猫猫说什么？' }).waitFor()
+  assert.deepEqual(oldProfile.writes, [])
+  await oldProfile.page.close()
+
   const profile = await mock({ profile: true, episode: 12, revision: 2, answer: '药籽得分开收。' })
   await profile.go(profilePath)
   const box = profile.page.getByRole('textbox', { name: '想对猫猫说什么？' })
   const stage = profile.page.locator('[data-acrobat-room] [data-acrobat-stage="active"]')
   await box.waitFor()
   await stage.waitFor()
+  if (process.env.FOLIO_TEST_SHOTS) await profile.page.screenshot({ path: process.env.FOLIO_TEST_SHOTS + '/cat-profile.png' })
   await profile.page.getByText(pharmacyScene.opening).waitFor()
   await profile.page.getByText(/发送即确认已看完第 12 集/).waitFor()
   assert.ok(await box.evaluate(el => {
@@ -290,6 +381,60 @@ try {
   console.log('PASS profile chat resolves latest aired cast scene, protects drafts and never confirms on navigation or mismatched preview')
 
   const linked = await mock({ preview: true, history: true })
+  for (const palace of [false, true]) {
+    const scene = palace ? palaceScene : pharmacyScene
+    const actorKey = palace ? 'jinshi' : 'maomao'
+    const room = await mock({ profile: true, episode: 12, revision: 2, palace, deepLink: true })
+    const { page } = room
+    await room.go('/work/' + pharmacy + '/chapter/episode-12?roleplay=1&latestRevision=2&roleCharacter=' + scene.character + '#episode-roleplay')
+    const canvas = page.locator('[data-acrobat-room] [data-acrobat-stage="active"]')
+    await canvas.waitFor()
+    assert.equal(await page.locator('.scene-stage').getAttribute('data-actor'), pharmacy + '/' + actorKey)
+    assert.equal(await page.locator('canvas[data-acrobat-stage]').count(), 1)
+    assert.equal(await page.locator('.chat-companion-canvas').count(), 0)
+    await page.getByText(scene.opening).waitFor()
+    const field = page.getByRole('textbox', { name: '想对' + scene.characterName + '说什么？' })
+    for (const [width, height] of [[390, 844], [320, 568], [1280, 720], [1440, 880]]) {
+      await page.setViewportSize({ width, height })
+      await page.waitForFunction(() => {
+        const stage = document.querySelector('[data-acrobat-room]').getBoundingClientRect()
+        const field = document.querySelector('.scene-role textarea').getBoundingClientRect()
+        const canvas = document.querySelector('[data-acrobat-stage]').getBoundingClientRect()
+        const chat = document.querySelector('.scene-chat').getBoundingClientRect()
+        const send = document.querySelector('.scene-compose .episode-roleplay-enter').getBoundingClientRect()
+        return stage.width > 0 && stage.height > 0 && Math.abs(canvas.width - stage.width) < 2 &&
+          Math.abs(canvas.height - stage.height) < 2 && send.bottom <= innerHeight && send.right <= innerWidth &&
+          (canvas.right <= chat.left + 1 || canvas.bottom <= chat.top + 1) && field.bottom <= innerHeight &&
+          document.documentElement.scrollWidth <= innerWidth
+      }, undefined, { timeout: 5000 })
+      if (process.env.FOLIO_TEST_SHOTS) await page.screenshot({ path: process.env.FOLIO_TEST_SHOTS + '/' + actorKey + '-' + width + '.png' })
+    }
+    assert.equal(await field.inputValue(), '', 'an instruction addressed to the actor never becomes the reader draft')
+    await field.fill('等一下，我还没写完')
+    await page.getByRole('button', { name: '问 Folio' }).click()
+    assert.equal(await canvas.count(), 0)
+    await page.getByRole('button', { name: '和' + scene.characterName + '聊' }).click()
+    await canvas.waitFor()
+    assert.equal(await field.inputValue(), '等一下，我还没写完')
+    assert.deepEqual(room.writes, [])
+    await page.close()
+  }
+  const palace = await mock({ profile: true, episode: 12, revision: 2, palace: true })
+  await palace.go('/work/' + pharmacy + '/character/jinshi')
+  await palace.page.getByRole('textbox', { name: '想对壬氏说什么？' }).waitFor()
+  assert.deepEqual(palace.writes, [])
+  await palace.page.close()
+  const noScene = await mock({ profile: true, episode: 12, revision: 2, noScene: true })
+  await noScene.go(profilePath)
+  await noScene.page.getByRole('heading', { name: '跟 Folio 聊猫猫' }).waitFor()
+  assert.equal(await noScene.page.locator('[data-acrobat-stage]').count(), 0)
+  noScene.state.noScene = false
+  await noScene.page.getByRole('button', { name: '重新查找' }).click()
+  await noScene.page.getByRole('textbox', { name: '想对猫猫说什么？' }).waitFor()
+  assert.deepEqual(noScene.writes, [])
+  await noScene.page.close()
+  console.log('PASS canonical cast, deep links, confined rooms, responsive chat, safe no-scene recovery')
+
   const promotion = workHref + '?explore=1&chapter=four&roleScene=station&roleCharacter=yuki&utm_content=391f0012-e71d-49e8-a751-e3d2aa1af56e&prompt=为什么还不走'
   await linked.go(promotion + '&latestRevision=7')
   await composer(linked.page).waitFor()
@@ -446,7 +591,7 @@ try {
 
   const ask = await mock({ guestKnown: true, watched: true, sendFailure: true })
   await ask.go(episode + query)
-  await ask.page.getByRole('button', { name: '剧情问答' }).click()
+  await ask.page.getByRole('button', { name: '问 Folio' }).click()
   const panel = ask.page.locator('.scene-ask')
   const question = '第11集里莉莉准备了什么作战计划？请区分本集明确交代的事实和推测，不确定就说不知道。'
   await panel.locator('textarea').fill(question)
@@ -503,12 +648,12 @@ try {
   await composer(precise.page).fill('我的草稿')
   await ideas.last().click()
   assert.equal(await composer(precise.page).inputValue(), '我的草稿')
-  await precise.page.getByRole('button', { name: '剧情问答' }).click()
+  await precise.page.getByRole('button', { name: '问 Folio' }).click()
   assert.equal(new URL(precise.page.url()).searchParams.get('discussion'), '1')
   await precise.page.locator('.scene-ask textarea').fill('问 Folio 的草稿')
   await precise.page.getByRole('button', { name: '和小雪聊' }).click()
   assert.equal(new URL(precise.page.url()).searchParams.has('discussion'), false)
-  await precise.page.getByRole('button', { name: '剧情问答' }).click()
+  await precise.page.getByRole('button', { name: '问 Folio' }).click()
   assert.equal(await precise.page.locator('.scene-ask textarea').inputValue(), '问 Folio 的草稿')
   await precise.page.getByRole('button', { name: '和小雪聊' }).click()
   assert.equal(await composer(precise.page).inputValue(), '我的草稿')
@@ -570,7 +715,10 @@ try {
 
   const archived = await mock({ statusCode: 404 })
   await archived.go(episode)
-  await archived.page.locator('.exploration textarea').waitFor()
+  await archived.page.locator('.work-chat-shell textarea').waitFor()
+  assert.equal(await archived.page.locator('.exploration-dock').count(), 0)
+  assert.equal(await archived.page.locator('main').count(), 1)
+  assert.equal(await archived.page.locator('.work-chat-shell textarea').count(), 1)
   assert.equal(await watch(archived.page).count(), 0)
   assert.deepEqual(archived.writes, [])
   await archived.page.close()
@@ -768,13 +916,16 @@ try {
   const invalid = await mock()
   await invalid.go(episode + query.replace('latestRevision=7', 'latestRevision=7e0'))
   await invalid.page.getByText('这条角色链接不完整。').waitFor()
+  await invalid.go(episode + query.replace('roleplay=1', 'explore=1'))
+  await invalid.page.getByText('这条角色链接不完整。').waitFor()
+  assert.equal(await invalid.page.locator('.work-chat-shell').count(), 0)
   assert.ok(!invalid.reads.some(path => path.startsWith('roleplay/')))
   await invalid.page.close()
 
   const offline = await mock({ statusCode: 503 })
   await offline.go(episode + query)
   await offline.page.getByText('暂时无法加载这集的角色对话。').waitFor()
-  assert.equal(await offline.page.getByRole('link', { name: '剧情问答' }).getAttribute('href'), episode + '?explore=1')
+  assert.equal(await offline.page.getByRole('link', { name: '问 Folio' }).getAttribute('href'), episode + '?explore=1')
   offline.state.statusCode = 200
   await offline.page.getByRole('button', { name: '重试' }).click()
   await watch(offline.page).waitFor()
@@ -796,7 +947,13 @@ try {
   trial.state.turnCode = 503
   await trial.page.reload()
   await trial.page.getByText('暂时无法加载这集的角色对话。').waitFor()
+  trial.state.holdRestore = Promise.withResolvers()
+  const restoring = trial.page.waitForRequest(request => request.method() === 'GET' && new URL(request.url()).pathname.includes('/sessions/'))
   await trial.page.getByRole('button', { name: '重试' }).click()
+  await restoring
+  await trial.page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  assert.equal(await composer(trial.page).count(), 0, 'no empty first-turn composer while a claimed draft is being restored')
+  trial.state.holdRestore.resolve()
   assert.equal(await composer(trial.page).inputValue(), '这句留给原来的会话。')
   assert.equal(await trial.page.getByRole('link', { name: '登录继续聊' }).count(), 0)
   assert.equal(trial.writes.at(-1), failed)

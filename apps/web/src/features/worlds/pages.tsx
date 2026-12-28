@@ -16,14 +16,14 @@ import type {
   WorldCard,
   WorldOverview,
 } from '@anime/shared/knowledge'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Exploration } from './exploration'
 import { explorationSessionId } from '@anime/shared/exploration'
 import { WorkChat } from './work-chat'
 import { WorkOverview } from './work-overview'
 import { workSelection } from './work-selection'
 import { episodeRoleplayTarget, roleplaySlug, type EpisodeRoleplayTarget } from './episode-roleplay-links'
-import { resolveCharacterRoleplay } from './roleplay-status'
+import { ChatModes } from './chat-modes'
 
 function WorldTrail({ work }: { work: WorldCard }) {
   return (
@@ -128,17 +128,24 @@ export function WorkPage({ search = '', ...world }: WorldOverview & { search?: s
   }
   return <WorkOverview key={world.work.slug} world={world}/>
 }
-function MaomaoProfile({ work, character, appearances, intro, characterTopics }: CharacterDetail) {
+export function PersonPage(props: CharacterDetail) {
+  return <PersonChat key={props.work.slug + '/' + props.character.slug} {...props}/>
+}
+
+function PersonChat({ work, character, appearances, intro, characterTopics }: CharacterDetail) {
   // Preserve a reader's draft and scroll position while switching conversations.
   const [mode, setMode] = useState<'role' | 'folio'>('role')
   const [visited, setVisited] = useState(false)
-  const ask = mode === 'folio'
+  const [unavailable, setUnavailable] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const noScene = useCallback(() => { setUnavailable(true); setVisited(true) }, [])
+  const ask = unavailable || mode === 'folio'
   useEffect(() => {
     function fromLocation() {
       const params = new URLSearchParams(location.search)
       const discussion = params.get('discussion')
       const folio = location.hash === '#exploration' || discussion === '1' ||
-        (discussion !== '0' && !!explorationSessionId(params.get('session')))
+        (discussion !== '0' && (params.get('explore') === '1' || !!explorationSessionId(params.get('session'))))
       if (folio) setVisited(true)
       setMode(folio ? 'folio' : 'role')
     }
@@ -151,35 +158,37 @@ function MaomaoProfile({ work, character, appearances, intro, characterTopics }:
     }
   }, [])
   function choose(folio: boolean) {
+    if (!folio && unavailable) {
+      setUnavailable(false)
+      setAttempt(n => n + 1)
+    }
     const url = new URL(location.href)
     if (url.hash === '#exploration') url.hash = ''
-    if (folio || url.searchParams.has('session')) url.searchParams.set('discussion', folio ? '1' : '0')
+    if (folio || url.searchParams.has('session') || url.searchParams.get('explore') === '1')
+      url.searchParams.set('discussion', folio ? '1' : '0')
     else url.searchParams.delete('discussion')
     history.replaceState(history.state, '', url)
     if (folio) setVisited(true)
     setMode(folio ? 'folio' : 'role')
   }
   return <Layout active="cast">
-    <div className="person-chat" data-mode={mode}>
+    <div className="person-chat" data-mode={ask ? 'folio' : 'role'} data-actor={work.slug + '/' + character.slug}>
       <header className="person-chat-card">
-        <a href="#character-intro" className="person-chat-avatar" aria-label="查看猫猫资料">
+        <a href="#character-intro" className="person-chat-avatar" aria-label={'查看' + character.name + '资料'}>
           <CharacterAvatar name={character.name} portrait={character.portrait} size={46}/>
         </a>
         <div>
           <h1>{character.name}</h1>
-          <a className="person-chat-work" href={work.href}>{work.title}<Icon name="right" size={12}/></a>
+          <a className="person-chat-work" href={work.href}><span>{work.title}</span><Icon name="right" size={12}/></a>
         </div>
-        <div role="group" aria-label="对话方式" className="person-chat-modes">
-          <button type="button" aria-pressed={!ask} onClick={() => choose(false)}>和猫猫聊</button>
-          <button type="button" aria-pressed={ask} onClick={() => choose(true)} title="问 Folio 剧情细节">问 Folio</button>
-        </div>
+        <ChatModes name={character.name} ask={ask} choose={choose}/>
       </header>
-      <div className="person-chat-role" data-acrobat-page="" hidden={ask}>
-        <div className="apothecary-room" data-acrobat-room=""/>
-        <CharacterRoleplay work={work} character={character} appearances={appearances} active={!ask}/>
+      <div className="person-chat-role" hidden={ask}>
+        <CharacterRoleplay key={attempt} work={work} character={character} appearances={appearances} active={!ask} onUnavailable={noScene}/>
       </div>
       {visited && <div className="person-chat-qa" hidden={!ask}>
-        <Exploration work={work} person={character} characterTopics={characterTopics} chapters={appearances} active={ask}/>
+        {unavailable && <p role="status">暂未找到可聊场次，可以先问 Folio。<button type="button" onClick={() => choose(false)}>重新查找</button></p>}
+        <Exploration work={work} person={character} characterTopics={characterTopics} chapters={appearances}/>
       </div>}
     </div>
     <div className="world-body person-chat-about">
@@ -196,132 +205,36 @@ function MaomaoProfile({ work, character, appearances, intro, characterTopics }:
   </Layout>
 }
 
-export function PersonPage(props: CharacterDetail) {
-  if (props.work.slug === 'apothecary-diaries-s3-2026' && props.character.slug === 'maomao') {
-    return <MaomaoProfile {...props}/>
-  }
-  return <StandardProfile {...props}/>
-}
+type ChapterContext = { world: WorldOverview; chapter: ChapterCard }
 
-function StandardProfile({
-  work,
-  character,
-  appearances,
-  intro,
-  characterTopics,
-}: CharacterDetail) {
-  return (
-    <Layout active="cast">
-      <div className="person-page">
-        <WorldTrail work={work} />
-        <header className="person-opening">
-          <div className="person-identity">
-            {character.portrait && (
-              <div className="person-portrait-frame">
-                <ResponsiveArtwork
-                  reference={character.portrait}
-                  sizes="(max-width: 680px) 112px, 224px"
-                  widths={thumbnailWidths}
-                  alt={character.name}
-                  fetchPriority="high"
-                />
-              </div>
-            )}
-            <div className="person-title-block">
-              <div className="person-meta-row">
-                <a className="person-work-link" href={work.href}>{work.title}</a>
-                {appearances.length > 0 && <span className="person-meta-dot" aria-hidden="true">·</span>}
-                {appearances.length > 0 && <span className="person-meta-count">出场 {appearances.length} 集</span>}
-              </div>
-              <h1>{character.name}</h1>
-              <p className="person-role">{character.role}</p>
-            </div>
-          </div>
-          <div className="person-profile">
-            {intro && <p id="character-intro" className="person-bio">{intro}</p>}
-            <CharacterConversationLinks work={work} character={character} appearances={appearances} />
-          </div>
-        </header>
-        <div className="world-body">
-          <Exploration work={work} person={character} characterTopics={characterTopics} chapters={appearances} />
-          {appearances.length > 0 && (
-            <section className="world-section" aria-label="出场章节">
-              <SectionHeader>出场章节</SectionHeader>
-              <ChapterList work={work} chapters={appearances} />
-            </section>
-          )}
-        </div>
-      </div>
-    </Layout>
-  )
+// Keep old chapter URLs and their session/position, but render the full work
+// conversation, including its history, chapter navigation and role selector.
+function ChapterWorkspace({ world, chapter, unavailable }: ChapterContext & { unavailable?: boolean }) {
+  return <Exploration work={world.work} overview={world} chatView={WorkChat} chapterEntry chapter={chapter}
+    unavailableRoleplayChapter={unavailable ? chapter.slug : undefined}
+    chapters={readableChapters(world)} scenes={world.scenes}/>
 }
-
-function CharacterConversationLinks({ work, character, appearances }: Pick<CharacterDetail, 'work' | 'character' | 'appearances'>) {
-  const [roleplay, setRoleplay] = useState<{ work: string; character: string; appearances: ChapterCard[]; href: string; episode?: number }>()
-  useEffect(() => {
-    const controller = new AbortController()
-    void resolveCharacterRoleplay(work.slug, character, appearances, controller.signal).then(match => {
-      if (!controller.signal.aborted) {
-        setRoleplay(match && { work: work.slug, character: character.slug, appearances, href: match.href, episode: match.episode })
-      }
-    })
-    return () => controller.abort()
-  }, [work.slug, character.slug, character.name, appearances])
-  const match = roleplay?.work === work.slug && roleplay.character === character.slug && roleplay.appearances === appearances ? roleplay : undefined
-  return (
-    <nav className="world-conversation-actions" aria-label="对话方式">
-      {match && (
-        <a className="world-action-primary" href={match.href}>
-          和{character.name}说话
-          {match.episode ? <small>第 {match.episode} 集</small> : null}
-          <Icon name="arrow" size={15} />
-        </a>
-      )}
-      <a className={match ? 'world-action-secondary' : 'world-action-primary'} href="#exploration">和 Folio 聊聊{character.name}</a>
-      <a className="world-action-ghost" href={`${work.href}?explore=1`}>
-        进入作品对话
-        <Icon name="forward" size={13} />
-      </a>
-    </nav>
-  )
-}
-
-type ChapterContext = { work: WorldCard; chapter: ChapterCard }
 
 export function ChapterPage(props: { discussion: ChapterContext } | {
   work: string; chapter: string; target?: EpisodeRoleplayTarget
 }) {
-  return <>
-    <SiteHeader active="works" />
-    <main id="main" className="episode-roleplay-page">
-      {'discussion' in props ? <ChapterDiscussion {...props.discussion}/> :
-        <EpisodeRoleplay {...props} isolated fallback={<ChapterQuestions work={props.work} chapter={props.chapter}/>}/>}
-    </main>
-  </>
+  if ('discussion' in props) return <ChapterWorkspace {...props.discussion}/>
+  return <EpisodeRoleplay {...props} isolated fallback={<ChapterFallback key={props.work + '/' + props.chapter} work={props.work} chapter={props.chapter}/>}/>
 }
 
-// Older releases may have a published chapter but no roleplay scenes.
-function ChapterQuestions({ work, chapter }: { work: string; chapter: string }) {
+function ChapterFallback({ work, chapter }: { work: string; chapter: string }) {
   const [page, setPage] = useState<ChapterContext | null>()
   useEffect(() => {
     let active = true
     void getWorld(work).then(world => {
       const selected = readableChapters(world).find(item => item.slug === chapter)
-      if (active) setPage(selected && world.work.slug === work ? { work: world.work, chapter: selected } : null)
+      if (active) setPage(selected && world.work.slug === work ? { world, chapter: selected } : null)
     }).catch(() => { if (active) setPage(null) })
     return () => { active = false }
   }, [work, chapter])
-  if (page === undefined) return <p role="status">正在打开本集对话…</p>
-  if (!page) return <p role="status">这集暂时打不开。 <a href={'/work/' + work}>返回作品</a></p>
-  return <ChapterDiscussion {...page} />
-}
-
-function ChapterDiscussion({ work, chapter }: ChapterContext) {
-  return <>
-    <WorldTrail work={work}/>
-    <h1>{chapterLabel(work, chapter)} {chapter.title}</h1>
-    <Exploration work={work} chapter={chapter} />
-  </>
+  if (page) return <ChapterWorkspace {...page} unavailable/>
+  return <Layout active="works"><p role="status">{page === undefined ? '正在打开作品对话…' :
+    <>这集暂时打不开。 <a href={'/work/' + work}>返回作品</a></>}</p></Layout>
 }
 
 export function ScenePage({ work, chapter, scene, scene_cast }: SceneDetail) {

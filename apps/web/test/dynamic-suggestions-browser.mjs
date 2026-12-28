@@ -152,12 +152,13 @@ try {
       return json({})
     })
 
-    await page.goto(new URL('/work/lantern-ferry/character/brand-new-courier', base).href)
-    await page.getByRole('heading', { name: '跟 Folio 聊沉舟' }).waitFor()
-    await page.getByRole('link', { name: /和沉舟说话/ }).waitFor()
+    await page.goto(new URL('/work/lantern-ferry/character/brand-new-courier?discussion=1', base).href)
+    await page.getByRole('heading', { name: '沉舟', exact: true }).waitFor()
+    await page.getByRole('button', { name: '和沉舟聊' }).waitFor()
 
     // First screen shows max 2 dynamic characterTopics (3rd lives only in '+' menu).
     const firstCards = page.locator('.exploration-starter-grid button')
+    await firstCards.first().waitFor()
     assert.equal(await firstCards.count(), 2)
     assert.equal(await firstCards.nth(0).textContent(), '沉舟为什么总把没拆的信攥到起皱？')
     assert.equal(await firstCards.nth(1).textContent(), '他不问收件人，是怕牵连还是另有规矩？')
@@ -447,7 +448,12 @@ try {
     await page.goto(new URL('/work/apothecary-diaries-s3-2026/chapter/episode-12?roleplay=1&companion=1&companionAllow=apothecary-diaries-s3-2026/maomao#episode-roleplay', base).href)
     const composer = page.getByRole('textbox', { name: '想对猫猫说什么？' })
     await composer.waitFor()
-    const companionActor = page.locator('.chat-companion-actor')
+    const companionActor = page.locator('[data-acrobat-room] canvas[data-companion-stage]')
+    const actorPoint = () => companionActor.evaluate(canvas => {
+      const rect = canvas.getBoundingClientRect()
+      const { actor, viewport } = window.__FOLIO_ACROBAT_DEBUG__.getSnapshot()
+      return { x: rect.left + actor.x * rect.width / viewport.width, y: rect.top + (actor.y - 22) * rect.height / viewport.height }
+    })
     await companionActor.waitFor()
 
     // Send turn 1
@@ -458,19 +464,18 @@ try {
     await trigger.waitFor()
 
     // 1. Dragging Chibi must NOT call /suggestions and must NOT highlight trigger.
-    const box = await companionActor.boundingBox()
-    assert.ok(box && box.width > 10)
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const box = await actorPoint()
+    await page.mouse.move(box.x, box.y)
     await page.mouse.down()
-    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 5 })
+    await page.mouse.move(box.x + 40, box.y, { steps: 5 })
     await page.mouse.up()
     await page.waitForTimeout(100)
     assert.equal(suggestionRequests.length, 0)
     assert.equal(await trigger.getAttribute('data-highlight'), null)
 
     // 2. Clean tap on Chibi BEFORE cache exists must NOT trigger inference, only highlights "怎么接？"!
-    const box2 = await companionActor.boundingBox()
-    await page.mouse.click(box2.x + box2.width / 2, box2.y + box2.height / 2)
+    const box2 = await actorPoint()
+    await page.mouse.click(box2.x, box2.y)
     await page.waitForTimeout(100)
     assert.equal(suggestionRequests.length, 0, 'tapping Chibi before fetch must NEVER call inference')
     assert.equal(await trigger.getAttribute('data-highlight'), '1')
@@ -485,8 +490,8 @@ try {
     await trigger.click()
     assert.equal(await page.locator('.scene-next-chip').count(), 0)
 
-    const box3 = await companionActor.boundingBox()
-    await page.mouse.click(box3.x + box3.width / 2, box3.y + box3.height / 2)
+    const box3 = await actorPoint()
+    await page.mouse.click(box3.x, box3.y)
     await page.locator('.scene-next-chip').first().waitFor()
     assert.equal(await page.locator('.scene-next-chip').count(), 1, 'tapping Chibi when cached should surface 1 suggestion chip')
     assert.equal(suggestionRequests.length, 1, 'tapping Chibi when cached must reuse cache with 0 network calls')

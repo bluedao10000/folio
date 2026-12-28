@@ -142,6 +142,11 @@ export function validateCompanionPackConfig(
   if (!isObject(config.actions) || !isObject(config.actions[config.defaultAction])) {
     throw new Error('Companion defaultAction missing from actions config')
   }
+  // Reply effects run after the scene is mounted. Reject incomplete maps here
+  // so a bad CDN pack only hides the stage and cannot interrupt a delivered turn.
+  if (!isObject(config.intentMap) || !isObject(config.moodMap) || !isObject(config.fallback)) {
+    throw new Error('Invalid companion reaction config')
+  }
   const frames = atlas.frames
   const meta = atlas.meta
   if (!Array.isArray(frames) || frames.length === 0 || !isObject(meta) || !isObject(meta.size) || !Array.isArray(meta.frameTags)) {
@@ -157,7 +162,8 @@ export function validateCompanionPackConfig(
     throw new Error(`Companion atlas missing defaultAction tag "${config.defaultAction}"`)
   }
   for (const tag of meta.frameTags) {
-    if (!isObject(tag) || typeof tag.from !== 'number' || typeof tag.to !== 'number' ||
+    if (!isObject(tag) || typeof tag.name !== 'string' || typeof tag.from !== 'number' || typeof tag.to !== 'number' ||
+        !Number.isInteger(tag.from) || !Number.isInteger(tag.to) ||
         tag.from < 0 || tag.to < tag.from || tag.to >= frames.length) {
       throw new Error('Invalid companion frameTag bounds')
     }
@@ -208,8 +214,10 @@ function sleepAbortable(ms: number, signal: AbortSignal): Promise<void> {
   })
 }
 
-async function decodeImage(url: string, cacheKey: string, signal: AbortSignal, delayMs = 0): Promise<HTMLImageElement> {
-  const cached = imageCache.get(cacheKey)
+async function decodeImage(url: string, signal: AbortSignal, delayMs = 0): Promise<HTMLImageElement> {
+  // Both built-in and published paths are content-addressed. The display
+  // version may be reused for a correction with a different atlas layout.
+  const cached = imageCache.get(url)
   if (cached && cached.complete && cached.naturalWidth > 0) {
     if (delayMs > 0) await sleepAbortable(delayMs, signal)
     signal.throwIfAborted()
@@ -256,7 +264,7 @@ async function decodeImage(url: string, cacheKey: string, signal: AbortSignal, d
   if (!img.naturalWidth || !img.naturalHeight) {
     throw new Error('Decoded companion image is empty')
   }
-  recordCache(cacheKey, img)
+  recordCache(url, img)
   return img
 }
 
@@ -289,27 +297,16 @@ export async function loadAndDecodeCompanionPack(
   }
   const pack: LoadedCompanionPack = { ...rawPack, config, atlas }
   const delayMs = overrides?.decodeDelayMs?.[assetKey] ?? 0
-  const versionKey = `${assetKey}@${config.assetVersion}`
   const forceAtlasFail = shouldForceFlag(overrides?.forceAtlasFail, assetKey)
 
-  const atlasPromise = forceAtlasFail
-    ? Promise.reject(new Error('Simulated atlas failure'))
-    : decodeImage(pack.atlasUrl, `${versionKey}:atlas`, signal, delayMs)
-  const fallbackPromise = decodeImage(pack.fallbackUrl, `${versionKey}:fallback`, signal, Math.min(delayMs, 250))
-
-  const [atlasResult, fallbackResult] = await Promise.allSettled([atlasPromise, fallbackPromise])
+  const image = forceAtlasFail ? null : await decodeImage(pack.atlasUrl, signal, delayMs).catch(() => null)
   signal.throwIfAborted()
-
-  const atlasImage = atlasResult.status === 'fulfilled' ? atlasResult.value : null
-  const fallbackImage = fallbackResult.status === 'fulfilled' ? fallbackResult.value : null
-  if (!atlasImage && !fallbackImage) {
-    throw new Error(`Both atlas and fallback failed for ${assetKey}`)
+  // A CDN can return a decodable placeholder with HTTP 200. Sampling it with
+  // the atlas coordinates would produce blank or clipped frames.
+  if (image && image.naturalWidth === atlas.meta.size.w && image.naturalHeight === atlas.meta.size.h) {
+    return { pack, atlasImage: image, fallbackImage: null, atlasFailed: false }
   }
-
-  return {
-    pack,
-    atlasImage,
-    fallbackImage,
-    atlasFailed: !atlasImage,
-  }
+  if (image) imageCache.delete(pack.atlasUrl)
+  const fallbackImage = await decodeImage(pack.fallbackUrl, signal, Math.min(delayMs, 250))
+  return { pack, atlasImage: null, fallbackImage, atlasFailed: true }
 }

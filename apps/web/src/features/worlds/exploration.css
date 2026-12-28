@@ -1,4 +1,4 @@
-/* Self-contained Embedded Chat Studio (Character Page, Scene Page, Chapter Discussion & SceneStage Ask Tab) */
+/* Embedded questions on character pages, scene pages and the Folio tab. */
 .exploration {
   position: relative;
   display: flex;
@@ -12,10 +12,6 @@
     var(--surface);
   box-shadow: var(--shadow-card);
   overflow-wrap: anywhere;
-}
-
-.exploration[data-acrobat-active='1'] {
-  min-height: min(68vh, 580px);
 }
 
 .exploration-head {
@@ -371,16 +367,6 @@
     color-mix(in srgb, var(--page) 38%, var(--surface))
   );
   border-radius: 0 0 21px 21px;
-}
-
-.exploration[data-companion-active="1"] .exploration-dock {
-  padding-top: 2px;
-  border-top-color: transparent;
-  background: transparent;
-}
-
-.exploration[data-companion-playground="1"] .exploration-dock {
-  z-index: auto;
 }
 
 .exploration-dock-inner {

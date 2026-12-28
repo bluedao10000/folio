@@ -176,7 +176,8 @@ try {
   ])
 
   await page.goto(new URL('/work/tidepost/chapter/night-courier?explore=1&session=' + pinned, url).href)
-  await page.locator('.exploration header').getByText(/聊聊《/).waitFor()
+  await page.locator('.work-chat-shell').waitFor()
+  assert.equal(await page.locator('.exploration-dock').count(), 0)
   await composer.fill('邮局里先发生了什么？')
   const switchPost = page.waitForResponse(r => new URL(r.url()).pathname === endpoint && r.request().method() === 'POST')
   await page.getByRole('button', { name: '发送' }).click()
