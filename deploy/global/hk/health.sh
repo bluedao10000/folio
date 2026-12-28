@@ -3,11 +3,15 @@ probe() {
   curl -fsS --max-time 8 --resolve story2u.xyz:443:127.0.0.1 --cacert /etc/folio-hk/root.pem https://story2u.xyz/healthz | grep -qx ok
 }
 if ! probe && ! probe; then
-  if ! curl -fsS --max-time 6 -H 'Host: story2u.xyz' http://127.0.0.1:4380/healthz >/dev/null; then
-    docker restart folio-hk-reader-1
-  else
-    nginx -t && systemctl restart nginx
-  fi
+  status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 6 -H 'Host: story2u.xyz' http://127.0.0.1:4380/healthz) || status=000
+  case "$status" in
+    503)
+      # A rejected translation release leaves the last valid snapshot in memory.
+      echo "Translation release rejected. Verify the current pointer or roll back before restarting." >&2
+      exit 1 ;;
+    200) nginx -t && systemctl restart nginx ;;
+    *) docker restart folio-hk-reader-1 ;;
+  esac
   sleep 4
   probe
 fi

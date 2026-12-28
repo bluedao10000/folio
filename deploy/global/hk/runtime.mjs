@@ -19,21 +19,23 @@ export function validate(kv) {
 export function translations(root) {
   let active, last, failed
   return () => {
-    const target = readlinkSync(join(root,'current'))
-    if (target !== last) {
-      try {
+    let target
+    try {
+      target = readlinkSync(join(root,'current'))
+      if (target !== last) {
+        if (!/^versions\/[0-9a-f]{64}$/.test(target)) throw Error('Invalid pointer')
         const kv = JSON.parse(readFileSync(join(root,target,'kv.json'),'utf8'))
         const release = validate(kv)
         if (target !== 'versions/'+release) throw Error('Invalid pointer')
         active = {get: async key => Object.hasOwn(kv,key) ? kv[key] : null}
         failed = false
-      } catch (error) {
-        if (!active) throw error
-        failed = true
-        console.error('Rejected translation release')
       }
-      last = target
+    } catch (error) {
+      if (!active) throw error
+      if (!failed || last !== target) console.error('Rejected translation release')
+      failed = true
     }
+    last = target
     return {active,failed}
   }
 }
