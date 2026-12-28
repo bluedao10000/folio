@@ -52,7 +52,7 @@ deploy/gateway/scripts/deploy.sh native /etc/folio-edge/settings
 
 | 入口 | 行为 |
 | --- | --- |
-| `www /` | 入口节点 Nginx 共享缓存不带查询参数的公开首页 60 秒。Reader API 将首页卡片写入 HTML，首次打开时 SPA 直接使用这份数据。浏览器每次重新验证 HTML，可通过 `X-Folio-Home-Cache` 核对网关命中 |
+| `www /` | 仅无参数、无 Cookie、无授权和范围头的 GET 可以填充缓存。网关 15 秒，[Cloudflare 首页规则](../cloudflare/README.md#匿名首页的-cache-rule)最多 30 秒。过期同步刷新。周更或最新数据缺失、生成超过 5 秒时不缓存。Reader API 将首页卡片写入 HTML，首次打开时 SPA 直接使用这份数据。浏览器每次重新验证 HTML，可通过 `X-Folio-Home-Cache` 核对网关命中 |
 | `www /works`、`www /characters` | Reader API 在 HTML 中附带本次筛选后的目录数据。仅首载时使用，类型、关键词或作品不匹配时通过同源公开 API 重新读取 |
 | `www /work/*` | Reader API 生成公开 HTML。作品、角色和场景页提前请求各自的同源公开详情。分集仍按原有观看与剧透边界加载 |
 | `www /assets/*` | 仅返回存在的文件，带构建 hash 的文件缓存一年，Gzip 压缩文本资源 |
@@ -89,6 +89,6 @@ H5、Reader API 和 Go 服务可分别发布和回退。新 H5 遇到旧 HTML �
 
 首页同时核对多位角色的可聊分集时，读者仍应能登录。原来两类请求共用额度，同一 IP 的状态查询达到上限时，登录也可能收到 429。两类请求现在各保留每秒 10 次、突发 30 次的上限。
 
-在隔离环境运行 `deploy/gateway/tests/smoke.sh`。其中 `EDGE-STATUS-01` 使用真实 TLS 网关和 Reader API，业务接口与微信登录由本地 HTTP 夹具替代。它验证状态查询限流后同一连接仍能发起登录、匿名会话读取仍被拒绝，且重复预览可读到新修订。不要在生产环境运行突发请求测试。
+在隔离环境运行 `deploy/gateway/tests/smoke.sh`。`EDGE-HOME-01` 验证匿名首页缓存、凭据与范围请求隔离、浏览器重新验证和 CDN 缓存头。 `EDGE-STATUS-01` 使用真实 TLS 网关和 Reader API，业务接口与微信登录由本地 HTTP 夹具替代。它验证状态查询限流后同一连接仍能发起登录、匿名会话读取仍被拒绝，且重复预览可读到新修订。不要在生产环境运行突发请求测试。
 
 H5 发布脚本不会更新网关。单独发布网关时，保留上一版渲染好的 `nginx.conf` 和 `routes.conf`，同时更新两者，通过 `nginx -t` 后再重载。按路径分别观察状态查询、登录与会话写入的 429 比例，以及 Reader API 上游耗时和 5xx 比例。若异常，成对恢复上一版配置，复查后重载，恢复共用限流。无需更新数据库。

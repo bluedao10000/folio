@@ -189,6 +189,7 @@ assert https(image, "/readyz")[0] == 200
 status, headers, html = https(site, "/work/harbor-frequency/chapter/episode-1")
 assert status == 200 and b'id="app"' in html
 assert headers["cache-control"] == "no-cache, must-revalidate"
+assert "cloudflare-cdn-cache-control" not in headers
 assert headers["strict-transport-security"] and headers["x-content-type-options"] == "nosniff"
 assert "剧情问答".encode() in html and "测试章节正文".encode() not in html and b'application/ld+json' in html
 assert b'<link data-landing rel="canonical" href="https://www.folio.example/work/harbor-frequency/chapter/episode-1">' in html
@@ -200,8 +201,24 @@ assert (status, headers["x-folio-home-cache"], headers["cache-control"]) == (
 payload = re.search(rb'<script data-landing id="folio-home-data" type="application/json">(.+?)</script>', home)[1]
 assert "featured" in json.loads(payload)
 assert b'<!--#' not in home
-assert https(site, "/")[1]["x-folio-home-cache"] == "HIT"
-assert https(site, "/?utm_source=test")[1]["x-folio-home-cache"] == "BYPASS"
+cdn = "cloudflare-cdn-cache-control"
+policy = "public, max-age=30, must-revalidate"
+assert headers[cdn] == policy, headers
+for route, method, sent in [
+    ("/?utm_source=test", "GET", {}),
+    ("/", "GET", {"Cookie": "session=sample"}),
+    ("/", "GET", {"Authorization": "Bearer sample"}),
+    ("/", "GET", {"Range": "bytes=0-9"}),
+    ("/", "GET", {"If-Range": '"sample"'}),
+    ("/", "HEAD", {}),
+]:
+    _, bypass, _ = https(site, route, method, headers=sent)
+    assert (bypass["x-folio-home-cache"], bypass[cdn]) == ("BYPASS", "no-store"), bypass
+status, hit, cached = https(site, "/")
+assert (status, hit["x-folio-home-cache"], hit[cdn], cached == home) == (200, "HIT", policy, True), hit
+assert hit["cache-control"] == "no-cache, must-revalidate" and hit["x-frame-options"] == "DENY"
+assert https(site, "/.folio-home-pending")[0] == 404
+print("PASS EDGE-HOME-01 anonymous CDN eligibility, cache isolation and browser revalidation")
 assert https(site, "/", "POST")[0] == 405
 assert https(site, "/work/harbor-frequency/chapter/episode-1?utm_source=test")[0] == 200
 assert https(site, "/work/absent")[0] == 404

@@ -4,7 +4,9 @@ set -euo pipefail
 stage=$1
 site=$2
 action=$3
-[[ -d $stage && -f $site/index.html && -f $site/folio-assets.html ]]
+[[ -d $stage && -f $site/index.html && -f $site/folio-assets.html ]] || exit 1
+pending="$site/../.folio-pending"
+home_pending="$site/.folio-home-pending"
 exec 9>"$site/../.folio-site.lock"
 flock -w 20 9
 install_entry() {
@@ -16,12 +18,12 @@ install_entry() {
 }
 case "$action" in
   activate)
-    [[ ! -e $stage/previous && ! -s $site/../.folio-pending ]]
+    [[ ! -e $stage/previous && ! -s $pending ]] || exit 1
     mkdir "$stage/previous"
     cp "$site/index.html" "$site/folio-assets.html" "$stage/previous/"
     # Hashed chunks are immutable. Preserve old chunks for open tabs and rollback.
     for asset in "$stage"/assets/*; do
-      [[ -f $asset && ! -L $asset ]]
+      [[ -f $asset && ! -L $asset ]] || exit 1
       target="$site/assets/${asset##*/}"
       if [[ -e $target ]]; then
         cmp -s "$asset" "$target" || { echo "Asset collision: $target" >&2; exit 1; }
@@ -30,11 +32,15 @@ case "$action" in
       fi
     done
     systemd-run --quiet --on-active=8m /bin/bash "$stage/activate-site.sh" "$stage" "$site" rollback
-    echo "$stage" > "$site/../.folio-pending"
+    printf '%s\n' "$stage" > "$pending.next"
+    mv -f "$pending.next" "$pending"
+    # The gateway can see only the site mount. Keep the private stage path outside it.
+    printf '1\n' > "$home_pending.next"
+    mv -f "$home_pending.next" "$home_pending"
     install_entry "$stage"
     ;;
   commit|rollback)
-    if [[ $(cat "$site/../.folio-pending" 2>/dev/null || true) != "$stage" ]]; then
+    if [[ $(cat "$pending" 2>/dev/null || true) != "$stage" ]]; then
       [[ $action == rollback ]] && exit 0
       exit 1
     fi
@@ -45,7 +51,9 @@ case "$action" in
       cmp "$stage/index.html" "$site/index.html"
       cmp "$stage/folio-assets.html" "$site/folio-assets.html"
     fi
-    : > "$site/../.folio-pending"
+    # Disarm the timer before making the verified or restored entry cacheable.
+    : > "$pending"
+    rm -f "$home_pending"
     ;;
   *) exit 2 ;;
 esac

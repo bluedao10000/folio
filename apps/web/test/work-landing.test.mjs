@@ -142,6 +142,7 @@ test('the domestic home keeps recent and featured chat links bound to the advert
   const renderHome = async () => {
     const response = await landing(home)
     assert.equal(response.status, 200)
+    assert.equal(response.headers.get('Cache-Control'), latest && updates ? 'no-cache, must-revalidate' : 'no-store')
     return [await response.text(), renderToStaticMarkup(createElement(DiscoverHome, { page: await discoverHome() }))]
   }
   const section = (html, heading) => html.match(new RegExp(`<section\\b[^>]*aria-labelledby="${heading}"[^>]*>[\\s\\S]*?</section>`))?.[0] ?? ''

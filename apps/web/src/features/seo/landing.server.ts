@@ -164,8 +164,9 @@ export async function landing(url: URL): Promise<Response> {
   const path = url.pathname.replace(/\/$/, '') || '/'
   try {
     if (path === '/') {
+      const started = performance.now()
       const home = await discoverHome()
-      return documentPage(
+      const response = documentPage(
         '/',
         'Folio 时光 · 本周新番与角色对话',
         '看完本周更新，挑一幕意难平的剧情，找当时的角色聊聊。也可以回看线索，猜猜下一集会怎么走。',
@@ -182,6 +183,11 @@ export async function landing(url: URL): Promise<Response> {
         '',
         { home },
       )
+      // Reserve time for the gateway (15s) and CDN (30s) within a minute.
+      if (home.latest === null || home.weekly === null || performance.now() - started > 5000) {
+        response.headers.set('Cache-Control', 'no-store')
+      }
+      return response
     }
     const kind = path.slice(1)
     if (kind === 'works' || kind === 'characters') {

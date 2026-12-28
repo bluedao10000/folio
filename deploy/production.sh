@@ -13,7 +13,7 @@ export VITE_CHAT_COMPANION_ENABLED="true"
 export VITE_CHAT_COMPANION_ALLOWLIST="manifest"
 edge=$(cat .local/edge-host)
 site=$(cat .local/edge-site)
-[[ $edge =~ ^[a-zA-Z0-9][a-zA-Z0-9.@_-]*$ && $site =~ ^/[a-zA-Z0-9_/-]+/site$ ]]
+[[ $edge =~ ^[a-zA-Z0-9][a-zA-Z0-9.@_-]*$ && $site =~ ^/[a-zA-Z0-9_/-]+/site$ ]] || exit 1
 rev=$(git rev-parse HEAD)
 release=$(mktemp -d "$PWD/.local/production.XXXXXXXX")
 git archive "$rev" | tar -xf - -C "$release"
@@ -25,7 +25,7 @@ npm run build:web
 npm run check -w @anime/web
 node deploy/check-images.mjs --preview
 stage=$(ssh "$edge" 'sudo -n mktemp -d /root/folio-h5.XXXXXXXX')
-[[ $stage =~ ^/root/folio-h5\.[a-zA-Z0-9]+$ ]]
+[[ $stage =~ ^/root/folio-h5\.[a-zA-Z0-9]+$ ]] || exit 1
 echo "$rev -> $stage"
 cp deploy/activate-site.sh apps/web/dist/site/
 COPYFILE_DISABLE=1 tar -czf - -C apps/web/dist/site assets index.html folio-assets.html activate-site.sh |
@@ -35,6 +35,9 @@ switch_site() {
 }
 trap 'switch_site rollback' EXIT
 switch_site activate
+# While the gateway prevents new home cache fills, let old CDN HTML (30s)
+# expire before checking the entry hash on the ordinary public URL.
+sleep 33
 node deploy/check-images.mjs || node deploy/check-images.mjs
 switch_site commit
 trap - EXIT
