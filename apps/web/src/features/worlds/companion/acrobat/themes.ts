@@ -1,3 +1,4 @@
+import { characterReactions, type CharacterReaction } from './character-reactions'
 import type { AcrobatPropRect, AcrobatPropId } from './prop-atlas'
 
 export interface AcrobatThemeLines {
@@ -51,7 +52,6 @@ export interface AcrobatThemePalette {
 }
 
 export interface AcrobatLocomotionProfile {
-  responseStep?: 'pause' | 'hesitate' | 'sidestep'
   maxSpeedDesktop: number
   maxSpeedMobile: number
   jumpGravity: number
@@ -77,6 +77,7 @@ export interface AcrobatCharacterTheme {
   productionReady: boolean
   loadPropAtlasSource?: () => Promise<AcrobatPropAtlasSource>
   palette: AcrobatThemePalette
+  reaction?: CharacterReaction
   locomotion: AcrobatLocomotionProfile
   lines: AcrobatThemeLines
 }
@@ -242,30 +243,24 @@ export function getAcrobatTheme(assetKey: string | null | undefined): AcrobatCha
   return Object.hasOwn(ACROBAT_THEMES, assetKey) ? ACROBAT_THEMES[assetKey] : null
 }
 
-const basicSteps = new Map<string, AcrobatLocomotionProfile['responseStep']>([
-  ['seitokai-ana-tv-2026/hisako', 'pause'],
-  ['dark-summoner-on-air-2026/roni', 'hesitate'],
-  ['ranma-half-s3-2026/ranma', 'sidestep'],
-])
-
 // Called only after the host has checked eligibility and resolved the pack.
 // Unscripted characters can listen and react without borrowing another role's props or story.
 export function getStageTheme(assetKey: string, characterName: string): AcrobatCharacterTheme {
   const dedicated = getAcrobatTheme(assetKey)
   if (dedicated) return dedicated
+  const reaction = characterReactions.get(assetKey)
   const [workSlug, characterSlug] = assetKey.split('/')
   return {
     kind: 'basic',
     id: `basic-${assetKey}`,
     assetKey, workSlug, characterSlug, displayName: characterName,
-    toysLabel: '', productionReady: true,
+    toysLabel: '', productionReady: true, reaction,
     palette: {
       ...MAOMAO_APOTHECARY_THEME.palette,
       bubbleBgTop: '#f4f6fd', bubbleBgBottom: '#e0e7f4', bubbleBorder: '#343952',
       bubbleInnerBorder: '#b9c3dc', bubbleText: '#1b2541', rippleStroke: '#adcaff',
     },
     locomotion: {
-      responseStep: basicSteps.get(assetKey),
       maxSpeedDesktop: 154, maxSpeedMobile: 125, jumpGravity: 1850,
       hideWeight: 0, rollWeight: 0,
     },

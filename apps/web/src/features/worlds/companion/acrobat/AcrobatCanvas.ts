@@ -1,4 +1,6 @@
 import type { AsepriteAtlas, CharacterPackageConfig, CompanionSpriteSheet } from '../types'
+import type { CharacterReaction } from './character-reactions'
+import { makeReactionProp } from './reaction-prop'
 import { actorClips, actorFrame } from './actor-frames'
 import type { ChatAcrobatEngine } from './acrobat-engine'
 import type { AcrobatPropAtlas, AcrobatPropId } from './prop-atlas'
@@ -19,6 +21,7 @@ export class AcrobatCanvasRenderer {
   private themeId = MAOMAO_APOTHECARY_THEME.id
   private ambientOpacity = 1
   private toolbarInset = 0
+  private drawReaction?: ReturnType<typeof makeReactionProp>
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -32,6 +35,14 @@ export class AcrobatCanvasRenderer {
   ): void {
     this.sprite = sheet
     this.clips = sheet ? actorClips(sheet, atlas, pkg, disabled) : null
+  }
+
+  setReaction(profile: CharacterReaction): void {
+    this.drawReaction = makeReactionProp(profile)
+  }
+
+  get hasWalk(): boolean {
+    return Boolean(this.clips?.walk.length)
   }
 
   get hasRoll(): boolean {
@@ -81,6 +92,7 @@ export class AcrobatCanvasRenderer {
     if (engine.kind !== 'basic') this.drawScenery(g, engine)
 
     this.drawActor(g, engine)
+    this.drawReaction?.(g, engine)
     const cover = engine.hiding()
     if (cover && (cover.k === 1 || cover.k === 2)) {
       g.save()
@@ -414,11 +426,8 @@ export class AcrobatCanvasRenderer {
     const T = engine.T
     const cover = engine.hiding()
     const air = a.jump
-    // The room reserves 48px for the speech tail and controls, even on a short screen.
-    const side = engine.room
-      ? Math.min(123 * engine.scaleM, Math.max(1, (a.y - 48) / 0.91))
-      : (engine.small ? 106 : 122) * engine.scaleM
-    const foot = side * (246 / 256)
+    const side = engine.actorSide
+    const foot = engine.actorFoot
 
     // Dynamic drop shadow projected straight onto whichever ledge is beneath her in midair!
     let shadowY = air ? engine.ledges[0].y : a.y
@@ -748,7 +757,12 @@ export class AcrobatCanvasRenderer {
   private drawSpeechBubble(g: CanvasRenderingContext2D, engine: ChatAcrobatEngine): void {
     const a = engine.actor
     const left = engine.room ? 9 : 12
-    const right = engine.room ? engine.W - (this.toolbarInset || (engine.W < 345 ? 142 : 174)) : engine.W - 12
+    // Grounded companions can speak right above their heads. In very short
+    // rooms share the top row with the controls instead of covering the face.
+    const aboveHead = a.y - engine.actorFoot - 46
+    const anchored = engine.room && this.drawReaction && aboveHead >= 51
+    const right = engine.room && !anchored
+      ? engine.W - (this.toolbarInset || (engine.W < 345 ? 142 : 174)) : engine.W - 12
     if (right - left < 60) return
     g.save()
     g.font = '600 13px "PingFang SC", "Hiragino Sans GB", sans-serif'
@@ -756,7 +770,7 @@ export class AcrobatCanvasRenderer {
     const w = engine.room ? Math.min(textW + 24, right - left) : textW + 28
     const h = 32
     const x = clamp(a.x - w / 2, left, right - w)
-    const y = engine.room ? 10 : clamp(a.y - (engine.small ? 124 : 142) * engine.scaleM, 14, engine.H - 76)
+    const y = anchored ? aboveHead : engine.room ? 10 : clamp(a.y - (engine.small ? 124 : 142) * engine.scaleM, 14, engine.H - 76)
     const tailX = clamp(a.x, x + 16, x + w - 16)
 
     // Soft cast shadow under parchment tag

@@ -15,6 +15,19 @@
   display: block;
 }
 
+/* A quiet backdrop for rooms without episode art. Kept off the render loop
+   so the canvas can stop completely for reduced motion. */
+.folio-acrobat-canvas[data-setting="study"] { --room-art: url('./study.svg') }
+.folio-acrobat-canvas[data-setting="court"] { --room-art: url('./court.svg') }
+.folio-acrobat-canvas[data-setting="arcade"] { --room-art: url('./arcade.svg') }
+.folio-acrobat-canvas[data-setting="observatory"] { --room-art: url('./observatory.svg') }
+.scene-visual:not(:has(.scene-cover img)) .folio-acrobat-canvas[data-setting] {
+  background:
+    linear-gradient(180deg, #080f213d, transparent 36%, #080e211a 81%, #080e2140),
+    linear-gradient(to top, #151a29 0 13px, #b9987966 13px 14px, transparent 14px),
+    var(--room-art) center bottom / cover no-repeat;
+}
+
 .folio-acrobat-bar {
   position: absolute;
   top: 7px;
@@ -46,6 +59,7 @@
   font: 500 12px/1 "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
   letter-spacing: 0.01em;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   white-space: nowrap;
   transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
@@ -112,6 +126,15 @@
   display: grid;
 }
 
+.folio-acrobat-icon { margin-right: 4px; flex: none }
+.folio-acrobat-speech {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
 .folio-acrobat-scale { display: none }
 @container (max-width: 344px) {
   .folio-acrobat-bar {

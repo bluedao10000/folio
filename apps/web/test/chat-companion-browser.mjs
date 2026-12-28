@@ -486,6 +486,9 @@ const base = `http://127.0.0.1:${proxyServer.address().port}`
 
 const browser = await chromium.launch(process.env.CHROME_BIN ? { executablePath: process.env.CHROME_BIN } : {})
 
+// Leave the live room mounted and give its clipping parent real scroll range.
+const scrollableVisual = '.scene-visual::after { content:""; position:absolute; top:0; height:300%; width:1px; pointer-events:none }'
+
 async function inspectCanvasPixels(page) {
   return page.evaluate(() => {
     const canvas = document.querySelector('[data-acrobat-room] canvas[data-acrobat-stage]')
@@ -1123,6 +1126,38 @@ try {
       const stage = page.locator('[data-acrobat-room] canvas[data-companion-stage]')
       await stage.waitFor()
       assert.equal(await stage.getAttribute('data-acrobat-theme'), 'basic-apothecary-diaries-s3-2026/chou-u')
+      // The same press can turn into a swipe or get cancelled before release.
+      // Only a completed tap should tease the actor, and only on pointerup.
+      await page.addStyleTag({ content: scrollableVisual })
+      await stage.scrollIntoViewIfNeeded()
+      const speech = () => page.evaluate(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot().actor.speech)
+      const press = async () => {
+        const { x, y } = await stage.evaluate(canvas => {
+          const { actor, viewport } = window.__FOLIO_ACROBAT_DEBUG__.getSnapshot()
+          const rect = canvas.getBoundingClientRect()
+          return {
+            x: rect.left + rect.width * actor.x / viewport.width,
+            y: rect.top + rect.height * (actor.y - 32) / viewport.height,
+          }
+        })
+        await page.mouse.move(x, y)
+        await page.mouse.down()
+        assert.equal(await speech(), '')
+        return { x, y }
+      }
+      const { x, y } = await press()
+      await page.mouse.move(x + 24, y)
+      await page.mouse.move(x, y)
+      await page.mouse.up()
+      assert.equal(await speech(), '')
+      await press()
+      await page.locator('.scene-visual').evaluate(column => { column.scrollTop = 4 })
+      await page.waitForFunction(() => document.querySelector('.scene-visual').scrollTop === 4)
+      await page.mouse.up()
+      assert.equal(await speech(), '')
+      await press()
+      await page.mouse.up()
+      assert.equal(await speech(), '嗯？')
       await page.getByRole('button', { name: '打招呼' }).click()
       assert.ok((await inspectCanvasPixels(page)).nonZeroAlpha > 50)
       assert.ok(assetResponses.some(r => r.path === genericPrefix + '/atlas.png'))
@@ -1278,6 +1313,49 @@ try {
     assert.equal(await page.evaluate(() => window.__FOLIO_COMPANION_METRICS__.eventHistory.length), 1)
     await context.close()
     console.log('PASS 8: natural debut, isolated Ask Folio, draft continuity, no hidden reply replay, one live reaction')
+  }
+
+  // 8c. Scroll just the visual column out of view, keeping the room mounted.
+  // Real IntersectionObserver notifications must stop the clock and discard
+  // stale responses while preserving quiet turns when the column returns.
+  {
+    const { context, page, stage } = await prepareProfile({ viewport: { width: 1440, height: 900 } })
+    await stage.waitFor()
+    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__?.activeClocks === 1)
+    await page.addStyleTag({ content: scrollableVisual })
+    const scrollRoom = async visible => {
+      await page.locator('.scene-visual').evaluate((column, show) => { column.scrollTop = show ? 0 : column.scrollHeight }, visible)
+      await page.waitForFunction(n => window.__FOLIO_COMPANION_METRICS__.activeClocks === n, Number(visible))
+    }
+    const send = async (message, reply) => {
+      await page.locator('.scene-compose textarea').fill(message)
+      await page.getByRole('button', { name: '发送', exact: true }).click()
+      await page.getByText(reply).waitFor()
+    }
+    const snapshot = () => page.evaluate(() => window.__FOLIO_ACROBAT_DEBUG__.getSnapshot())
+    await scrollRoom(false)
+    assert.equal((await snapshot()).actor.speech, '')
+    await send('打个滚给我看看', '好吧，就这一次，看好了。')
+    const stopped = await snapshot()
+    assert.equal(stopped.actor.speech, '')
+    await scrollRoom(true)
+    const resumed = await page.evaluate(() => {
+      const d = window.__FOLIO_ACROBAT_DEBUG__
+      d.step(.22)
+      return d.getSnapshot()
+    })
+    assert.equal(resumed.stats.rollsCompleted, stopped.stats.rollsCompleted)
+    await scrollRoom(false)
+    await send('先别说话，陪我一会', '听到了：先别说话，陪我一会')
+    await scrollRoom(true)
+    assert.equal(await stage.getAttribute('data-motion'), 'quiet')
+    assert.equal((await snapshot()).actor.speech, '')
+    assert.equal(await page.getByRole('button', { name: '抛药籽' }).count(), 0)
+    await send('猫猫真厉害', '别突然说这种话……只是寻常试毒罢了。')
+    await page.waitForFunction(() => window.__FOLIO_COMPANION_METRICS__.lastIntent === 'bashful_react')
+    await page.getByRole('button', { name: '抛药籽' }).waitFor()
+    await context.close()
+    console.log('PASS 8c: offscreen delivery does not replay, silence survives return, next visible reply reacts')
   }
 
   // 9. Restored short questions and long expanded sources are fully readable.

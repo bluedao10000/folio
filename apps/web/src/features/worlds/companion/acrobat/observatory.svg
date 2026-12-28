@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 300" width="460" height="300">
+  <defs>
+    <linearGradient id="space" x2="0" y2="1">
+      <stop stop-color="#081226"/><stop offset=".67" stop-color="#223b59"/><stop offset="1" stop-color="#171a39"/>
+    </linearGradient>
+    <radialGradient id="planet" cx=".49" cy=".79" r=".8">
+      <stop offset=".77" stop-color="#0b1226"/><stop offset=".94" stop-color="#253864"/>
+      <stop offset=".98" stop-color="#366890"/><stop offset="1" stop-color="#86c4d9"/>
+    </radialGradient>
+    <linearGradient id="beam">
+      <stop stop-color="#4f89b4" stop-opacity="0"/><stop offset=".45" stop-color="#89dbfd"/><stop offset="1" stop-color="#4b84a4" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="stars" width="178" height="139" patternUnits="userSpaceOnUse" fill="#abaee6">
+      <circle cx="21" cy="51" r=".8"/><circle cx="120" cy="97" r=".6"/><circle cx="102" cy="107" r=".9"/>
+      <circle cx="67" cy="17" r="1"/><circle cx="75" cy="126" r=".7"/><circle cx="110" cy="64" r="1"/>
+      <path d="M133 28l.6 3 3 .6-3 .5-.6 3-.6-3-3-.5 3-.6Z"/>
+    </pattern>
+    <g id="console">
+      <path fill="#0c1322" d="M0 0h42l47 55v127l-27 33v85H0Z"/>
+      <path fill="#1f2f47" d="M0 0h32l49 58v120l-27 34H0Z"/>
+      <path fill="#121d30" d="M0 0h22l47 61v106l-33 34H0Z"/>
+      <path d="M84 60v105M71 201l-9 11v15" fill="none" stroke="#6c8ba0"/>
+      <path d="M74 102v55M74 79v11" stroke="#70dcee" stroke-width="2"/>
+      <path d="M0 215h104l26 24v61H0Z" fill="#111929"/>
+      <path d="M0 223h102l17 16H0Z" fill="#2d4158"/>
+      <path d="M5 235h42m9 0h11m9 0h16" stroke="#68a8c7" stroke-width="2"/>
+      <path d="M0 242h118l9 9M0 275h118l10-6" stroke="#425773" fill="none"/>
+      <rect x="48" y="251" width="52" height="16" rx="3" fill="#080e1e"/>
+      <path d="M54 257h14m4 0h5m-23 5h35" stroke="#72b2c4"/>
+      <circle cx="94" cy="257" r="1.5" fill="#ffac82"/>
+    </g>
+  </defs>
+  <rect width="460" height="300" fill="url(#space)"/>
+  <rect width="460" height="300" fill="url(#stars)"/>
+  <g transform="rotate(-12 230 178)">
+    <ellipse cx="206" cy="365" rx="368" ry="229" fill="url(#planet)"/>
+    <path d="M-70 210Q152 84 400 167" stroke="#79d5ff" stroke-opacity=".12" stroke-width="12" fill="none"/>
+    <path d="M60 100h177v1H60zm135-46h89v1h-89z" fill="url(#beam)"/>
+  </g>
+  <path d="M0 0h460v25h-96l-24-8H120l-24 8H0Z" fill="#101827"/>
+  <path d="M122 23h216" stroke="#5d9cb4" opacity=".38"/>
+  <path d="M0 300v-77h460v77" fill="#101727"/>
+  <path d="M0 226h460M0 282h460" stroke="#384762" stroke-width="3"/>
+  <path d="M0 280h460v20H0Z" fill="#202d42"/>
+  <path d="M99 300l48-20m38 20 14-20m173 20-48-20m-41 20-14-20" stroke="#141c30" stroke-width="2"/>
+  <use href="#console"/><use href="#console" transform="translate(460) scale(-1 1)"/>
+</svg>

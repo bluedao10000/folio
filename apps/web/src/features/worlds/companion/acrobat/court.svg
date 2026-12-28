@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 300">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#111933"/>
+      <stop offset=".48" stop-color="#2a4366"/>
+      <stop offset=".8" stop-color="#456281"/>
+      <stop offset="1" stop-color="#748498"/>
+    </linearGradient>
+    <radialGradient id="mist">
+      <stop stop-color="#f9eac7" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#a6b2de" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wood" x2="0" y2="1">
+      <stop stop-color="#393142"/>
+      <stop offset="1" stop-color="#141b2e"/>
+    </linearGradient>
+    <linearGradient id="paper" x2="0" y2="1">
+      <stop stop-color="#393349"/>
+      <stop offset=".7" stop-color="#8a6254"/>
+      <stop offset="1" stop-color="#4f4046"/>
+    </linearGradient>
+    <pattern id="lattice" width="20" height="29" patternUnits="userSpaceOnUse">
+      <path fill="none" stroke="#211e31" stroke-width="4" d="M0 29V0h20"/>
+    </pattern>
+    <g id="leaves" fill="#132739">
+      <path d="M0 0Q13-12 31-9 18-3 0 0M6 0q26 0 36 16Q24 6 6 0M2 1q15 7 17 27Q11 21 2 1M0 0q2 18-6 27Q-8 8 0 0M-1 0q-8-14-27-16Q-18-6-1 0"/>
+    </g>
+    <g id="door">
+      <path fill="#17192b" d="M0 0h85v266H0z"/>
+      <path fill="url(#paper)" d="M0 37h69v187H0z"/>
+      <path fill="url(#lattice)" d="M0 37h69v187H0z"/>
+      <path fill="#383041" d="M0 231h69v27H0zM73 36h5v226h-5z"/>
+      <path stroke="#77544a" d="M70 46v211M84 43v220"/>
+      <path fill="#b08b5e" d="M71 167l5-7 5 7-5 8zM69 247h15v4H69z"/>
+      <path fill="#212034" d="M73 167l3-4 3 4-3 5z"/>
+    </g>
+    <g id="light">
+      <path fill="#1a1b2a" d="M0 0h33l-6-4-9-6h-3L6-4zm5 0h23v26H5zM2 26h29v4H2z"/>
+      <path fill="#ce9059" d="M8 3h17v20H8z"/>
+      <path fill="#efc686" d="M10 7h13v16H10z"/>
+      <path stroke="#745040" stroke-width="2" d="M16 2v22M7 11h20"/>
+    </g>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h460v264H0z"/>
+  <circle cx="291" cy="116" r="82" fill="url(#mist)"/>
+  <circle cx="291" cy="116" r="22" fill="#e8dbb3"/>
+  <path fill="#b9c8d7" opacity=".45" d="M140 110h2v2h-2zm61 14h1v1h-1zm-10-39h2v2h-2zm64 18h1v1h-1zm77-13h2v2h-2z"/>
+  <path fill="#a6bad3" opacity=".23" d="M208 130l43-6 29 3 7 3 56 2-95 2zm56 10 58-5 20-4 39 6zm-159-18 34-3 23-8 45 10z"/>
+  <path fill="#344f70" d="M57 176l78-48 21 18 14-8 52 35 39-16 22 3 56-30 75 57v56H57z"/>
+  <path fill="#58738a" opacity=".5" d="M135 128l-6 13 5-3 2 7 5-3 15 4zm148 32 56-30-22 21 4-6-11 7-4-1z"/>
+  <path fill="#263f58" d="M45 180l71-27 31 18 35-15 62 34 33-6 43-21 49-5 60 36v65H45z"/>
+  <path fill="#1b3045" d="M52 180l78 7 51 15 41 2 49 6 38-22 33 3 60-29v103H52z"/>
+  <path fill="#132739" d="M83 222L99 60l5-2-14 167zm18-5 27-102 4-1-25 106zm271 22L351 73l-5-2 19 168z"/>
+  <path fill="none" stroke="#16283a" stroke-width="2" d="M91 159l26-32 40-21m-42 64 25-19 16-4m201 16-40-23m35-38-24-22"/>
+  <use href="#leaves" transform="translate(144 111) rotate(-20)"/>
+  <use href="#leaves" transform="translate(109 136) rotate(16) scale(.7)"/>
+  <use href="#leaves" transform="translate(147 149) rotate(14) scale(.78)"/>
+  <use href="#leaves" transform="translate(328 147) scale(-.66 .66)"/>
+  <use href="#leaves" transform="translate(340 96) scale(-.68 .68)"/>
+  <path stroke="#151d30" stroke-width="6" d="M65 222h335M65 248h335m-287-27v43m232-43v43"/>
+  <path stroke="#535068" d="M67 219h326M67 245h326"/>
+  <use href="#door"/>
+  <use href="#door" transform="translate(460) scale(-1 1)"/>
+  <path fill="#15192c" d="M0 0h460v53H0zm0 56h460v9H0z"/>
+  <path stroke="#594253" stroke-width="2" d="M0 46h460M0 63h460"/>
+  <path fill="url(#wood)" d="M0 263h460v37H0z"/>
+  <path stroke="#191a2c" stroke-width="2" d="M0 275h460M0 293h460M83 264l-40 36m118-36-22 36m162-36 22 36m53-36 40 36"/>
+  <path stroke="#89624e" d="M0 264h460"/>
+  <g fill="url(#mist)" opacity=".5">
+    <circle cx="112" cy="201" r="27"/>
+    <circle cx="345" cy="201" r="27"/>
+  </g>
+  <use href="#light" x="96" y="189"/>
+  <use href="#light" x="329" y="189"/>
+</svg>

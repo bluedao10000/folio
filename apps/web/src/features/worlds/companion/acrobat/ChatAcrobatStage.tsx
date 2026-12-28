@@ -111,7 +111,11 @@ function RoomStage({
   const moreRef = useRef<HTMLButtonElement | null>(null)
   const restoreFocus = useRef(false)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const speechRef = useRef<HTMLSpanElement | null>(null)
   const engineRef = useRef<ChatAcrobatEngine | null>(null)
+  // Unknown until the first observation. Keep a just-delivered first reply
+  // eligible while the room mounts, but don't start the clock until visible.
+  const inView = useRef<boolean | null>(null)
   const observedTicks = useRef({ sentTick, replyTick })
   const audioRef = useRef<AudioContext | null>(null)
   const quiet = quietConversation || quietTurn
@@ -292,9 +296,18 @@ function RoomStage({
       fallbackOnly: assets.atlasFailed,
     }, atlas, pkg, getCompanionTestOverrides()?.disabledActions)
     engine.setRollAvailable(renderer.hasRoll)
+    engine.setWalkAvailable(renderer.hasWalk)
+    if (theme.reaction) renderer.setReaction(theme.reaction)
     const metrics = stageMetrics()
     const paint = () => {
       renderer.render(engine)
+      // The canvas is decorative to screen readers. Only announce a local
+      // interaction when its visible text changes, never the chat transcript.
+      const status = speechRef.current
+      if (status) {
+        const text = engine.T < engine.actor.until ? engine.actor.text : ''
+        if (status.textContent !== text) status.textContent = text
+      }
       if (metrics) {
         metrics.renderedFrames++
         metrics.actorRedraws++
@@ -352,7 +365,7 @@ function RoomStage({
 
     let raf: number | undefined
     let lastMs = 0
-    let inView = typeof IntersectionObserver === 'undefined'
+    inView.current = typeof IntersectionObserver === 'undefined' ? true : null
     const tick = (now: number) => {
       if (!alive) return
       const dt = lastMs ? Math.min(0.055, Math.max(0.001, (now - lastMs) / 1000)) : 1 / 60
@@ -364,7 +377,7 @@ function RoomStage({
       raf = requestAnimationFrame(tick)
     }
     const syncClock = () => {
-      const shouldRun = alive && !still && !document.hidden && inView
+      const shouldRun = alive && !still && !document.hidden && inView.current === true
       if (shouldRun === (raf !== undefined)) return
       if (shouldRun) {
         raf = requestAnimationFrame(tick)
@@ -378,18 +391,23 @@ function RoomStage({
         metrics.activeRafs += shouldRun ? 1 : -1
       }
     }
-    const intersection = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(([entry]) => {
-      inView = entry.isIntersecting
-      syncClock()
-    })
-    intersection?.observe(host)
     const visibility = () => {
       if (document.hidden) tracker?.clearPending()
-      // Discard any interaction in progress while backgrounded. A quiet
-      // reply can arrive with the clock stopped and must still be respected.
-      engine.setConversationQuiet(document.hidden || latest.current.quiet)
+      // Clear both the interaction and the last painted bubble. Otherwise
+      // scrolling back can reveal the old pose before the first resumed frame.
+      const suspended = document.hidden || inView.current === false
+      engine.setConversationQuiet(suspended || latest.current.quiet)
+      if (suspended) paint()
       syncClock()
     }
+    const intersection = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      if (!alive) return
+      for (const entry of entries) {
+        inView.current = entry.isIntersecting
+        visibility()
+      }
+    })
+    intersection?.observe(host)
     document.addEventListener('visibilitychange', visibility)
     syncClock()
 
@@ -430,9 +448,13 @@ function RoomStage({
     }
     const engine = engineRef.current
     if (!engine || !assets) return
+    // Consume verified turns while offscreen so quiet intent survives the
+    // return, without queuing a greeting or response on the stopped clock.
+    const offscreen = inView.current === false
+    const canReact = !offscreen && !readingHistory
     if (sentTick > previous.sentTick) {
-      engine.setConversationQuiet(quietConversation)
-      if (!quietConversation && !readingHistory) engine.onChatMessageSent()
+      engine.setConversationQuiet(offscreen || quietConversation)
+      if (canReact && !quietConversation) engine.onChatMessageSent()
     }
     // Only consume an exact, current, undelivered speak/reroll event. A stale
     // retry or tab restore must not celebrate the latest historical answer.
@@ -444,12 +466,12 @@ function RoomStage({
       const intent = stageReaction(candidate, assets, conversationId, quietConversation)
       const silent = intent === 'quiet_companion'
       setQuietTurn(silent)
-      engine.setConversationQuiet(silent)
-      if (!silent && !readingHistory) engine.onChatReplyArrived(candidate.turn.mood, intent)
-    } else if (!tracker && replyTick > previous.replyTick && !quietConversation && !readingHistory) {
+      engine.setConversationQuiet(offscreen || silent)
+      if (canReact && !silent) engine.onChatReplyArrived(candidate.turn.mood, intent)
+    } else if (!tracker && replyTick > previous.replyTick && !quietConversation && canReact) {
       engine.onChatReplyArrived(replyMood)
     } else if (sentTick <= previous.sentTick) {
-      engine.setConversationQuiet(quietConversation || quietTurn)
+      engine.setConversationQuiet(offscreen || quietConversation || quietTurn)
     }
   }, [host, headerRef, assets, hidden, compact, tracker, conversationId, sentTick, replyTick, replyMood, readingHistory, quietConversation, quietTurn])
 
@@ -482,20 +504,30 @@ function RoomStage({
     writePersistedPrefs(theme.id, { showToys: value })
   }
   const primary = () => {
+    setExpanded(false)
     if (theme.kind === 'imperial') {
       if (!showToys) toggleToys(true)
       engineRef.current?.nudgeDoll()
     } else if (theme.kind === 'apothecary') engineRef.current?.tossSeed()
-    else engineRef.current?.tease(true)
+    else engineRef.current?.tease(false)
+  }
+  const greet = () => {
+    setExpanded(false)
+    moreRef.current?.focus({ preventScroll: true })
+    engineRef.current?.tease(true)
+    onTap?.()
   }
   const playful = !still && !quiet
   return createPortal(
     <>
+      {active && playful && theme.reaction && <span ref={speechRef} className="folio-acrobat-speech"
+        role="status" aria-live="polite" aria-atomic="true"/>}
       {active && assets && <canvas
         ref={canvasRef}
         className="folio-acrobat-canvas"
         data-acrobat-stage="active"
         data-acrobat-theme={theme.id}
+        data-setting={theme.reaction?.setting}
         data-acrobat-sprite={assets.atlasFailed ? 'fallback' : 'ready'}
         data-companion-stage="1"
         data-character={assetKey}
@@ -518,7 +550,11 @@ function RoomStage({
         ) : (
           <>
             {playful && <button type="button" className="folio-acrobat-pill" onClick={primary}>
-              {theme.kind === 'imperial' ? '拨玉佩' : theme.kind === 'apothecary' ? '抛药籽' : '打招呼'}
+              {theme.reaction && <svg aria-hidden="true" className="folio-acrobat-icon" viewBox="0 0 24 24" width="16" height="16"
+                fill="none" stroke={theme.reaction.color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d={theme.reaction.icon}/>
+              </svg>}
+              {theme.reaction?.label ?? (theme.kind === 'imperial' ? '拨玉佩' : theme.kind === 'apothecary' ? '抛药籽' : '打招呼')}
             </button>}
             <button type="button" className="folio-acrobat-pill" onClick={() => { setExpanded(false); setWide(v => !v) }}
               aria-label={wide ? '回到小景' : '展开舞台'} aria-expanded={wide}>
@@ -531,6 +567,8 @@ function RoomStage({
             <button ref={moreRef} type="button" className="folio-acrobat-pill folio-acrobat-more"
               aria-label="更多互动" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>⋯</button>
             <div className="folio-acrobat-extra">
+              {playful && theme.reaction && <button type="button" className="folio-acrobat-pill"
+                aria-label={'和' + characterName + '打招呼'} onClick={greet}>打招呼</button>}
               {playful && theme.kind !== 'basic' && <>
                 <button type="button" className="folio-acrobat-pill" onClick={() => engineRef.current?.tease(false)}>逗{characterName}</button>
                 {theme.kind === 'apothecary' && <button type="button" className="folio-acrobat-pill"

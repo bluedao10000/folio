@@ -16,6 +16,8 @@ import type {
   AcrobatTrayState,
 } from './types'
 import { MAOMAO_APOTHECARY_THEME, type AcrobatCharacterTheme } from './themes'
+import { ReactionMotion } from './reaction-motion'
+import type { Sequence } from './character-reactions'
 import type { PerformanceIntent } from '../types'
 
 const BASE_GRAVITY = 1700
@@ -80,6 +82,15 @@ export class ChatAcrobatEngine {
   scaleM = 1
   get rollDuration(): number { return this.room ? 0.72 : 0.96 }
   get kind() { return this.theme.kind }
+  get blinking() { return this.motion?.blinking }
+  // Drawing and tapping must agree about the space reserved above the head,
+  // particularly in the short mobile room.
+  get actorSide(): number {
+    return this.room
+      ? Math.min(123 * this.scaleM, Math.max(1, (this.actor.y - 48) / 0.91))
+      : (this.small ? 106 : 122) * this.scaleM
+  }
+  get actorFoot(): number { return this.actorSide * (246 / 256) }
   private get speed() {
     return this.small ? this.theme.locomotion.maxSpeedMobile : this.theme.locomotion.maxSpeedDesktop
   }
@@ -87,7 +98,14 @@ export class ChatAcrobatEngine {
   private rollAvailable = true
   private conversationQuiet = false
   private pendingReaction: 'listen' | 'roll' | 'seed' | 'approach' | 'sleeve' | 'pendant' | null = null
-  private pace: { from: number; to: number; start: number; duration: number; gesture: boolean; retreat: boolean } | null = null
+  private motion: ReactionMotion | null = null
+  private lastPropTap = -9
+  propAt = -9
+  private walkAvailable = true
+
+  setWalkAvailable(value: boolean): void { this.walkAvailable = value }
+
+  private pace: { from: number; to: number; start: number; duration: number; gesture: boolean } | null = null
   private aimedToss = false
   trayHalfW = 58
   T = 0
@@ -246,6 +264,7 @@ export class ChatAcrobatEngine {
     this.actor.vx = 0
     this.actor.vy = 0
     this.pace = null
+    this.motion = null
     this.actor.call = 0
     this.actor.dare = null
     this.stopPlay()
@@ -267,6 +286,8 @@ export class ChatAcrobatEngine {
     const l1 = this.ledges[1]
     this.tray = { x: 0, y: 0, base: 0, soft: true, flipT: -5, bump: -5 }
     this.pendingReaction = null
+    this.propAt = -9
+    this.motion = null
     this.pace = null
     this.aimedToss = false
     this.setTray(this.W * (this.room ? 0.61 : 0.74), 0)
@@ -408,10 +429,13 @@ export class ChatAcrobatEngine {
     // held prop before a late release can throw a seed or change tray settings.
     if (this.grip) this.pointerUp(0, 0, true)
     this.pendingReaction = null
+    this.propAt = -9
+    this.motion = null
     this.pace = null
     this.stopPlay()
     const a = this.actor
     a.text = ''
+    a.lastTap = this.lastPropTap = -9
     a.until = this.T
     a.tumble = a.coil = a.dare = a.skid = null
     a.call = 0
@@ -435,6 +459,7 @@ export class ChatAcrobatEngine {
     if (!value || this.calm || this.conversationQuiet || this.pendingReaction) return
     if (this.kind !== 'apothecary') {
       this.pace = null
+      this.motion = null
       if (!this.actor.jump) this.actor.vx = 0
       return
     }
@@ -515,9 +540,27 @@ export class ChatAcrobatEngine {
 
   // ---- Chat-driven lively reactions (no separate page needed!) ----
 
+  private playSteps(beats: Sequence): void {
+    const a = this.actor
+    a.call = a.vx = 0
+    a.mode = 'play'
+    a.react = -9
+    if (!this.walkAvailable && beats.some(beat => 'to' in beat)) {
+      a.next = this.T + 1.8
+      return
+    }
+    this.motion = new ReactionMotion(beats, a.x, this.paceBounds(), this.scaleM)
+  }
+
   onChatMessageSent(): void {
     if (this.calm || this.conversationQuiet) return
     this.notifyPlayerAction()
+    if (this.theme.reaction) {
+      this.actor.lastTap = this.lastPropTap = -9
+      this.say('', 0)
+      this.playSteps(this.theme.reaction.listen)
+      return
+    }
     this.pendingReaction = 'listen'
     const lines = this.theme.lines.chatSent
     this.say(lines[Math.floor(this.rng.next() * lines.length)], 1.25)
@@ -534,6 +577,16 @@ export class ChatAcrobatEngine {
     this.actor.next = this.T + 1.8
     this.actor.call = 0
     this.actor.react = this.T
+    const profile = this.theme.reaction
+    if (profile) {
+      // The verified answer already speaks for this character. Keep the
+      // greeting separate, and approach only on an explicit curious intent.
+      this.actor.lastTap = this.lastPropTap = -9
+      this.say('', 0)
+      if (intent === 'curious_step') this.playSteps(profile.approach ?? profile.listen)
+      else if (!(intent === 'bashful_react' || (!intent && mood === 'flustered'))) this.playSteps(profile.acknowledge)
+      return
+    }
     if (this.canRoll && (intent === 'playful_tumble' || (!intent && mood === 'warm' && this.seed.flower))) {
       this.say(intent ? lines.doubleTapRoll : lines.chatReplyWarm, 1.9)
       this.pendingReaction = 'roll'
@@ -562,16 +615,22 @@ export class ChatAcrobatEngine {
   // A measured step on the current ledge, with a pause before Jinshi turns.
   private startPace(target: number, action?: 'listen' | 'approach' | 'sleeve' | 'pendant'): void {
     const a = this.actor
+    if (!this.walkAvailable) {
+      a.vx = 0
+      a.face = target >= a.x ? 1 : -1
+      if (action === 'sleeve') a.react = this.T
+      a.next = this.T + 1.8
+      return
+    }
     const [lo, hi] = this.paceBounds()
     const to = clamp(target, lo, hi)
     const gesture = action === 'sleeve'
-    const step = action && this.theme.locomotion.responseStep
-    const duration = step === 'sidestep' ? 0.23 : Math.max(0.35, 1.5 * Math.abs(to - a.x) / this.speed)
+    const duration = Math.max(0.35, 1.5 * Math.abs(to - a.x) / this.speed)
     const start = this.T + (this.kind === 'imperial' ? 0.17 : 0)
-    this.pace = { from: a.x, to, start, duration, gesture, retreat: step === 'hesitate' }
+    this.pace = { from: a.x, to, start, duration, gesture }
     a.react = -9
     a.vx = 0
-    const hold = step === 'sidestep' ? 1.7 : gesture ? 1.25 : 1.05
+    const hold = gesture ? 1.25 : 1.05
     a.next = start + duration + hold
   }
 
@@ -595,13 +654,6 @@ export class ChatAcrobatEngine {
     a.x = x
     if (Math.abs(a.vx) > 1) a.face = a.vx > 0 ? 1 : -1
     if (u < 1) return
-    if (p.retreat) {
-      // Keep the return inside the same cancellable movement, including its pause.
-      this.pace = { ...p, from: p.to, to: p.from, start: this.T + 0.24, retreat: false }
-      a.vx = 0
-      a.next = this.pace.start + p.duration + 1.05
-      return
-    }
     this.pace = null
     a.vx = 0
     if (p.gesture) {
@@ -622,15 +674,7 @@ export class ChatAcrobatEngine {
         (action === 'listen' && this.kind !== 'apothecary')) {
       const [lo, hi] = this.paceBounds()
       const dir = a.x - lo > hi - a.x ? -1 : 1
-      const style = this.theme.locomotion.responseStep
-      if (style === 'pause' && action === 'listen') {
-        a.vx = 0
-        a.face = dir > 0 ? -1 : 1
-        a.react = this.guardedAt = this.T
-        a.next = this.T + 2
-        return
-      }
-      const step = Math.min((style === 'pause' ? 14 : 42) * this.scaleM, (hi - lo) * 0.55)
+      const step = Math.min(42 * this.scaleM, (hi - lo) * 0.55)
       const target = action === 'pendant' ? this.toys.dollX + 38 : a.x + dir * step
       this.startPace(target, action)
       return
@@ -660,7 +704,9 @@ export class ChatAcrobatEngine {
 
   private notifyPlayerAction(): void {
     this.pendingReaction = null
-    if (this.pace) this.actor.vx = 0
+    if (this.pace || this.motion) this.actor.vx = 0
+    this.propAt = -9
+    this.motion = null
     this.pace = null
     this.interestedAt = -9
     this.guardedAt = -9
@@ -798,16 +844,26 @@ export class ChatAcrobatEngine {
     this.actor.running = false
     this.actor.moving = false
     this.actor.mode = 'play'
+    const profile = this.theme.reaction
+    const repeated = this.T - (profile && !direct ? this.lastPropTap : this.actor.lastTap) < 1.6
+    if (profile) {
+      if (direct) this.actor.lastTap = repeated ? -9 : this.T
+      else {
+        this.lastPropTap = repeated ? -9 : this.T
+        this.propAt = this.T
+      }
+      this.playSteps(repeated ? profile.listen : profile.tap)
+      this.say((direct ? profile.touch : profile.lines)[repeated ? 1 : 0], 1.7)
+      this.pitch(repeated ? 680 : 520, 0.09, repeated ? 480 : 640, 0.025)
+      return
+    }
     this.burst(this.actor.x, this.actor.y - 74, 9, '#ffae85', 130)
-
-    const repeated = this.T - this.actor.lastTap < 1.6
     if (this.kind !== 'apothecary') {
       const sleeve = repeated && this.kind === 'imperial'
       this.actor.lastTap = repeated ? -9 : this.T
       this.actor.react = this.T
       this.actor.next = this.T + 1.25
       if (sleeve) this.pendingReaction = 'sleeve'
-      else if (repeated && this.theme.locomotion.responseStep) this.pendingReaction = 'listen'
       else if (this.kind === 'imperial') this.guardedAt = this.T
       this.say(sleeve ? this.theme.lines.doubleTapRoll : this.theme.lines.teaseGrounded, 1.5)
     } else if (this.canRoll && repeated && roomForRoll >= (this.room ? 10 : 35 * this.scaleM)) {
@@ -906,10 +962,14 @@ export class ChatAcrobatEngine {
 
   hitTest(x: number, y: number): AcrobatHitTarget | null {
     if (this.calm || this.conversationQuiet) return null
+    if (this.kind === 'basic') {
+      const top = this.actor.y - this.actorFoot
+      return Math.abs(x - this.actor.x) < this.actorSide * 0.33 && y >= top && y < top + this.actorSide
+        ? { kind: 'cat' } : null
+    }
     const h = this.hiding()
-    if ((this.room || this.kind === 'basic') && Math.abs(x - this.actor.x) < 30 * this.scaleM &&
+    if (this.room && Math.abs(x - this.actor.x) < 30 * this.scaleM &&
         y > this.actor.y - 91 * this.scaleM && y < this.actor.y) return { kind: 'cat' }
-    if (this.kind === 'basic') return null
     if (h) {
       const lx = this.actor.x + this.lookOutOffset(h)
       if (Math.abs(x - lx) < 46 && y > this.actor.y - 118 && y < this.actor.y + 8) {
@@ -1882,6 +1942,13 @@ export class ChatAcrobatEngine {
       this.playReaction()
       return
     }
+    if (this.motion) {
+      if (!this.motion.advance(a, dt, this.T)) {
+        this.motion = null
+        a.next = this.T + 1.8
+      }
+      return
+    }
     if (this.pace) {
       this.stepPace(dt)
       return
@@ -1889,7 +1956,7 @@ export class ChatAcrobatEngine {
     if (this.kind !== 'apothecary' && this.T >= a.call) {
       // Stay clear of the reader and the props. Only an explicit ledge call
       // moves the courtier off his current footing. Other packs stay grounded.
-      if (this.T >= a.next && !this.quietTyping) {
+      if (this.walkAvailable && this.T >= a.next && !this.quietTyping) {
         const [lo, hi] = this.paceBounds()
         const dir = a.x > (lo + hi) / 2 ? -1 : 1
         this.startPace(clamp(a.x + dir * this.rng.range(36, 92) * this.scaleM, lo, hi))

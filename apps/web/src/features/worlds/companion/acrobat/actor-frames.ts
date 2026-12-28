@@ -2,7 +2,7 @@ import type { AsepriteAtlas, AsepriteRect, CharacterPackageConfig, CompanionSpri
 import type { ChatAcrobatEngine } from './acrobat-engine'
 
 type Action = 'idle' | 'walk' | 'shy' | 'roll'
-type Clips = Record<Action, AsepriteRect[]>
+type Clips = Record<Action, AsepriteRect[]> & { blink?: AsepriteRect; blinkSeconds?: number }
 
 /** Validate once against decoded pixels. Frame tags describe clips, not a fixed grid. */
 export function actorClips(
@@ -39,7 +39,11 @@ export function actorClips(
   if (!idle.length) {
     idle.push({ ...still, w: Math.min(naturalWidth, sheet.frameWidth), h: Math.min(naturalHeight, sheet.frameHeight) })
   }
-  return { idle, walk: clip('walk'), shy: clip('shy'), roll: clip('roll') }
+  const action = pkg?.actions[pkg.defaultAction]
+  const blinkIndex = action?.blinkFrameIndex
+  const blink = blinkIndex !== undefined && blinkIndex > 0 ? idle[blinkIndex] : undefined
+  const blinkSeconds = blinkIndex === undefined ? undefined : (action?.frameDurationsMs?.[blinkIndex] ?? 150) / 1000
+  return { idle, blink, blinkSeconds, walk: clip('walk'), shy: clip('shy'), roll: clip('roll') }
 }
 
 const strideStops = [0.14, 0.25, 0.37, 0.5, 0.64, 0.75, 0.87, 1]
@@ -53,8 +57,14 @@ export function actorFrame(engine: ChatAcrobatEngine, clips: Clips): AsepriteRec
     return frames[Math.floor(index * frames.length / standardCount)] ?? clips.idle[0]
   }
   if (engine.calm) return clips.idle[0]
+  // Published and bundled packs can mark different idle frames as closed eyes
+  // for the same character. Keep that frame out of long rests and glances.
+  const open = (index: number) => {
+    const frame = at('idle', index)
+    return frame === clips.blink ? clips.idle[0] : frame
+  }
   const cover = engine.hiding()
-  if (cover) return (cover.look ?? 0) > 0.32 ? at('idle', T % 2.9 < 0.14 ? 2 : 1) : at('roll', 0)
+  if (cover) return (cover.look ?? 0) > 0.32 ? (T % 2.9 < 0.14 ? clips.blink ?? at('idle', 2) : open(1)) : at('roll', 0)
   if (a.jump) {
     const u = a.jump.age / Math.max(0.01, a.jump.t)
     if (engine.kind === 'apothecary' && (u < 0.12 || u > 0.78)) return at('roll', 0)
@@ -67,12 +77,18 @@ export function actorFrame(engine: ChatAcrobatEngine, clips: Clips): AsepriteRec
   }
   const age = T - a.react
   if (age >= 0 && age < 1.15) {
-    if (a.react === engine.guardedAt) return at('idle', age < 0.14 ? 1 : age < 0.55 ? 2 : 3)
+    if (a.react === engine.guardedAt) return age < 0.14 ? clips.blink ?? at('idle', 1) : open(age < 0.55 ? 2 : 3)
     return at('shy', age < 0.22 ? 0 : age < 0.48 ? 1 : age < 0.92 ? 2 : 3)
   }
   if (engine.kind === 'apothecary' && (a.mode === 'catch' ||
     (engine.room && T < 2.6 && a.mode === 'watch' && !a.moving))) return at('roll', 0)
   if (a.moving || a.running) return at('walk', strideStops.findIndex(v => a.stride < v), 8)
   const beat = T % 3.7
+  if (clips.blink) {
+    const end = 2.4 + Math.min(0.2, clips.blinkSeconds ?? 0.15)
+    if (engine.blinking ?? (beat >= 2.4 && beat < end)) return clips.blink
+    const middle = clips.blink === clips.idle[1] ? 2 : 1
+    return open(beat < 1.38 ? 0 : beat < end ? middle : 3)
+  }
   return at('idle', beat < 1.38 ? 0 : beat < 2.46 ? 1 : beat < 2.56 ? 2 : 3)
 }

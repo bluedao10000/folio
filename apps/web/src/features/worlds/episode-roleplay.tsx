@@ -642,7 +642,9 @@ export function SceneChat({ work, chapter, reply, storage, card, current, scene,
         : Boolean(stage?.roleVisible ?? true))
       const assetKey = stage?.assetKey
       const last = turns.at(-1)
-      const quiet = reply.message ? shouldStayQuiet(reply.message) : shouldStayQuiet(last?.text ?? '', last?.answer)
+      const quiet = reply.message
+        ? shouldStayQuiet(reply.message, undefined, undefined, turns)
+        : shouldStayQuiet(last?.text ?? '', last?.answer, last?.cue, turns.slice(-3, -1))
       return <>
       {companion && !companionVisible && <HiddenCompanion {...companion}/>}
       {clientMounted && canSpeak && assetKey && isAcrobatStageEnabled(assetKey) && companionVisible && (

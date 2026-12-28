@@ -79,10 +79,22 @@ const PLAYFUL_REFUSAL_RE = /(才不|不要|不行|没空|别闹|正经|拒绝|�
 const PLAYFUL_AGREE_RE = /(好吧|行吧|那就|看好了|只此一次|就一次|来一个|滚给你|翻一个|顺势|蜷身|打了个滚|翻了过去|滚了一圈|接招|既然你想看|陪你闹)/
 const CURIOSITY_APPROACH_RE = /(看看|瞧瞧|给我看|拿来看看|让我看看|凑近|凑过来|探头|走近|靠近|过来|稀奇|稀有|什么品种|什么药|什么草|有意思|好奇|仔细看看|眼睛一亮|拿来|给我瞧|研究|闻闻)/
 
+// Use the same evidence for a live response and a room restored from history.
+// A request for silence applies to its own turn. Distress also affects the next two.
+function quietReason(userText: string, answer?: string, cue = '', priorTurns: readonly CompanionTurnRecord[] = []) {
+  if (answer !== undefined && SILENCE_ONLY_RE.test(answer)) return '回复仅含省略号/沉默，保持安静陪伴'
+  if (QUIET_REQUEST_RE.test(userText)) return '读者请求安静或停止玩闹，收住动作'
+  const priorText = priorTurns.slice(-2)
+    .map(item => `${item.text ?? ''} ${item.answer ?? ''} ${item.cue ?? ''}`)
+    .join(' ')
+  if (DISTRESS_RE.test(userText) || DISTRESS_RE.test(answer ?? '') || DISTRESS_RE.test(cue) || DISTRESS_RE.test(priorText)) {
+    return '检测到难过/受挫/严肃前情，保持安静陪伴'
+  }
+}
+
 /** Omit lastAnswer while sending. A delivered empty or punctuation-only reply is silence. */
-export function shouldStayQuiet(userText: string, lastAnswer?: string): boolean {
-  return QUIET_REQUEST_RE.test(userText) || DISTRESS_RE.test(userText) ||
-    (lastAnswer !== undefined && (SILENCE_ONLY_RE.test(lastAnswer) || DISTRESS_RE.test(lastAnswer)))
+export function shouldStayQuiet(userText: string, lastAnswer?: string, cue?: string, priorTurns?: readonly CompanionTurnRecord[]): boolean {
+  return Boolean(quietReason(userText, lastAnswer, cue, priorTurns))
 }
 
 /**
@@ -108,22 +120,9 @@ export function decideCompanionIntent(params: {
   const mood: Mood = isMood(turn.mood) ? turn.mood : 'calm'
   const combinedReply = `${cue} ${answer}`
 
-  // Look at up to 2 recent prior turns for emotional context continuity (e.g. mocking note -> "你想看看吗")
-  const recentPrior = priorTurns.slice(-2)
-  const priorText = recentPrior
-    .map(item => `${item.text ?? ''} ${item.answer ?? ''} ${item.cue ?? ''}`)
-    .join(' ')
-
   // 1. Silence, explicit quiet request, or sad/distressed context
-  if (SILENCE_ONLY_RE.test(answer)) {
-    return { intent: 'quiet_companion', reason: '回复仅含省略号/沉默，保持安静陪伴' }
-  }
-  if (QUIET_REQUEST_RE.test(userText)) {
-    return { intent: 'quiet_companion', reason: '读者请求安静或停止玩闹，收住动作' }
-  }
-  if (shouldStayQuiet(userText, answer) || DISTRESS_RE.test(priorText) || DISTRESS_RE.test(cue)) {
-    return { intent: 'quiet_companion', reason: '检测到难过/受挫/严肃前情，保持安静陪伴' }
-  }
+  const reason = quietReason(userText, answer, cue, priorTurns)
+  if (reason) return { intent: 'quiet_companion', reason }
 
   // 2. Playful invitation: requires explicit invite, no negation/quote, clear character agreement, compatible mood & pack support
   if (PLAYFUL_INVITE_RE.test(userText) && !PLAYFUL_NEGATION_OR_QUOTE_RE.test(userText)) {

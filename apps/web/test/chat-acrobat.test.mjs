@@ -24,6 +24,7 @@ async function loadAcrobatEngine() {
         entry: {
           acrobat: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/acrobat-engine.ts'),
           frames: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/actor-frames.ts'),
+          reactions: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/character-reactions.ts'),
           themes: path.resolve(webRoot, 'src/features/worlds/companion/acrobat/themes.ts'),
         },
         formats: ['es'],
@@ -34,13 +35,14 @@ async function loadAcrobatEngine() {
   return {
     ...await import(path.join(outDir, 'acrobat.mjs') + `?t=${Date.now()}`),
     ...await import(path.join(outDir, 'frames.mjs') + `?t=${Date.now()}`),
+    ...await import(path.join(outDir, 'reactions.mjs') + `?t=${Date.now()}`),
     ...await import(path.join(outDir, 'themes.mjs') + `?t=${Date.now()}`),
   }
 }
 
 test('ChatAcrobatEngine full-screen multi-ledge leaping, skidding, rolling, toys & passthrough hitTest', async t => {
   const {
-    ChatAcrobatEngine, MAOMAO_APOTHECARY_THEME, JINSHI_IMPERIAL_THEME, getStageTheme, actorClips, actorFrame,
+    ChatAcrobatEngine, MAOMAO_APOTHECARY_THEME, JINSHI_IMPERIAL_THEME, getStageTheme, actorClips, actorFrame, characterReactions,
   } = await loadAcrobatEngine()
   const viewport = { width: 360, height: 246, room: true }
   const make = theme => new ChatAcrobatEngine({ viewport, theme, seed: 2026 })
@@ -153,6 +155,140 @@ test('ChatAcrobatEngine full-screen multi-ledge leaping, skidding, rolling, toys
       run(stage, 120)
       assert.equal(stage.actor.x, position)
     }
+  })
+
+  await t.test('personalities are grounded, distinguishable on the same input and cancel on quiet or a new reply', () => {
+    const tapPaths = new Set()
+    const listenPaths = new Set()
+    const labels = new Set()
+    for (const [key, profile] of characterReactions) {
+      const theme = getStageTheme(key, '同名')
+      const foreign = getStageTheme('foreign/' + key.split('/')[1], '同名')
+      assert.equal(foreign.reaction, undefined)
+      assert.equal(theme.reaction.label, profile.label)
+      assert.ok(!labels.has(profile.label), key)
+      labels.add(profile.label)
+      const readPath = trigger => {
+        const engine = make(theme)
+        trigger(engine)
+        const trace = []
+        for (let i = 0; i < 25; ++i) {
+          run(engine, 3)
+          const { x, y, face, airborne, rolling } = engine.getDebugSnapshot().actor
+          assert.equal(airborne || rolling, false, key)
+          assert.equal(y, engine.ledges[0].y)
+          trace.push([x, face])
+        }
+        return JSON.stringify(trace)
+      }
+      const tap = readPath(e => e.tease(false))
+      const listen = readPath(e => e.onChatMessageSent())
+      assert.ok(!tapPaths.has(tap), key + ' shares a prop response')
+      assert.ok(!listenPaths.has(listen), key + ' shares a listening response')
+      tapPaths.add(tap)
+      listenPaths.add(listen)
+
+      for (const edge of [0, 1]) {
+        const engine = make(theme)
+        const [lo, hi] = engine.bounds(0)
+        engine.actor.x = edge ? hi : lo
+        engine.tease(false)
+        run(engine, 8)
+        engine.onChatMessageSent()
+        assert.equal(engine.getDebugSnapshot().actor.speech, '')
+        for (let i = 0; i < 80; i++) {
+          run(engine, 1)
+          assert.ok(engine.actor.x >= lo && engine.actor.x <= hi, key)
+        }
+        const stopped = engine.actor.x
+        engine.onChatReplyArrived('warm', 'idle_rest')
+        run(engine, 75)
+        assert.equal(engine.actor.x, stopped, key + ' approached on a comforting reply')
+        assert.equal(engine.getDebugSnapshot().actor.speech, '')
+        engine.onChatReplyArrived('warm', 'curious_step')
+        run(engine, 32)
+        engine.tease(false)
+        run(engine, 6)
+        const interrupted = engine.actor.x
+        engine.onChatReplyArrived('calm', 'quiet_companion')
+        engine.tease(true)
+        run(engine, 240)
+        assert.equal(engine.actor.x, interrupted)
+        assert.equal(engine.getDebugSnapshot().actor.speech, '')
+        assert.deepEqual(engine.particles, [])
+        engine.setConversationQuiet(false)
+        engine.tease(false)
+        assert.equal(engine.getDebugSnapshot().actor.speech, profile.lines[0])
+      }
+
+      const disabled = make(theme)
+      disabled.setWalkAvailable(false)
+      disabled.tease(false)
+      run(disabled, 90)
+      disabled.onChatMessageSent()
+      run(disabled, 120)
+      disabled.onChatReplyArrived('warm', 'curious_step')
+      run(disabled, 180)
+      assert.equal(disabled.actor.x, viewport.width / 2, key + ' moved without walk frames')
+    }
+    assert.equal(labels.size, 18)
+  })
+
+  await t.test('missing walk frames prevent sliding during sends and approaches', () => {
+    for (const theme of [getStageTheme('unlisted/guest', '访客'), JINSHI_IMPERIAL_THEME]) {
+      const actor = make(theme)
+      const start = actor.actor.x
+      actor.setWalkAvailable(false)
+      actor.onChatMessageSent()
+      run(actor, 60)
+      assert.equal(actor.actor.x, start)
+      actor.onChatReplyArrived('warm', 'curious_step')
+      run(actor, 120)
+      assert.equal(actor.actor.x, start)
+    }
+  })
+
+  await t.test('the courtier blinks briefly with both the published and bundled idle clips', () => {
+    const atlas = read(`${pack}/jinshi/atlas.json`)
+    const pkg = read(`${pack}/jinshi/character.json`)
+    for (const [index, duration] of [[1, 150], [2, 95]]) {
+      pkg.actions.idle.blinkFrameIndex = index
+      pkg.actions.idle.frameDurationsMs[index] = duration
+      const clips = actorClips(sheet(atlas), atlas, pkg)
+      const actor = make(JINSHI_IMPERIAL_THEME)
+      let closed = 0
+      for (let i = 0; i < 156; i++) {
+        if (actorFrame(actor, clips) === clips.idle[index]) closed++
+        run(actor, 1)
+      }
+      assert.ok(Math.abs(closed - duration * 60 / 1000) <= 1, `blink frame ${index} held for ${closed} frames`)
+    }
+  })
+
+  await t.test('a quick reply interrupts the step and a short blink never holds for a whole idle beat', () => {
+    const atlas = read(`${pack}/maomao/atlas.json`)
+    const pkg = read(`${pack}/maomao/character.json`)
+    pkg.actions.idle.blinkFrameIndex = 1
+    const clips = actorClips(sheet(atlas), atlas, pkg)
+    const actor = make(getStageTheme('seitokai-ana-tv-2026/arisu', '有栖'))
+    actor.onChatMessageSent()
+    run(actor, 5)
+    const stop = actor.actor.x
+    actor.onChatReplyArrived('calm', 'idle_rest')
+    let blinkFrames = 0
+    for (let frame = 0; frame < 135; frame++) {
+      run(actor, 1)
+      assert.equal(actor.actor.x, stop)
+      if (actorFrame(actor, clips) === clips.idle[1]) blinkFrames++
+    }
+    assert.ok(blinkFrames >= 8 && blinkFrames <= 17, 'two short blinks in the acknowledgement')
+    actor.onChatReplyArrived('flustered', 'bashful_react')
+    run(actor, 15)
+    assert.ok(clips.shy.includes(actorFrame(actor, clips)))
+    actor.setReducedMotion(true)
+    actor.tease(false)
+    run(actor, 20)
+    assert.equal(actorFrame(actor, clips), clips.idle[0])
   })
 
   await t.test('the same double tap rolls Maomao, but Jinshi takes a step and covers his smile', () => {
