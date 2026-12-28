@@ -10,7 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"folio.local/apps/agent/suggestions"
 	"folio.local/apps/api/content"
+	q "folio.local/apps/api/content/internal/repository/queries/knowledge"
 	"folio.local/apps/api/content/internal/testsupport"
 	sqltest "folio.local/apps/api/content/internal/testsupport/fixtures"
 	"folio.local/apps/api/internal/router"
@@ -33,9 +35,19 @@ func TestContentReaderRequiresOptIn(t *testing.T) {
 
 func TestEmbeddedPublishedContent(t *testing.T) {
 	t.Setenv("FOLIO_CONTENT_HTTP_ROUTES", "")
+	t.Setenv("CHAT_OPENING_SUGGESTIONS_ENABLED", "true")
 	db := testsupport.Database(t)
 	ctx := context.Background()
 	if _, err := db.Exec(ctx, sqltest.SeedEmbeddedContent); err != nil {
+		t.Fatal(err)
+	}
+	opener := suggestions.SceneOpenerInput{
+		WorkSlug: "sample", ChapterSlug: "episode-1", Revision: 1, SceneID: "scene",
+		CharacterSlug: "mio", CharacterName: "Mio", Opening: "private-dialogue",
+	}
+	if _, err := db.Exec(ctx, q.UpsertContentChatSuggestions, suggestions.DefaultMarket, suggestions.DefaultLocale,
+		string(suggestions.TaskSceneOpeners), opener.WorkSlug, opener.TargetKey(), opener.Digest(), suggestions.PolicyVersion,
+		`["还有末班船吗？"]`, "", "fixture", `{}`); err != nil {
 		t.Fatal(err)
 	}
 	const token = "fixture-content-token"
@@ -85,11 +97,23 @@ func TestEmbeddedPublishedContent(t *testing.T) {
 	}
 	get(status+"?character=mio", 200, `"characterAvailable":true`)
 	get(status+"?character=unknown", 200, `"characterAvailable":false`)
+	if w := get(status+"?characters=mio,unknown", 200, `"characters":["mio"]`); strings.Contains(w.Body.String(), "readerStarters") {
+		t.Fatal("plain availability leaked scene openers")
+	}
+	previewPath := status + "?preview=1&scene=scene&character=mio"
+	preview := httptest.NewRecorder()
+	api.ServeHTTP(preview, httptest.NewRequest(http.MethodGet, previewPath, nil))
+	if preview.Code != 200 || !strings.Contains(preview.Body.String(), `"opening":"private-dialogue"`) ||
+		!strings.Contains(preview.Body.String(), `"readerStarters":["还有末班船吗？"]`) {
+		t.Fatalf("explicit preview lost opening or suggestions: %d %s", preview.Code, preview.Body)
+	}
 	get("/api/v1/reader/roleplay/other/episode-1/status", 404, "")
 	if _, err := reader.Roleplay(ctx, "wrong", "sample", "episode-1", false); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatalf("unexpected credential result: %v", err)
 	}
 	t.Setenv("CONTENT_ROLEPLAY_TOKEN", "")
+	get(status, 404, "")
+	t.Setenv("CONTENT_ROLEPLAY_TOKEN", "wrong")
 	get(status, 404, "")
 	t.Setenv("CONTENT_ROLEPLAY_TOKEN", token)
 	// Leave stale projected pages present to prove that the publication flag
@@ -99,6 +123,7 @@ func TestEmbeddedPublishedContent(t *testing.T) {
 	}
 	get(world, 404, "")
 	get(status, 404, "")
+	get(previewPath, 404, "")
 	for _, path := range []string{weekly, latest} {
 		if w := get(path, 200, "[]"); strings.Contains(w.Body.String(), "sample") {
 			t.Fatalf("withdrawn content in %s", path)

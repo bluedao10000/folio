@@ -34,6 +34,16 @@ export default defineConfig({
         const html = await readFile(join(dir, 'index.html'), 'utf8')
         const assets = html.match(/<script [^>]*src="\/assets\/[^"]+"[^>]*><\/script>|<link [^>]*href="\/assets\/[^"]+"[^>]*>/g)
         if (!assets?.some(tag => tag.startsWith('<script'))) throw new Error('Missing reader entry')
+        // Let the server-rendered page paint without waiting for another round
+        // trip. Keep the static shell and lazy route styles cacheable as files.
+        for (const [index, tag] of assets.entries()) {
+          const path = tag.match(/^<link rel="stylesheet" [^>]*href="\/(assets\/[\w.-]+\.css)"/)?.[1]
+          if (!path) continue
+          const css = await readFile(join(dir, path), 'utf8')
+          if (Buffer.byteLength(css) <= 32 * 1024 && !/<\/style|url\(|@import/i.test(css)) {
+            assets[index] = '<style>' + css + '</style>'
+          }
+        }
         // Enable cross-document navigation before external stylesheets arrive on SSI pages.
         const transition = html.match(/<style>[^<]*@view-transition[^<]*<\/style>/)?.[0]
         if (!transition) throw new Error('Missing reader transition styles')

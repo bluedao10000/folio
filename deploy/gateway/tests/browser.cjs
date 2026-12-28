@@ -37,7 +37,33 @@ async function check() {
       releaseScripts()
       await loading.locator('#world').waitFor({ state: 'visible' })
       assert.equal(await loading.locator('.folio-landing-content').count(), 0)
+      assert.equal(await loading.locator('img[fetchpriority="high"]').count(), 1)
+      await loading.goto(site + '/works?q=' + encodeURIComponent('测试角色'))
+      await loading.locator('.folio-tile strong', { hasText: '测试精选' }).waitFor()
+      assert.equal(await loading.locator('.folio-tile').count(), 1)
+      const checkThumbnail = async selector => {
+        const thumbnail = loading.locator(selector)
+        await thumbnail.scrollIntoViewIfNeeded()
+        await loading.waitForFunction(s => document.querySelector(s)?.naturalWidth > 0, selector)
+        assert.equal(new URL(await thumbnail.evaluate(img => img.currentSrc)).search, '?format=webp&w=240')
+      }
+      await checkThumbnail('.folio-tile img')
+      await loading.goto(site + '/characters?work=fixture-lead&q=')
+      await loading.locator('.folio-person strong', { hasText: '测试角色' }).waitFor()
+      assert.equal(await loading.locator('.folio-person').count(), 1)
+      await checkThumbnail('.folio-person img')
       assert.deepEqual(discoveryRequests, [])
+      // A mismatched landing page must not overwrite the reader's current search.
+      const search = site + '/works?q=' + encodeURIComponent('测试卡片')
+      await loading.route(search, route => route.continue({ url: site + '/works?q=missing' }))
+      await loading.goto(search)
+      await loading.locator('.folio-tile strong', { hasText: '测试卡片' }).waitFor()
+      assert.equal(discoveryRequests.length, 1)
+      await loading.goto(site + '/work/harbor-frequency')
+      await loading.getByRole('heading', { level: 1, name: '海港频率' }).waitFor()
+      const reads = await loading.evaluate(() => performance.getEntriesByName(
+        location.origin + '/api/v1/knowledge/worlds/harbor-frequency').map(entry => entry.initiatorType))
+      assert.deepEqual(reads, ['link'], 'work overview must consume the single preloaded response')
     } finally {
       releaseScripts()
       await loading.close()
@@ -51,7 +77,7 @@ async function check() {
     assert.equal(await noScript.locator('link[rel="canonical"]').getAttribute('href'), chapter)
     assert.equal(await noScript.locator('script[type="application/ld+json"]').count(), 1)
     await noScript.close()
-    console.log('PASS server-rendered home, delayed app handoff and no-script fallback')
+    console.log('PASS server-rendered home, delayed app handoff, directory search and no-script fallback')
     const checkImages = async (viewport, widths) => {
       const responses = new Map()
       viewport.on('response', response => {
@@ -84,6 +110,9 @@ async function check() {
         assert.equal(src.search, `?format=webp&w=${widths[i]}`, selector)
         assert.equal(responses.get(src.href)?.status(), 200)
         assert.equal(responses.get(src.href).headers()['content-type'], 'image/webp')
+        if (selector === '.folio-scenes img') {
+          assert.equal((await image.boundingBox()).width, viewport.viewportSize().width < 680 ? 140 : 200)
+        }
         if (i === 0) assert.equal(await image.getAttribute('fetchpriority'), 'high')
         if (i > 1) assert.equal(await image.getAttribute('loading'), 'lazy')
       }
@@ -94,10 +123,10 @@ async function check() {
       assert.match(await preSized.getAttribute('src'), /\?format=webp&w=320$/)
       assert.equal(await preSized.evaluate(img => img.currentSrc), await preSized.getAttribute('src'))
     }
-    await checkImages(page, [800, 480, 360, 360, 800])
+    await checkImages(page, [800, 480, 360, 360, 360])
     const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true })
     // With companions the desktop lead is capped at 620 CSS px (first fitting variant: 800).
-    await checkImages(desktop, [800, 480, 240, 240, 640])
+    await checkImages(desktop, [800, 480, 240, 240, 240])
     await desktop.close()
     const coldVariant = url => url.hostname === 'img.example.org' && url.search === '?format=webp&w=480'
     await page.route(coldVariant, route => route.fulfill({ status: 503 }))
@@ -110,7 +139,10 @@ async function check() {
     await page.unroute(coldVariant)
     console.log('PASS responsive home images at 390px/2x and 1440px/1x, pre-sized URLs and 503 fallback')
     await page.goto(chapter)
-    await page.locator('.episode-roleplay-page #exploration').waitFor({ timeout: 8000 })
+    // A chapter without roleplay opens its own episode in the work conversation.
+    await page.getByRole('heading', { name: '夜间信号' }).waitFor({ timeout: 8000 })
+    await page.getByRole('textbox', { name: '关于《海港频率》的问题' }).waitFor({ timeout: 8000 })
+    assert.equal(page.url(), chapter)
     assert.equal(await page.locator('#chapter-body').count(), 0)
     await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length > 0)
     const paint = await page.evaluate(() => ({

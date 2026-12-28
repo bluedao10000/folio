@@ -98,9 +98,21 @@ func characterScope(c *gin.Context) roleplayScope {
 	return roleplayScope{c.GetString("reader"), c.Param("work"), c.Param("chapter")}
 }
 
+type publicationRead int
+
+const (
+	readEpisode publicationRead = iota
+	readAvailability
+	readProgress
+)
+
 func (p roleplayScope) publication(ctx context.Context) (roleplay.Publication, error) {
+	return p.readPublication(ctx, readEpisode)
+}
+
+func (p roleplayScope) readPublication(ctx context.Context, purpose publicationRead) (roleplay.Publication, error) {
 	var publication roleplay.Publication
-	if err := p.fetchPublication(ctx, false, &publication); err != nil {
+	if err := p.fetchPublication(ctx, purpose, &publication); err != nil {
 		return roleplay.Publication{}, err
 	}
 	return publication, p.checkPublication(publication)
@@ -108,7 +120,7 @@ func (p roleplayScope) publication(ctx context.Context) (roleplay.Publication, e
 
 func (p roleplayScope) progress(ctx context.Context) (episodeProgress, error) {
 	var progress episodeProgress
-	if err := p.fetchPublication(ctx, true, &progress); err != nil {
+	if err := p.fetchPublication(ctx, readProgress, &progress); err != nil {
 		return episodeProgress{}, err
 	}
 	if progress.GuessesClosed == nil {
@@ -125,7 +137,7 @@ func (p roleplayScope) checkPublication(publication roleplay.Publication) error 
 	return nil
 }
 
-func (p roleplayScope) fetchPublication(ctx context.Context, progress bool, result any) error {
+func (p roleplayScope) fetchPublication(ctx context.Context, purpose publicationRead, result any) error {
 	token := strings.TrimSpace(os.Getenv("CONTENT_ROLEPLAY_TOKEN"))
 	if token == "" || !roleplay.ValidSlug(p.work) || !roleplay.ValidSlug(p.chapter) ||
 		!config.RoleplayEpisodeEnabled(p.work, p.chapter) {
@@ -134,7 +146,13 @@ func (p roleplayScope) fetchPublication(ctx context.Context, progress bool, resu
 	if reader := content.ForRoute(ctx, content.Roleplay); reader != nil {
 		ctx, cancel := context.WithTimeout(ctx, roleplayContentHTTP.Timeout)
 		defer cancel()
-		body, err := reader.Roleplay(ctx, token, p.work, p.chapter, progress)
+		var body []byte
+		var err error
+		if purpose == readAvailability {
+			body, err = reader.RoleplayForStatus(ctx, token, p.work, p.chapter)
+		} else {
+			body, err = reader.Roleplay(ctx, token, p.work, p.chapter, purpose == readProgress)
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			return roleplay.ErrPublicationUnavailable
 		}
@@ -155,7 +173,7 @@ func (p roleplayScope) fetchPublication(ctx context.Context, progress bool, resu
 	}
 	target := origin.JoinPath("api", "v1", "knowledge", "worlds", p.work, "episodes", p.chapter, "roleplay")
 	query := url.Values{"region": {"cn"}}
-	if progress {
+	if purpose == readProgress {
 		query.Set("readerProgress", "1")
 	}
 	target.RawQuery = query.Encode()
@@ -254,7 +272,15 @@ func (s service) roleplayStatus(c *gin.Context) {
 		}
 	}
 	scope := characterScope(c)
-	publication, err := scope.readerPublication(c.Request.Context(), s.db)
+	ctx := c.Request.Context()
+	previews, requested := c.GetQueryArray("preview")
+	var publication roleplay.Publication
+	var err error
+	if !requested && content.ForRoute(ctx, content.Roleplay) != nil {
+		publication, err = scope.readPublication(ctx, readAvailability)
+	} else {
+		publication, err = scope.readerPublication(ctx, s.db)
+	}
 	if err != nil {
 		roleplayFailure(c, err)
 		return
@@ -263,7 +289,7 @@ func (s service) roleplayStatus(c *gin.Context) {
 	status := gin.H{"episode": publication.Episode, "status": airing, "revision": publication.Revision}
 	// Only an explicit deep link gets a single public opener. Never serialize the
 	// full scene, identity, evidence, internal goals or editorial notes here.
-	if previews, requested := c.GetQueryArray("preview"); requested {
+	if requested {
 		scenes, targeted := c.GetQueryArray("scene")
 		if len(previews) != 1 || previews[0] != "1" || batch || (targeted && (len(scenes) != 1 || !roleplay.ValidSlug(scenes[0]))) {
 			roleplayFailure(c, roleplay.ErrInvalidTurn)

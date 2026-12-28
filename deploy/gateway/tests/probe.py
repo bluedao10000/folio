@@ -11,6 +11,8 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+from status_limit import check_status_limit
+
 http_port, https_port, image_port = map(int, sys.argv[1:4])
 context = ssl.create_default_context(cafile=sys.argv[4])
 site = "www.folio.example"
@@ -139,6 +141,9 @@ with closing(LocalTLS(site, https_port, context=context)) as conn:
     assert status == 200 and headers["cache-control"] == "private, no-store", (status, headers)
     assert time.monotonic() - start > 30
     assert json.loads(body)["state"]["turns"] == [{**payload, "answer": "fixture reply"}]
+
+with closing(LocalTLS(site, https_port, context=context)) as conn:
+    check_status_limit(conn, site)
 
 # A private digest is unresolvable even when its UUID has a signed URL.
 status, _, body = admin("/v1/assets/upload?name=scene.png", "POST", sample, "image/png")

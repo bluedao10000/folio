@@ -53,8 +53,10 @@ deploy/gateway/scripts/deploy.sh native /etc/folio-edge/settings
 | 入口 | 行为 |
 | --- | --- |
 | `www /` | 入口节点 Nginx 共享缓存不带查询参数的公开首页 60 秒。Reader API 将首页卡片写入 HTML，首次打开时 SPA 直接使用这份数据。浏览器每次重新验证 HTML，可通过 `X-Folio-Home-Cache` 核对网关命中 |
-| `www /work/*` | SPA 入口，HTML 须重新验证。浏览器经同源白名单读取 Gin |
+| `www /works`、`www /characters` | Reader API 在 HTML 中附带本次筛选后的目录数据。仅首载时使用，类型、关键词或作品不匹配时通过同源公开 API 重新读取 |
+| `www /work/*` | Reader API 生成公开 HTML。作品、角色和场景页提前请求各自的同源公开详情。分集仍按原有观看与剧透边界加载 |
 | `www /assets/*` | 仅返回存在的文件，带构建 hash 的文件缓存一年，Gzip 压缩文本资源 |
+| `GET /reader-auth/roleplay/:work/:chapter/status` | 每个客户端 IP 独立限流，每秒 10 次，允许突发 30 次。角色查询与预览仍经私网 Reader API 校验，不缓存，不占用登录与会话写入额度 |
 | `www /reader-auth/*`、`/ios-account/*`、`/ios-data/*`、`/api/billing/alipay/notify` | 私网 Reader API 保留 Cookie、App 凭证和支付原始表单。iOS 上线须使用支持独立图片域名的客户端版本 |
 | `img /i/*` | 清单内公开尺寸链接跳转到 R2 自定义域名。业务节点源站转发 Range 和验证器并保留源 Content-Type。Nginx 仅缓存明确公开的完整响应。签名、携带凭据及 Range 请求绕过共享缓存 |
 | `/healthz`、`/readyz` | 检查 Nginx 与各站就绪。站点就绪检查入口 HTML，图片就绪请求业务节点 |
@@ -74,3 +76,19 @@ curl -sSI "https://img.folio.example/i/$PUBLIC_IMAGE_SHA?format=webp&w=600"
 使用 Playwright 运行 390px 浏览器用例时，运行 `npm ci` 并设置 `EDGE_SMOKE_BROWSER=1`，默认使用本机 Chrome。浏览器用例使用隔离监听器，并记录独立图片域名的实际资源请求。
 
 设置 `EDGE_SMOKE_DIRECT=1` 可在隔离环境验证直连 TLS、业务节点来源限制和公开读取白名单。
+
+### 首屏加载与定位
+
+Nginx 在公开 HTML 里通过 SSI 插入本版 `folio-assets.html`。构建时将不超过 32 KiB 且没有外部引用的入口样式随 HTML 发送，以减少首次绘制前的往返。独立的 SPA 入口仍链接可缓存的样式文件。作品和对话样式随路由加载。HTML 变大会增加重复访问的传输量，验收时同时比较冷启动首次绘制和再次访问的 HTML 大小。
+
+判断首字节慢在哪里时，按路径、响应码、首页缓存命中状态分组，比较同一时段客户端首字节与网关日志的中位数和 P95。日志单位为秒，`rt` 是请求总耗时，`uct` 是上游建连耗时，`uht` 是收到上游响应头的耗时，`urt` 是上游响应总耗时。这些时间有重叠，不能相加。命中网关缓存时上游时间可能为 `-`。若命中时网关很快而客户端仍慢，按访问地区与 CDN 节点进一步排查。
+
+H5、Reader API 和 Go 服务可分别发布和回退。新 H5 遇到旧 HTML 时继续从公开 API 获取目录，旧 H5 会忽略新数据。两端都更新后，普通目录直达在浏览器中应有零次 `/api/v1/knowledge/discovery` 请求。国内 Go 服务仅在内嵌内容读取模式下跳过普通状态查询不使用的场景开场白。显式预览与独立 HTTP 内容服务沿用原路径。回退对应版本即可，无数据库迁移。
+
+### 角色状态限流的发布与回退
+
+首页同时核对多位角色的可聊分集时，读者仍应能登录。原来两类请求共用额度，同一 IP 的状态查询达到上限时，登录也可能收到 429。两类请求现在各保留每秒 10 次、突发 30 次的上限。
+
+在隔离环境运行 `deploy/gateway/tests/smoke.sh`。其中 `EDGE-STATUS-01` 使用真实 TLS 网关和 Reader API，业务接口与微信登录由本地 HTTP 夹具替代。它验证状态查询限流后同一连接仍能发起登录、匿名会话读取仍被拒绝，且重复预览可读到新修订。不要在生产环境运行突发请求测试。
+
+H5 发布脚本不会更新网关。单独发布网关时，保留上一版渲染好的 `nginx.conf` 和 `routes.conf`，同时更新两者，通过 `nginx -t` 后再重载。按路径分别观察状态查询、登录与会话写入的 429 比例，以及 Reader API 上游耗时和 5xx 比例。若异常，成对恢复上一版配置，复查后重载，恢复共用限流。无需更新数据库。

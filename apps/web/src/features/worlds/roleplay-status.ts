@@ -105,8 +105,11 @@ export async function workRoleplayLinks(
   const scoped = targetSlugs ? new Set(targetSlugs) : undefined
   const remaining = new Set([...ids.values()].filter(slug => !scoped || scoped.has(slug)))
   const newest = chapters.filter(chapter => roleplaySlug(chapter.slug)).slice(-12).reverse()
-  for (let i = 0; i < newest.length && remaining.size && !signal.aborted; i += 4) {
-    const batch = newest.slice(i, i + 4)
+  // The home dock checks up to six works in parallel. For a single portrait
+  // probe an older episode only if the newer one didn't match.
+  const batchSize = scoped?.size === 1 ? 1 : 4
+  for (let i = 0; i < newest.length && remaining.size && !signal.aborted; i += batchSize) {
+    const batch = newest.slice(i, i + batchSize)
     const previous = links.size
     const requested = [...ids.keys()].filter(id => remaining.has(ids.get(id)!))
     for (let j = 0; j < requested.length && !signal.aborted; j += 100) {

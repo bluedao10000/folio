@@ -4,7 +4,7 @@ import { ResponsiveArtwork } from '../../lib/responsive-artwork'
 import { Layout, SectionHeader } from '../post/design'
 import { Icon } from '../post/icons'
 import type {
-  DiscoverCard,
+  DirectoryCard,
   Directory,
   Portrait,
   discoverDirectory,
@@ -18,7 +18,8 @@ import './discover.css'
 import './home-agent.css'
 
 const stripSizes = '(max-width: 650px) 42vw, (max-width: 920px) 22vw, min(16vw, 200px)'
-const sceneSizes = '(max-width: 650px) 100vw, min(50vw, 632px)'
+const gridSizes = 'auto, (max-width: 650px) calc(50vw - 22px), (max-width: 920px) 23vw, min(16vw, 200px)'
+const sceneSizes = '(min-width: 680px) 200px, 140px'
 
 function DiscoverImage({ reference, sizes, widths = thumbnailWidths, loading = 'lazy', ...imgProps }: {
   reference: string | null | undefined
@@ -32,7 +33,7 @@ function DiscoverImage({ reference, sizes, widths = thumbnailWidths, loading = '
     loading={loading} widths={widths} />
 }
 
-function WorkTile({ work, sizes }: { work: DiscoverCard; sizes?: string }) {
+function WorkTile({ work, sizes = gridSizes }: { work: DirectoryCard; sizes?: string }) {
   return (
     <a className="folio-tile" href={work.href}>
       <div className="folio-cover">
@@ -44,7 +45,7 @@ function WorkTile({ work, sizes }: { work: DiscoverCard; sizes?: string }) {
     </a>
   )
 }
-function PortraitTile({ person, sizes }: { person: Portrait; sizes?: string }) {
+function PortraitTile({ person, sizes = gridSizes }: { person: Portrait; sizes?: string }) {
   return (
     <a className="folio-person" href={person.href}>
       <div className="folio-portrait">

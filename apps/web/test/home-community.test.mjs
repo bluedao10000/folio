@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { createServer as createHTTPServer } from 'node:http'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { createElement } from 'react'
@@ -10,6 +11,52 @@ import { createServer } from 'vite'
 function castHash(name) {
   return 'cast-' + createHash('sha256').update(name).digest('hex').slice(0, 12)
 }
+
+test('six homepage portraits check only the newest matching episode, with bounded fallback traffic', async t => {
+  const vite = await createServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    configFile: false,
+    server: { middlewareMode: true, ws: false, hmr: false, watch: null },
+    optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => vite.close())
+  const { workRoleplayLinks } = await vite.ssrLoadModule('/src/features/worlds/roleplay-status.ts')
+  // Only the remote status service is a fixture. Count requests on the wire.
+  let available = 12
+  let requests = 0
+  let pending = 0
+  let peak = 0
+  const server = createHTTPServer((request, response) => {
+    const episode = Number(/\/episode-(\d+)\/status\?/.exec(request.url)?.[1])
+    requests++
+    peak = Math.max(peak, ++pending)
+    setTimeout(() => {
+      pending--
+      response.end(JSON.stringify({ episode, status: 'aired', revision: 1, characters: episode === available ? ['lead'] : [] }))
+    }, 10)
+  })
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+  const previous = process.env.KNOWLEDGE_API_URL
+  process.env.KNOWLEDGE_API_URL = 'http://127.0.0.1:' + server.address().port
+  t.after(() => {
+    server.close()
+    if (previous === undefined) delete process.env.KNOWLEDGE_API_URL
+    else process.env.KNOWLEDGE_API_URL = previous
+  })
+  const chapters = Array.from({ length: 12 }, (_, i) => ({ slug: 'episode-' + (i + 1), episode: i + 1 }))
+  const lookup = () => Promise.all(Array.from({ length: 6 }, (_, i) => workRoleplayLinks(
+    'series-' + i, chapters, [{ name: '主角', slug: 'lead' }], new AbortController().signal, undefined, ['lead'],
+  )))
+  const latest = await lookup()
+  assert.ok(latest.every(links => links.get('lead')?.episode === 12))
+  t.diagnostic('six latest matches, status requests = ' + requests)
+  assert.equal(requests, 6)
+  available = 1
+  const fallback = await lookup()
+  assert.ok(fallback.every(links => links.get('lead')?.episode === 1))
+  t.diagnostic('peak in-flight requests including fallback = ' + peak)
+  assert.ok(peak <= 6, 'peak in-flight requests: ' + peak)
+})
 
 test('workRoleplayLinks scopes target characters, verifies SHA-256 cast IDs, and falls back to earlier episodes', async t => {
   const vite = await createServer({
@@ -142,6 +189,16 @@ test('works search unifies character queries like 猫猫 across directory and SS
   assert.match(ssrHtml, /href="\/work\/apothecary-diaries-s3-2026\/character\/maomao">猫猫<\/a>/)
   assert.match(ssrHtml, /href="\/work\/apothecary-diaries-s3-2026">药屋少女的呢喃<\/a>/)
   assert.match(ssrHtml, /<nav class="folio-landing-links">/)
+  assert.doesNotMatch(ssrHtml, /星际牛仔|猫猫回到花街，壬氏走进朝堂。/)
+
+  const query = '</script><script>alert(1)</script>'
+  const params = new URLSearchParams({ q: query, unrelated: 'omit-this-parameter' })
+  const response = await landing(new URL('https://example.org/works?' + params))
+  const body = await response.text()
+  assert.ok(!body.includes(query) && !body.includes('omit-this-parameter'))
+  const embedded = JSON.parse(body.match(/id="folio-directory-data"[^>]*>([^<]*)<\/script>/)[1])
+  assert.deepEqual(embedded.search, { kind: 'works', q: query })
+  assert.deepEqual(embedded.page.groups, [])
 })
 
 test('homeFilterState keeps featured tab and search counts aligned and SSR styles isolate nav', async t => {

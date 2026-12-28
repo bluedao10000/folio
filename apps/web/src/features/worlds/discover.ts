@@ -14,16 +14,24 @@ export function discoverySearch(input: Record<string, unknown>) {
   return { q: clean(input.q), work: clean(input.work) }
 }
 type Search = ReturnType<typeof discoverySearch>
+type DirectorySearch = Search & { kind: Directory }
 
-function workCard(w: DiscoveryWork) {
+function directoryCard(w: DiscoveryWork) {
   return {
     title: w.title,
     href: w.href,
     slug: w.slug,
     edition: w.edition_label,
     image: w.hero_asset_key,
-    intro: w.intro,
     chapters: w.chapters.length,
+  }
+}
+export type DirectoryCard = ReturnType<typeof directoryCard>
+
+function workCard(w: DiscoveryWork) {
+  return {
+    ...directoryCard(w),
+    intro: w.intro,
     characters: w.characters.map((c) => c.name),
   }
 }
@@ -127,7 +135,7 @@ export const discoverHome = async () => {
   }
 }
 
-export const discoverDirectory = async ({ data }: { data: Search & { kind: Directory } }) => {
+export const discoverDirectory = async ({ data }: { data: DirectorySearch }) => {
   const { items } = await discoveryCatalog()
   const works = recentEditions(items)
   const query = data.q?.toLocaleLowerCase() ?? ''
@@ -136,7 +144,7 @@ export const discoverDirectory = async ({ data }: { data: Search & { kind: Direc
   const scoped = works.filter((w) => !data.work || w.slug === data.work)
   const groups = scoped
     .map((w) => ({
-      work: workCard(w),
+      work: directoryCard(w),
       portraits:
         data.kind === 'characters'
           ? portraits(w).filter((p) => matches(w.title, p.title, p.subtitle))
@@ -151,10 +159,33 @@ export const discoverDirectory = async ({ data }: { data: Search & { kind: Direc
     )
   return {
     groups,
-    options: works.map((w) => ({
+    options: data.kind === 'works' ? [] : works.map((w) => ({
       slug: w.slug,
       title: w.title,
       edition: w.edition_label,
     })),
   }
+}
+
+export type DirectoryLanding = {
+  search: DirectorySearch
+  page: Awaited<ReturnType<typeof discoverDirectory>>
+}
+
+// main.tsx removes the landing tags after the first router load. Subsequent
+// searches and navigations must get a fresh catalogue.
+export async function loadDirectory(data: DirectorySearch) {
+  const payload = typeof document === 'undefined'
+    ? null
+    : document.getElementById('folio-directory-data')?.textContent
+  if (payload) {
+    try {
+      const { search, page } = JSON.parse(payload) as DirectoryLanding
+      if (search.kind === data.kind && search.q === data.q && search.work === data.work &&
+          Array.isArray(page.groups) && Array.isArray(page.options)) return page
+    } catch {
+      // Older or incomplete documents can still use the public API.
+    }
+  }
+  return discoverDirectory({ data })
 }

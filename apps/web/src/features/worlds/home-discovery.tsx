@@ -13,22 +13,24 @@ export type FeedView = 'all' | 'featured'
 
 type VerifiedCastLink = { href: string; episode: number }
 
-function HomeArt({ reference, width, sizes, high, className, staticPage }: {
+function HomeArt({ reference, width, sizes, high, eager, className, staticPage }: {
   reference?: string | null
   width: number
   sizes: string
   high?: boolean
+  eager?: boolean
   className?: string
   staticPage?: boolean
 }) {
-  const widths = width === 800 ? leadWidths : [240, width, 640]
+  const widths = width === 800 ? leadWidths : width === 240 ? [240] : [240, width, 640]
+  const loading = high || eager ? 'eager' : 'lazy'
   if (!staticPage) return <ResponsiveArtwork alt="" reference={reference} widths={widths} sizes={sizes}
-    fetchPriority={high ? 'high' : undefined} className={className} />
+    loading={loading} fetchPriority={high ? 'high' : undefined} className={className} />
   const src = imageUrl(reference)
   if (!src) return null
   const srcSet = canResizeImage(src) ? widths.map(size => `${imageVariant(src, size)} ${size}w`).join(', ') : undefined
   return <img alt="" className={className} src={imageVariant(src, width)} srcSet={srcSet} sizes={srcSet ? sizes : undefined}
-    decoding="async" loading={high ? 'eager' : 'lazy'} fetchPriority={high ? 'high' : undefined} />
+    decoding="async" loading={loading} fetchPriority={high ? 'high' : undefined} />
 }
 
 function workSlugFromHref(href: string) {
@@ -243,10 +245,11 @@ export function HomeDiscovery({ page, updates, staticPage, searchControl }: {
     showFeatureSection, visibleDockPortraits, matchedCharacterCount, matchedContentCount, totalMatches,
   } = state
 
-  const latestSignature = latestItems.map(item => `${item.work}:${item.chapter}:${item.revision}`).join('|')
+  // Each feed refresh must verify older releases again, even if the newest
+  // revision is unchanged. During an outage the feed stays stable across renders.
   const [verified, setVerified] = useState<{
     page: typeof page
-    signature: string
+    updates: HomeUpdates
     links: Map<string, VerifiedCastLink>
   }>()
 
@@ -254,7 +257,7 @@ export function HomeDiscovery({ page, updates, staticPage, searchControl }: {
     if (staticPage || portraits.length === 0) return
     const controller = new AbortController()
     const latestByWork = new Map<string, LatestUpdate>()
-    for (const item of latestItems) {
+    for (const item of updates.latest ?? []) {
       if (!latestByWork.has(item.work)) latestByWork.set(item.work, item)
     }
 
@@ -297,14 +300,14 @@ export function HomeDiscovery({ page, updates, staticPage, searchControl }: {
         const match = links.get(target.charSlug)
         if (!match) return
         collected.set(target.href, match)
-        setVerified({ page, signature: latestSignature, links: new Map(collected) })
+        setVerified({ page, updates, links: new Map(collected) })
       }),
     )
 
     return () => controller.abort()
-  }, [staticPage, page, portraits, latestItems, latestSignature])
+  }, [staticPage, page, portraits, updates])
 
-  const activeVerified = verified && verified.page === page && verified.signature === latestSignature
+  const activeVerified = verified && verified.page === page && verified.updates === updates
     ? verified.links
     : undefined
 
@@ -347,7 +350,7 @@ export function HomeDiscovery({ page, updates, staticPage, searchControl }: {
                   <span className="folio-char-ring" data-live={verifiedLink ? 'true' : undefined}>
                     <span className="folio-char-ring-inner">
                       {person.image ? (
-                        <HomeArt reference={person.image} width={240} sizes="64px" high staticPage={staticPage} />
+                        <HomeArt reference={person.image} width={240} sizes="64px" eager staticPage={staticPage} />
                       ) : (
                         <span className="folio-char-fallback" aria-hidden="true">{person.title.slice(0, 1)}</span>
                       )}

@@ -3,6 +3,7 @@ import json
 import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from itertools import count
 from urllib.parse import parse_qs, urlsplit
 
 world = {
@@ -41,6 +42,7 @@ discovery = [
 stream_path = "/api/v1/reader/exploration/harbor-frequency/turns/"
 stream_turn = "00000000-0000-4000-8000-000000000001"
 stream_session = "00000000-0000-4000-8000-000000000002"
+status_revision = count(1)
 
 progress_follows = "/api/v1/reader/weekly-follows"
 progress_guess = "/api/v1/reader/roleplay/harbor-frequency/episode-1/guess"
@@ -106,6 +108,13 @@ class Service(BaseHTTPRequestHandler):
             return self.explore_events(match[1], url.query)
         if path == "/api/v1/knowledge/discovery":
             data = {"items": discovery}
+        elif path == "/api/v1/reader/roleplay/harbor-frequency/episode-2/status":
+            query = parse_qs(url.query)
+            data = {"status": "aired", "episode": 2, "revision": next(status_revision)}
+            if query == {"characters": ["pilot,captain"]}:
+                data["characters"] = ["pilot"]
+            if query == {"preview": ["1"], "scene": ["harbor"], "character": ["pilot"]}:
+                data["preview"] = {"id": "harbor", "character": "pilot"}
         elif path == "/api/v1/knowledge/worlds/harbor-frequency/chapters/episode-1":
             data = {
                 "work": world, "chapter": chapter,

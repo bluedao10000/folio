@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { siteOrigin, siteTitle } from '../site'
 import { DirectoryPage } from '../features/worlds/discover-pages'
-import { discoverDirectory, discoverySearch } from '../features/worlds/discover'
+import { loadDirectory, discoverySearch } from '../features/worlds/discover'
 
 export const Route = createFileRoute('/works')({
   validateSearch: discoverySearch,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => discoverDirectory({ data: { ...deps, kind: 'works' } }),
+  loader: ({ deps }) => loadDirectory({ ...deps, kind: 'works' }),
   head: () => ({
     links: [{ rel: 'canonical', href: siteOrigin + '/works' }],
     meta: [

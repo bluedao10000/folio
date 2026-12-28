@@ -79,6 +79,15 @@ func (r *Reader) Roleplay(ctx context.Context, token, work, chapter string, prog
 	return releasedRoleplay(ctx, r.db, work, chapter, r.region, progress)
 }
 
+// RoleplayForStatus reads the same private publication as Roleplay without
+// looking up suggestions for each scene. It must never be served as public JSON.
+func (r *Reader) RoleplayForStatus(ctx context.Context, token, work, chapter string) ([]byte, error) {
+	if r.region != "cn" || !r.authorized(token) {
+		return nil, pgx.ErrNoRows
+	}
+	return regionalRoleplay(ctx, r.db, work, chapter, r.region, false)
+}
+
 // ReleasedRoleplay returns only the current CN projection. Callers must have
 // authenticated either the reader service or the private editor before use.
 func ReleasedRoleplay(ctx context.Context, db *pgxpool.Pool, work, chapter string, progress bool) ([]byte, error) {
@@ -86,11 +95,15 @@ func ReleasedRoleplay(ctx context.Context, db *pgxpool.Pool, work, chapter strin
 }
 
 func releasedRoleplay(ctx context.Context, db *pgxpool.Pool, work, chapter, region string, progress bool) ([]byte, error) {
-	body, err := database.ReadJSON(ctx, db, catalog.RegionalRoleplay, work, chapter, region, progress, heardBindings)
+	body, err := regionalRoleplay(ctx, db, work, chapter, region, progress)
 	if err != nil {
 		return nil, err
 	}
 	return attachRoleplaySceneOpeners(ctx, db, region, progress, body), nil
+}
+
+func regionalRoleplay(ctx context.Context, db *pgxpool.Pool, work, chapter, region string, progress bool) ([]byte, error) {
+	return database.ReadJSON(ctx, db, catalog.RegionalRoleplay, work, chapter, region, progress, heardBindings)
 }
 
 func (r *Reader) Activity(ctx context.Context, token string, keys []byte) ([]byte, error) {

@@ -120,6 +120,7 @@ const state = {
   ep11Characters: ['maomao'],
   ep10Characters: [],
   ep12Fail: false,
+  latestFail: false,
 }
 
 const upstream = createHTTPServer((request, response) => {
@@ -127,6 +128,7 @@ const upstream = createHTTPServer((request, response) => {
   const json = (value, status = 200) => response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify(value))
   if (pathname === '/api/v1/knowledge/discovery') return json({ items: discovery })
   if (pathname === '/api/v1/knowledge/latest-updates') {
+    if (state.latestFail) return json({}, 503)
     return json({
       items: latestBase.map(item => item.work === apothecarySlug ? { ...item, revision: state.ep12Revision } : item),
     })
@@ -441,6 +443,45 @@ try {
     await context.close()
   }
 
+  // Re-renders during a feed outage must not restart successful lookups.
+  // Each later feed refresh must still recheck older episodes, even if the newest revision didn't change.
+  {
+    state.latestFail = true
+    state.ep12Characters = [maomaoCast]
+    const { context, page, writes } = await createSession()
+    const probes = []
+    await page.clock.install()
+    page.on('request', request => {
+      const url = new URL(request.url())
+      if (url.pathname.startsWith('/reader-auth/roleplay/' + apothecarySlug + '/') && url.searchParams.has('characters'))
+        probes.push(url.pathname.split('/').at(-2))
+    })
+    await page.goto(origin + '/', { waitUntil: 'domcontentloaded' })
+    const pill = page.locator('.folio-char-dock a', { hasText: '猫猫' })
+    await pill.getByText('聊第 12 集').waitFor()
+    await page.locator('.folio-home-search input[name="q"]').fill('猫猫')
+    await page.locator('.folio-search-banner').waitFor()
+    assert.deepEqual(probes, ['episode-12'])
+
+    state.latestFail = false
+    state.ep12Characters = []
+    state.ep11Characters = ['maomao']
+    await page.clock.fastForward(61_000)
+    await pill.getByText('聊第 11 集').waitFor()
+    assert.deepEqual(probes, ['episode-12', 'episode-12', 'episode-11'])
+
+    state.ep11Characters = []
+    const lastProbe = page.waitForResponse(response =>
+      new URL(response.url()).pathname === '/reader-auth/roleplay/' + apothecarySlug + '/episode-10/status')
+    await page.clock.fastForward(61_000)
+    await lastProbe
+    await pill.getByText('聊第 11 集').waitFor({ state: 'hidden' })
+    assert.equal(await pill.getAttribute('href'), maomaoHref)
+    assert.deepEqual(probes.slice(3), ['episode-12', 'episode-11', 'episode-10'])
+    assert.equal(writes.length, 0)
+    await context.close()
+  }
+
   // Scenario 4: Unified search ('猫猫'), zero conflict with 编辑精选, exact visible counts, Enter finds Maomao on /works
   {
     state.ep12Characters = [maomaoCast, 'jinshi']
@@ -637,7 +678,7 @@ try {
     }
   }
 
-  console.log('PASS Maomao verified roleplay routing, fallback, unified search, featured tab sync, SSR nav isolation, slow-network handoff, and reload')
+  console.log('PASS Maomao verified roleplay routing, fallback, outage request budget, refresh after withdrawal, unified search, featured tab sync, SSR nav isolation, slow-network handoff, and reload')
 } finally {
   await browser?.close()
   await vite.close()

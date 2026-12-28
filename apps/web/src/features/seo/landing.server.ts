@@ -10,12 +10,13 @@ import {
 } from '@anime/shared/knowledge'
 import { overviewHero, workHook } from '../worlds/work-selection'
 import { readableChapters } from '../worlds/work-chat-data'
-import { imageUrl, imageVariant } from '../../lib/images'
+import { imageUrl, imageVariant, mediaOrigin } from '../../lib/images'
 import { brandMark } from '../../lib/brand'
 import {
   discoverDirectory,
   discoverySearch,
   discoverHome,
+  type DirectoryLanding,
 } from '../worlds/discover'
 import { chapterHead, characterHead, sceneHead, workHead } from './world'
 import { publicDetail } from './public-path'
@@ -77,8 +78,12 @@ function documentPage(
   cards: Card[],
   head?: Head,
   body = '',
-  home?: Awaited<ReturnType<typeof discoverHome>>,
-  showLoading = true,
+  { home, directory, showLoading = true, preload }: {
+    home?: Awaited<ReturnType<typeof discoverHome>>
+    directory?: DirectoryLanding
+    showLoading?: boolean
+    preload?: string
+  } = {},
 ) {
   const graph = head?.meta.find((m) => m['script:ld+json'])?.['script:ld+json']
   const openGraph = head?.meta.flatMap(m => m.property && m.content
@@ -96,18 +101,21 @@ function documentPage(
 <img src="${escape(brandMark)}" width="34" height="34" alt="">${escape(siteName)}</a></header>` : ''
   const content = home ? renderToStaticMarkup(createElement(HomeDiscovery, { page: home, updates: home, staticPage: true })) :
     `<h1>${escape(title)}</h1><p>${escape(description)}</p>${body}`
+  const initial = home ?? directory
   const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="${home ? '#f4f6fa' : '#0b0e1a'}">
+<link rel="preconnect" href="${escape(mediaOrigin)}">
+${preload ? '<link rel="preload" as="fetch" crossorigin href="' + escape(preload) + '">' : ''}
 <title data-landing>${escape(head?.meta.find((m) => m.title)?.title || (path === '/' ? title : siteTitle(title)))}</title>
 <meta data-landing name="description" content="${escape(description || title)}">
 <link data-landing rel="canonical" href="${siteOrigin + path}">
 ${openGraph}
 ${graph ? '<script data-landing type="application/ld+json">' + JSON.stringify(graph).replace(/</g, '\\u003c') + '</script>' : ''}
+<!--# include virtual="/folio-assets.html" -->
 <style>${skeletonStyle}${home ? homeAgentStyle : ''}${home ? weeklyStyle : ''}</style>
 <noscript><style>.folio-loading{display:none}.folio-loading~.folio-landing-content{display:block}</style></noscript>
-<!--# include virtual="/folio-assets.html" -->
-${home ? '<script data-landing id="folio-home-data" type="application/json">' + JSON.stringify(home).replace(/</g, '\\u003c') + '</script>' : ''}
+${initial ? '<script data-landing id="folio-' + (home ? 'home' : 'directory') + '-data" type="application/json">' + JSON.stringify(initial).replace(/</g, '\\u003c') + '</script>' : ''}
 </head><body><div id="app">
 ${showLoading && !home ? skeleton() : ''}${homeMast}
 <main class="wrap folio-landing-content${home ? ' folio-landing-home' : ''}">
@@ -172,17 +180,13 @@ export async function landing(url: URL): Promise<Response> {
         ],
         undefined,
         '',
-        home,
+        { home },
       )
     }
     const kind = path.slice(1)
     if (kind === 'works' || kind === 'characters') {
-      const { groups } = await discoverDirectory({
-        data: {
-          kind,
-          ...discoverySearch(Object.fromEntries(url.searchParams)),
-        },
-      })
+      const search: DirectoryLanding['search'] = { kind, ...discoverySearch(Object.fromEntries(url.searchParams)) }
+      const page = await discoverDirectory({ data: search })
       return documentPage(
         path,
         directoryTitles[kind],
@@ -190,11 +194,14 @@ export async function landing(url: URL): Promise<Response> {
           works: '查找番剧，选一集和角色聊聊，猜猜下一集的走向。',
           characters: '按角色或作品查找角色档案，顺着出场集数重温经典片段。',
         }[kind],
-        groups.flatMap<Card>((g) =>
+        page.groups.flatMap<Card>((g) =>
           kind === 'works'
             ? [...g.portraits, g.work]
             : g.portraits,
         ),
+        undefined,
+        '',
+        { directory: { search, page } },
       )
     }
     if (!publicDetail.test(path)) throw new KnowledgeError(404)
@@ -220,7 +227,7 @@ export async function landing(url: URL): Promise<Response> {
         const result = documentPage(path, context?.title || status?.workTitle || copy.heading, '',
           [], undefined, `<section id="episode-roleplay"><p>${escape(description)}</p>
 ${cover}${earlier}<noscript><p>${escape(copy.javascript)}</p></noscript>
-<p><a href="/work/${escape(work)}">查看作品</a>${retry}${choices}</p></section>`, undefined, false)
+<p><a href="/work/${escape(work)}">查看作品</a>${retry}${choices}</p></section>`, { showLoading: false })
         if (targeted || url.searchParams.has('explore')) result.headers.set('X-Robots-Tag', 'noindex')
         return result
       }
@@ -248,6 +255,7 @@ ${cover}${earlier}<noscript><p>${escape(copy.javascript)}</p></noscript>
         [p.work, ...p.appearances, ...p.scene_previews],
         characterHead(p),
         roleplay,
+        { preload: `/api/v1/knowledge/worlds/${work}/characters/${content}` },
       )
     }
     if (child === 'scene') {
@@ -262,10 +270,13 @@ ${cover}${earlier}<noscript><p>${escape(copy.javascript)}</p></noscript>
           ...people(p.scene_cast),
         ],
         sceneHead(p),
+        '',
+        { preload: `/api/v1/knowledge/worlds/${work}/scenes/${content}` },
       )
     }
     const p = await getWorld(work)
-    return documentPage(path, p.work.title, workHook(p), [], workHead(p), publicWorkBody(p))
+    return documentPage(path, p.work.title, workHook(p), [], workHead(p), publicWorkBody(p),
+      { preload: `/api/v1/knowledge/worlds/${work}` })
   } catch (error) {
     return landingError(url, path, error instanceof KnowledgeError && error.status === 404)
   }
