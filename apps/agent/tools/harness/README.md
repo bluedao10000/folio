@@ -14,7 +14,9 @@ sudo journalctl -u 'folio-harness-eval@*.service' -n 30 --no-pager
 
 任务按需手动启动一次，不会自动定时执行。单次执行沿用原有时间上限，`propose_compose` 上限 30 秒，`staging_eval` 外层 480 秒且内部超时 450 秒，总时长低于主机 540 秒上限。任务先从训练集生成首轮种子候选，`.candidate` 仅作首轮临时文件并在结束后删除，最终候选保存在单个 artifact 的 `candidateConfig` 中。
 
-角色对话默认使用 v2 套件（`propose-compose-role-dialogue-v2-manifest.json` 与 `role-dialogue-v2.json`，8 条训练加 4 条独立留出，含真多轮与有效前情），角色盲评另发一次模型请求，评估声线、情绪、共情、人设一致性与鲜活度（`liveliness`）五维。需要对比时可通过 `--role-suite v1` 或 `FOLIO_HARNESS_ROLE_SUITE_VERSION=v1` 切回 v1。剧情问答仍使用原文件（`propose-compose-story-qa-manifest.json` 与 `story-qa.json`），只看证据（`evidence`）与引用安全（`citationSafety`）。
+角色对话默认使用 v2 套件（`propose-compose-role-dialogue-v2-manifest.json` 与 `role-dialogue-v2.json`，8 条训练加 4 条独立留出，含真多轮与有效前情），角色盲评另发一次模型请求，评估声线、情绪、共情、人设一致性与鲜活度（`liveliness`）五维。需要对比时可通过 `--role-suite v1` 或 `FOLIO_HARNESS_ROLE_SUITE_VERSION=v1` 切回 v1。
+
+剧情问答默认使用 [v2 套件](../../evals/harness/README.md#剧情问答-v2)。部署时将 `propose-compose-story-qa-v2-manifest.json`、`story-qa-v2.json` 和新编译的评测程序一起放入发布目录，使用 `run-once.py story-qa --check` 预检。10 条训练和 10 条独立留出都检查事实依据与段落引用。每次生成回答后至多追加一次盲评，同一次运行中完全相同的盲评输入复用结果。首轮通过并跑完留出最多请求 80 次，第三轮通过并跑完留出最多请求 120 次。两种情况均受原有 450 秒总预算限制，超时会阻止放量。
 
 轮数通过 `FOLIO_HARNESS_EVOLUTION_ROUNDS` 控制，可选 0 到 3。设为 0 时走旧单轮流程，不写入演进字段，角色 v1 即使全局设了 1 到 3 也会强制用 0。设为 1 时只跑首轮，不做后续改写。设为 3 时含首轮在内最多跑 3 轮，角色 v2 与剧情问答默认用 3。
 
@@ -25,6 +27,14 @@ sudo journalctl -u 'folio-harness-eval@*.service' -n 30 --no-pager
 非 `passed` 的停止结果都会把 `qualityGate.status` 置为 `FAIL` 并写明原因。失败记录不生成提示词 `.suffix`，但仍同步到 Ops，不会自动重跑，也不动已有模型配置、灰度与回滚。只有完成末轮留出、通过质量和 staging 双门、`evolutionPassed` 为真且 `stopReason` 为 `passed` 才会生成 `.suffix`，由 Go `VerifyArtifact` 与 `render` 最终把关，旧非演进记录保持兼容。若产物与本次轮数对应的演进字段不一致，脚本直接报错退出并阻止同步。
 
 任务执行成功表示完成评测并同步。是否放量以 Ops 记录为准。新记录必须通过质量和 staging 两道门，候选优于基线、留出集无退步，且当前处于基线，才会按会话自动开启 5%。已有灰度不会被新记录替换。重复导入同一 run 不会再次放量。扩大比例和主动回滚通过 Ops 操作。
+
+## 角色 v2 独立留出门禁与升级
+
+同一次评测任务内，对同一用例、相同前情、问题及完整回复（含情绪与动作）复用同一次成功盲评。基线和候选仍分别生成回复。不同用例和不同任务不共享裁判分数。单轮和演进模式都要求留出共情均值严格提升，训练或合并分数提高不能抵消留出共情打平。旧报告可查，缺少 `independentRoleHoldout` 或完整逐例证据的角色 v2 报告不能生成后缀或重新放量。
+
+升级前先把旧 v2 活动指针回滚到基线，核对 Ops 中 `activeCandidateId=baseline`、`activeRunId=null`、`canaryPercent=0`。若回滚从 B 恢复了缺少新证据的旧 A，继续回滚到基线并再次核对。升级后重新跑角色 v2 评测，通过新门禁后再灰度。
+
+若升级或回滚后指针仍指向旧报告，控制器刷新时读者端使用基线。控制器不会修改 Ops 指针，面板会提示当前评测缺少独立留出证据。此时面板比例不代表实际流量，旧指针也会阻止自动启动新灰度。
 
 ## 核实上线和回退
 

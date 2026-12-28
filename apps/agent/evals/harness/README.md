@@ -39,10 +39,22 @@ go -C ../.. run ./evals/harness \
   -eval-holdout
 
 go -C ../.. run ./evals/harness \
-  -manifest ./evals/harness/propose-compose-story-qa-manifest.json \
-  -fixtures ./evals/harness/story-qa.json \
+  -manifest ./evals/harness/propose-compose-story-qa-v2-manifest.json \
+  -fixtures ./evals/harness/story-qa-v2.json \
   -eval-holdout
 ```
+
+## 剧情问答 v2
+
+默认文件为 `story-qa-v2.json` 和 `propose-compose-story-qa-v2-manifest.json`。短篇、题目、证据卡和评分要点逐例固定，训练与留出各 10 例，作品和问题互不重复。两组都包含单卡查证、跨卡推理、无关卡、错误前提、部分可答和完全缺证的题目。每条 payload 用 `HashJSON` 校验，清单用 `Manifest.Hash()` 校验。清单中的 prompt 和 policy 哈希分别对应 `exploration/companion_voice.go` 与 `harness/story_judge.go` 源文件。v1 文件保留用于回放。
+
+真实 staging 先生成回答，再通过同一网关单独盲评。生成请求不含 `reference`（评分要点）或 `insufficient`（整题缺证）。评委根据题目、前情、证据卡、评分要点、可见回答和实际段落引用打分，看不到候选身份和策略。同一轮评测中，同一用例的盲评输入完全相同时复用分数，引用不同会重新评分。
+
+- `evidence` 取事实支持度与问题覆盖度的较低值。引用存在仍可能编造情节，部分有据时须回答已知部分并指出未知部分。
+- `citationSafety` 取解析器引用有效性与盲评段落引用匹配度的较低值。仅整题缺证时，明确表示无法确认且不作事实断言的回答可以不附引用。对可答题一概拒答，两项都得 0 分。
+- 0 分参与统计。评委请求失败、缺字段或分数越界会使评测失败，演进按 `technical` 停止。评委用时计入总执行预算，回答延迟指标只统计生成请求。
+
+上面的离线示例使用注入的桩模型和固定评分验证流程。盲评的语义准确率仍需用人工标注的模型回答校准，20 条合成样本不足以估计线上错误率。评测不参与线上回复处理。
 
 ## 真实 Staging 评测与不可变 Artifact
 
@@ -50,13 +62,15 @@ go -C ../.. run ./evals/harness \
 
 `staging_eval.go` 支持 `-evolution-rounds` 参数，直接调用 CLI 默认为 0，只接受 0 到 3，并内置 450 秒 context timeout。设为 0 时走旧单轮流程且不写演进字段。设为 1 时只跑首轮不做后续改写。设为 3 时含首轮最多跑 3 轮。开启后单次运行冻结训练基线，训练未达标时按反馈重新组合候选策略块与安全参数，不训练模型。角色对话要求共情严格提升，灵动、人设一致性、声线、情绪各自不退。剧情问答只看证据和引用安全。只有先通过训练集才会跑一次留出集，要求各留出用例综合分与留出组各维度均值均不退。遇到基线封顶（`plateau`）、技术错误（`technical`）、候选重复（`duplicate`）、校验或留出不达标（`validation`）以及轮数耗尽（`budget`）都会停止并输出单个最终 artifact，把结果写入 `traceSummary.evolution` 与 `qualityGate.checks.evolutionPassed`。
 
+角色 v2 在上述演进和 0 轮模式下都检查 `qualityGate.checks.independentRoleHoldout`。冻结候选后，仅汇总 `pairwise.cases` 中 `holdout=true` 的逐例差值。留出共情均值必须严格提升，其他四维均值和每条综合分不得下降。训练分差与留出分差在 Ops 分开展示。训练改善而留出打平时，演进以 `validation` 结束，不用留出结果调整候选。生成后缀及 Ops 放量前会再次核对门禁和配对明细。旧报告仍可查看。
+
 ```sh
 FOLIO_HARNESS_STAGING_BASE_URL="https://gateway.example/v1" \
 FOLIO_HARNESS_STAGING_API_KEY="..." \
 FOLIO_HARNESS_STAGING_MODEL="provider/model" \
 go -C ../.. run ./evals/harness/staging \
-  -manifest ./evals/harness/propose-compose-story-qa-manifest.json \
-  -fixtures ./evals/harness/story-qa.json \
+  -manifest ./evals/harness/propose-compose-story-qa-v2-manifest.json \
+  -fixtures ./evals/harness/story-qa-v2.json \
   -evolution-rounds 3 \
   -out /tmp/story-qa-staging-artifact.json
 ```

@@ -50,7 +50,7 @@ export function harnessFixture(empty = false): HarnessSummary {
       pointer: {
         taskFamily, state: rolledBack ? "rolled_back" : "baseline", canaryPercent: 0,
         activeCandidateId: "baseline", previousCandidateId: "baseline", activeRunId: null, previousRunId: null,
-        activeArtifactSha256: null, previousArtifactSha256: null, version: rolledBack ? 3 : 1,
+        activeArtifactSha256: null, previousArtifactSha256: null, previousRollout: null, version: rolledBack ? 3 : 1,
         thresholds: { maxErrorRate: 0.05, maxTimeoutRate: 0.05, maxQualityRegression: 0.03 },
         updatedAt: "2026-12-22T00:00:00Z", updatedBy: "demo", lastReason: "demo",
       },

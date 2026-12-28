@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { roleHoldoutBlock } from "./evolution";
 import { inTransaction, pool, requireDatabase } from "../db/postgres";
 import { OpsError, parseOps } from "../db/validation";
 import {
@@ -7,12 +8,14 @@ import {
   planPromote,
   planRollback,
   type AutoRollbackEvaluation,
+  type PlannedPointerUpdate,
   type ReleasePointer,
 } from "./release";
 import {
   autoRollbackRequestSchema,
   harnessTaskFamilies,
   parseAndVerifyArtifact,
+  previousRolloutSchema,
   promoteRequestSchema,
   releaseThresholdsSchema,
   rollbackRequestSchema,
@@ -74,6 +77,7 @@ export interface HarnessFamilySummary {
   totalRuns: number;
   passedRuns: number;
   latestRun: StoredEvalRun | null;
+  activeHoldoutBlock?: string;
   pointer: ReleasePointer;
   recentAudit: ReleaseAuditEntry[];
 }
@@ -135,6 +139,7 @@ function mapPointerRow(row: Record<string, unknown>): ReleasePointer {
     previousCandidateId: String(row.previous_candidate_id),
     previousRunId: row.previous_run_id ? String(row.previous_run_id) : null,
     previousArtifactSha256: row.previous_artifact_sha256 ? String(row.previous_artifact_sha256) : null,
+    previousRollout: previousRolloutSchema.safeParse(row.previous_rollout).data ?? null,
     thresholds: parseThresholds(row.thresholds),
     version: Number(row.version),
     updatedAt: asIso(row.updated_at),
@@ -393,14 +398,23 @@ export async function getSummary(): Promise<HarnessSummary> {
       previousCandidateId: "baseline",
       previousRunId: null,
       previousArtifactSha256: null,
+      previousRollout: null,
       thresholds: { ...DEFAULT_RELEASE_THRESHOLDS },
       version: 1,
       updatedAt: new Date(0).toISOString(),
       updatedBy: "system",
       lastReason: "initial baseline pointer",
     };
+    // A rollback can restore an old run outside the most recent 40.
+    // The controller validates this exact run when refreshing the reader.
+    let activeHoldoutBlock: string | undefined;
+    if (family === "role-dialogue" && pointer.activeRunId && pointer.canaryPercent > 0) {
+      const active = familyRuns.find((r) => r.runId === pointer.activeRunId) ?? await getRun(pointer.activeRunId);
+      if (active) activeHoldoutBlock = roleHoldoutBlock(active);
+    }
     families[family] = {
       taskFamily: family,
+      activeHoldoutBlock,
       totalRuns: stat.total,
       passedRuns: stat.passed,
       latestRun: familyRuns[0] ?? null,
@@ -414,6 +428,47 @@ export async function getSummary(): Promise<HarnessSummary> {
     recentRuns: runs,
     recentAudit: status.audit.slice(0, 20),
   };
+}
+
+// All pointer changes must persist both halves of the rollout under the same row lock.
+async function savePointer(
+  db: PoolClient, taskFamily: HarnessTaskFamily, planned: PlannedPointerUpdate, actor: string, reason: string,
+): Promise<ReleasePointer> {
+  const { rows } = await db.query(
+    `UPDATE harness.release_pointers
+     SET state = $2,
+         canary_percent = $3,
+         active_candidate_id = $4,
+         active_run_id = $5,
+         active_artifact_sha256 = $6,
+         previous_candidate_id = $7,
+         previous_run_id = $8,
+         previous_artifact_sha256 = $9,
+         previous_rollout = $10::jsonb,
+         thresholds = $11::jsonb,
+         version = version + 1,
+         updated_at = now(),
+         updated_by = $12,
+         last_reason = $13
+     WHERE task_family = $1
+     RETURNING *`,
+    [
+      taskFamily,
+      planned.state,
+      planned.canaryPercent,
+      planned.activeCandidateId,
+      planned.activeRunId,
+      planned.activeArtifactSha256,
+      planned.previousCandidateId,
+      planned.previousRunId,
+      planned.previousArtifactSha256,
+      planned.previousRollout,
+      planned.thresholds,
+      actor,
+      reason,
+    ],
+  );
+  return mapPointerRow(rows[0] as Record<string, unknown>);
 }
 
 export async function promoteRelease(
@@ -435,39 +490,7 @@ export async function promoteRelease(
     const run = mapRunRow(runRes.rows[0] as Record<string, unknown>);
     const planned = planPromote(pointer, run, input);
 
-    const updated = await db.query(
-      `UPDATE harness.release_pointers
-       SET state = $2,
-           canary_percent = $3,
-           active_candidate_id = $4,
-           active_run_id = $5,
-           active_artifact_sha256 = $6,
-           previous_candidate_id = $7,
-           previous_run_id = $8,
-           previous_artifact_sha256 = $9,
-           thresholds = $10::jsonb,
-           version = version + 1,
-           updated_at = now(),
-           updated_by = $11,
-           last_reason = $12
-       WHERE task_family = $1
-       RETURNING *`,
-      [
-        input.taskFamily,
-        planned.state,
-        planned.canaryPercent,
-        planned.activeCandidateId,
-        planned.activeRunId,
-        planned.activeArtifactSha256,
-        planned.previousCandidateId,
-        planned.previousRunId,
-        planned.previousArtifactSha256,
-        JSON.stringify(planned.thresholds),
-        safeActor,
-        input.reason,
-      ],
-    );
-    const nextPointer = mapPointerRow(updated.rows[0] as Record<string, unknown>);
+    const nextPointer = await savePointer(db, input.taskFamily, planned, safeActor, input.reason);
     const audit = await appendAudit(db, {
       taskFamily: input.taskFamily,
       action: "promote",
@@ -503,37 +526,7 @@ export async function rollbackRelease(
       throw new OpsError(409, "灰度指针版本已变化，请刷新后重试");
     }
     const planned = planRollback(pointer);
-    const updated = await db.query(
-      `UPDATE harness.release_pointers
-       SET state = $2,
-           canary_percent = $3,
-           active_candidate_id = $4,
-           active_run_id = $5,
-           active_artifact_sha256 = $6,
-           previous_candidate_id = $7,
-           previous_run_id = $8,
-           previous_artifact_sha256 = $9,
-           version = version + 1,
-           updated_at = now(),
-           updated_by = $10,
-           last_reason = $11
-       WHERE task_family = $1
-       RETURNING *`,
-      [
-        input.taskFamily,
-        planned.state,
-        planned.canaryPercent,
-        planned.activeCandidateId,
-        planned.activeRunId,
-        planned.activeArtifactSha256,
-        planned.previousCandidateId,
-        planned.previousRunId,
-        planned.previousArtifactSha256,
-        safeActor,
-        input.reason,
-      ],
-    );
-    const nextPointer = mapPointerRow(updated.rows[0] as Record<string, unknown>);
+    const nextPointer = await savePointer(db, input.taskFamily, planned, safeActor, input.reason);
     const audit = await appendAudit(db, {
       taskFamily: input.taskFamily,
       action: "rollback",
@@ -559,7 +552,6 @@ export async function rollbackRelease(
 export async function autoRollbackRelease(
   raw: unknown,
   actor = "auto-rollback",
-  expectedVersion?: number,
 ): Promise<{
   rolledBack: boolean;
   evaluation: AutoRollbackEvaluation;
@@ -572,7 +564,7 @@ export async function autoRollbackRelease(
   return inTransaction(async (db) => {
     const pointer = await lockPointer(db, input.taskFamily);
     // Observations collected before a concurrent operator change are stale.
-    if (expectedVersion !== undefined && pointer.version !== expectedVersion) {
+    if (pointer.version !== input.expectedVersion) {
       throw new OpsError(409, "灰度指针已变化，丢弃旧版本观测");
     }
     const evaluation = evaluateAutoRollback(pointer, input);
@@ -581,37 +573,7 @@ export async function autoRollbackRelease(
     }
     const planned = planRollback(pointer);
     const reason = [input.reason, evaluation.reasons.join("; ")].filter(Boolean).join(" | ");
-    const updated = await db.query(
-      `UPDATE harness.release_pointers
-       SET state = $2,
-           canary_percent = $3,
-           active_candidate_id = $4,
-           active_run_id = $5,
-           active_artifact_sha256 = $6,
-           previous_candidate_id = $7,
-           previous_run_id = $8,
-           previous_artifact_sha256 = $9,
-           version = version + 1,
-           updated_at = now(),
-           updated_by = $10,
-           last_reason = $11
-       WHERE task_family = $1
-       RETURNING *`,
-      [
-        input.taskFamily,
-        planned.state,
-        planned.canaryPercent,
-        planned.activeCandidateId,
-        planned.activeRunId,
-        planned.activeArtifactSha256,
-        planned.previousCandidateId,
-        planned.previousRunId,
-        planned.previousArtifactSha256,
-        safeActor,
-        reason,
-      ],
-    );
-    const nextPointer = mapPointerRow(updated.rows[0] as Record<string, unknown>);
+    const nextPointer = await savePointer(db, input.taskFamily, planned, safeActor, reason);
     const audit = await appendAudit(db, {
       taskFamily: input.taskFamily,
       action: "auto_rollback",

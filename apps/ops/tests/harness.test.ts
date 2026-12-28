@@ -11,6 +11,7 @@ import { authorize, editorEmailHeader } from "../src/server/access";
 import {
   STOP_REASON_LABELS,
   aggregateHoldoutDeltas,
+  aggregateTrainingDeltas,
   canPromoteArtifact,
   computeArtifactSha256,
   evaluateAutoRollback,
@@ -357,13 +358,14 @@ test("Release canary enforces qualityGate+staging PASS, tracks previous pointer,
 
   const { autoRollbackRelease } = await import("../src/server/harness");
   await assert.rejects(autoRollbackRelease({
-    taskFamily: "role-dialogue", errorRate: 1, timeoutRate: 1, sampleSize: 1,
-  }, "watch", p1.version), /旧版本观测/);
+    taskFamily: "role-dialogue", expectedVersion: p1.version, errorRate: 1, timeoutRate: 1, sampleSize: 1,
+  }, "watch"), /旧版本观测/);
 
   // Healthy telemetry does NOT trigger auto-rollback.
   const healthyRes = await autoRollbackRoute.POST(
     jsonReq("http://localhost/api/harness/release/auto-rollback", {
       taskFamily: "role-dialogue",
+      expectedVersion: p2.version,
       errorRate: 0.01,
       timeoutRate: 0.01,
       baselineComposite: 0.85,
@@ -385,30 +387,41 @@ test("Release canary enforces qualityGate+staging PASS, tracks previous pointer,
   assert.match(regEval.reasons[0], /qualityRegression/);
 
   // Breached errorRate + timeoutRate triggers automatic rollback to previous pointer (cand-pass-1).
-  const autoRes = await autoRollbackRoute.POST(
-    jsonReq("http://localhost/api/harness/release/auto-rollback", {
-      taskFamily: "role-dialogue",
-      errorRate: 0.12,
-      timeoutRate: 0.08,
-      baselineComposite: 0.90,
-      candidateComposite: 0.82,
-      sampleSize: 100,
-      reason: "canary monitor alert",
-    }),
+  const alert = {
+    taskFamily: "role-dialogue",
+    expectedVersion: p2.version,
+    errorRate: 0.12,
+    timeoutRate: 0.08,
+    baselineComposite: 0.90,
+    candidateComposite: 0.82,
+    sampleSize: 100,
+    reason: "canary monitor alert",
+  };
+  const report = (body: unknown) => autoRollbackRoute.POST(
+    jsonReq("http://localhost/api/harness/release/auto-rollback", body),
   );
+  assert.equal((await report({ ...alert, expectedVersion: undefined })).status, 400);
+  const autoRes = await report(alert);
   assert.equal(autoRes.status, 200);
   const autoPayload = await autoRes.json();
   assert.equal(autoPayload.rolledBack, true);
-  assert.equal(autoPayload.pointer.state, "rolled_back");
+  assert.equal(autoPayload.pointer.state, "canary");
+  assert.equal(autoPayload.pointer.canaryPercent, 10);
+  assert.equal(autoPayload.pointer.activeArtifactSha256, passRun1.artifactSha256);
+  assert.equal(autoPayload.audit.toCanaryPercent, 10);
+  assert.equal(autoPayload.audit.toState, "canary");
   assert.equal(autoPayload.pointer.activeCandidateId, "cand-pass-1");
   assert.equal(autoPayload.pointer.activeRunId, "srun-pass-1");
   assert.equal(autoPayload.audit.action, "auto_rollback");
+  // Replaying B's alert must never roll back the restored A.
+  assert.equal((await report(alert)).status, 409);
 
   // Manual rollback returns to baseline.
   const manualRes = await rollbackRoute.POST(
     jsonReq("http://localhost/api/harness/release/rollback", {
       taskFamily: "role-dialogue",
       reason: "manual rollback to baseline",
+      expectedVersion: autoPayload.pointer.version,
     }),
   );
   assert.equal(manualRes.status, 200);
@@ -426,6 +439,119 @@ test("Release canary enforces qualityGate+staging PASS, tracks previous pointer,
 
   const remainingRuns = await db.pool.query("SELECT count(*)::int AS c FROM harness.eval_runs");
   assert.equal(remainingRuns.rows[0].c, 5);
+});
+
+async function switchCanary(previousPercent = 10) {
+  const { importArtifact, promoteRelease } = await import("../src/server/harness");
+  const taskFamily = "role-dialogue";
+  const previous = buildArtifact({ runId: "srun-a", selectedCandidateId: "cand-a" });
+  const next = buildArtifact({ runId: "srun-b", selectedCandidateId: "cand-b" });
+  await importArtifact(previous);
+  await importArtifact(next);
+  const thresholds = { maxErrorRate: 0.02, maxTimeoutRate: 0.03, maxQualityRegression: 0.04 };
+  const { pointer: first } = await promoteRelease({
+    taskFamily, runId: previous.runId, canaryPercent: previousPercent, thresholds, reason: "A",
+  });
+  await promoteRelease({
+    taskFamily, runId: next.runId, canaryPercent: 25, reason: "B",
+    thresholds: { ...thresholds, maxErrorRate: 0.4 },
+  });
+  const { pointer: second } = await promoteRelease({
+    taskFamily, runId: next.runId, canaryPercent: 50, reason: "expand B",
+  });
+  return { first, second, taskFamily };
+}
+
+test("automatic rollback restores the prior traffic and thresholds, then rolls back again on fresh failures", async () => {
+  const { first, second, taskFamily } = await switchCanary();
+  const { autoRollbackRelease } = await import("../src/server/harness");
+  const breach = { taskFamily, expectedVersion: second.version, errorRate: 1, timeoutRate: 0, sampleSize: 100 };
+  const back = await autoRollbackRelease(breach, "watch");
+  assert.equal(back.rolledBack, true);
+  assert.equal(back.pointer.activeRunId, first.activeRunId);
+  assert.equal(back.pointer.state, "canary");
+  assert.equal(back.pointer.canaryPercent, 10);
+  assert.deepEqual(back.pointer.thresholds, first.thresholds);
+  assert.equal(back.pointer.previousCandidateId, "baseline");
+  assert.equal(back.audit?.fromCanaryPercent, 50);
+  assert.equal(back.audit?.toCanaryPercent, 10);
+  await assert.rejects(autoRollbackRelease(breach, "watch"), /旧版本观测/);
+  const fallback = await autoRollbackRelease({ ...breach, expectedVersion: back.pointer.version, errorRate: 0.03 }, "watch");
+  assert.equal(fallback.rolledBack, true);
+  assert.equal(fallback.pointer.canaryPercent, 0);
+  assert.equal(fallback.pointer.activeCandidateId, "baseline");
+  assert.equal(fallback.pointer.activeRunId, null);
+  assert.equal(fallback.pointer.activeArtifactSha256, null);
+  assert.equal(fallback.audit?.fromCanaryPercent, 10);
+  assert.equal(fallback.audit?.toCanaryPercent, 0);
+  assert.equal((await autoRollbackRelease({ ...breach, expectedVersion: fallback.pointer.version })).rolledBack, false);
+});
+
+for (const percent of [10, 100]) {
+  test(`manual rollback restores a monitored ${percent}% rollout after resizing the replacement`, async () => {
+    const { first, second, taskFamily } = await switchCanary(percent);
+    const { rollbackRelease, autoRollbackRelease } = await import("../src/server/harness");
+    await assert.rejects(rollbackRelease({ taskFamily, expectedVersion: first.version, reason: "stale" }), /版本已变化/);
+    const { pointer, audit } = await rollbackRelease({ taskFamily, expectedVersion: second.version, reason: "restore A" });
+    assert.equal(pointer.state, first.state);
+    assert.equal(pointer.canaryPercent, percent);
+    assert.equal(pointer.activeRunId, first.activeRunId);
+    assert.deepEqual(pointer.thresholds, first.thresholds);
+    assert.equal(audit.action, "rollback");
+    assert.equal(audit.toCanaryPercent, percent);
+    const fallback = await autoRollbackRelease({ taskFamily, expectedVersion: pointer.version, errorRate: 1, timeoutRate: 1, sampleSize: 100 });
+    assert.equal(fallback.rolledBack, true);
+    assert.equal(fallback.pointer.activeCandidateId, "baseline");
+  });
+}
+
+test("a pre-upgrade candidate has no trustworthy previous traffic, so rollback goes to baseline", async () => {
+  const { taskFamily } = await switchCanary();
+  const { rollbackRelease } = await import("../src/server/harness");
+  await db.pool.query("UPDATE harness.release_pointers SET previous_rollout = NULL WHERE task_family = $1", [taskFamily]);
+  const { pointer, audit } = await rollbackRelease({ taskFamily, reason: "missing previous rollout" });
+  assert.equal(pointer.activeCandidateId, "baseline");
+  assert.equal(pointer.canaryPercent, 0);
+  assert.equal(pointer.activeRunId, null);
+  assert.equal(pointer.activeArtifactSha256, null);
+  assert.equal(audit.toCandidateId, "baseline");
+});
+
+test("a mismatched run or inconsistent percentage cannot restore a previous candidate", async () => {
+  const { autoRollbackRelease } = await import("../src/server/harness");
+  for (const patch of [{ runId: "srun-other" }, { canaryPercent: 100 }, { thresholds: {} }]) {
+    const { taskFamily, second } = await switchCanary();
+    await db.pool.query(
+      "UPDATE harness.release_pointers SET previous_rollout = previous_rollout || $1::jsonb WHERE task_family = $2",
+      [patch, taskFamily],
+    );
+    const { pointer } = await autoRollbackRelease({ taskFamily, expectedVersion: second.version, errorRate: 1, timeoutRate: 1, sampleSize: 100 });
+    assert.equal(pointer.activeCandidateId, "baseline");
+    assert.equal(pointer.canaryPercent, 0);
+    assert.equal(pointer.previousRollout, null);
+  }
+});
+
+test("migration retires legacy unmonitored rollbacks once and preserves active canaries", async () => {
+  const { taskFamily, second } = await switchCanary();
+  const { getReleaseStatus } = await import("../src/server/harness");
+  await db.migrate();
+  assert.deepEqual((await getReleaseStatus("role-dialogue")).pointers[0], second);
+  await db.pool.query(
+    "UPDATE harness.release_pointers SET state = 'rolled_back', canary_percent = 100 WHERE task_family = $1", [taskFamily],
+  );
+  await db.migrate();
+  await db.migrate();
+  const { pointers: [pointer], audit } = await getReleaseStatus("role-dialogue");
+  assert.equal(pointer.version, second.version + 1);
+  assert.equal(pointer.activeCandidateId, "baseline");
+  assert.equal(pointer.canaryPercent, 0);
+  assert.equal(pointer.previousCandidateId, "baseline");
+  assert.equal(pointer.previousRollout, null);
+  assert.equal(audit.filter(a => a.action === "auto_rollback").length, 1);
+  assert.equal(audit[0].runId, second.activeRunId);
+  assert.equal(audit[0].fromCanaryPercent, 100);
+  assert.equal(audit[0].toCanaryPercent, 0);
 });
 
 function buildEvolutionArtifact(
@@ -506,6 +632,7 @@ function buildEvolutionArtifact(
     evolutionPassed: true,
     ...(isRole
       ? {
+          independentRoleHoldout: true,
           empathyStrictImprovement: true,
           empathyNoRegression: true,
           livelinessNoRegression: true,
@@ -522,6 +649,7 @@ function buildEvolutionArtifact(
   const evolution = overrides.evolution ?? defaultEvo;
   return buildArtifact({
     taskFamily: family,
+    fixtureSetId: isRole ? "role-dialogue-v2" : "story-qa-v1",
     runId: overrides.runId ?? `srun-evo-${family}-001`,
     selectedCandidateId: selectedId,
     baselineCandidateId: baselineId,
@@ -572,6 +700,12 @@ function buildEvolutionArtifact(
       casesImproved: 12,
       casesRegressed: 0,
       casesTied: 0,
+      cases: Array.from({ length: 12 }, (_, i) => ({
+        fixtureId: `case-${i}`, holdout: i >= 8, winner: "candidate" as const,
+        baselineComposite: baseComp, candidateComposite: candComp, compositeDelta: compDelta,
+        metricDelta: { ...deltaMetrics },
+        baselineTtftMs: 120, candidateTtftMs: 100, baselineTotalMs: 400, candidateTotalMs: 360,
+      })),
     },
     metrics: overrides.metrics ?? {
       baseline: baseMetrics,
@@ -939,6 +1073,67 @@ test("Evolution import allows training failures (holdoutTotal=0) while manual & 
   }
 });
 
+test("Role v2 preserves historical PASS reports but rechecks independent evidence before promotion", async () => {
+  const runsRoute = await import("../app/api/harness/runs/route");
+  const promoteRoute = await import("../app/api/harness/release/promote/route");
+  const mutations: Record<string, (a: EvalArtifact) => void> = {
+    legacy: (a) => { delete a.qualityGate.checks.independentRoleHoldout; },
+    missing: (a) => { delete a.pairwise.cases; },
+    duplicate: (a) => { a.pairwise.cases![8].fixtureId = a.pairwise.cases![0].fixtureId; },
+    incomplete: (a) => { delete a.pairwise.cases![8].metricDelta!.voice; },
+    regression: (a) => { a.pairwise.cases![8].metricDelta!.emotion = -0.01; },
+    flat: (a) => {
+      for (const c of a.pairwise.cases!) if (c.holdout) c.metricDelta!.empathy = 0;
+    },
+    tie: (a) => {
+      [0.1, 0.2, -0.3, 0].forEach((d, i) => { a.pairwise.cases![8 + i].metricDelta!.empathy = d; });
+    },
+  };
+  for (const [name, mutate] of Object.entries(mutations)) {
+    const a = buildEvolutionArtifact("role-dialogue", { runId: `srun-role-proof-${name}` });
+    mutate(a);
+    a.artifactSha256 = computeArtifactSha256(a as unknown as Record<string, unknown>);
+    assert.equal((await runsRoute.POST(jsonReq("http://localhost/api/harness/runs", a))).status, 201, name);
+    assert.equal(canPromoteArtifact(parseAndVerifyArtifact(a)).allowed, false, name);
+    const res = await promoteRoute.POST(jsonReq("http://localhost/api/harness/release/promote", {
+      taskFamily: "role-dialogue", runId: a.runId, canaryPercent: 10, reason: "reject insufficient independent evidence",
+    }));
+    assert.equal(res.status, 422, name);
+
+    // Traditional single-pass v2 runs must not bypass this check either.
+    delete a.traceSummary.evolution;
+    delete a.qualityGate.checks.evolutionPassed;
+    assert.equal(canPromoteArtifact(a).allowed, false, name);
+  }
+});
+
+test("Summary warns about the active pre-upgrade role v2 run even after a newer pass", async () => {
+  const runsRoute = await import("../app/api/harness/runs/route");
+  const summaryRoute = await import("../app/api/harness/summary/route");
+  const old = buildEvolutionArtifact("role-dialogue", { runId: "srun-role-before-upgrade" });
+  delete old.qualityGate.checks.independentRoleHoldout;
+  old.artifactSha256 = computeArtifactSha256(old as unknown as Record<string, unknown>);
+  const newer = buildEvolutionArtifact("role-dialogue", { runId: "srun-role-after-upgrade" });
+  newer.createdAt = "2026-12-22T07:00:00Z";
+  newer.artifactSha256 = computeArtifactSha256(newer as unknown as Record<string, unknown>);
+  for (const run of [old, newer]) {
+    assert.equal((await runsRoute.POST(jsonReq("http://localhost/api/harness/runs", run))).status, 201);
+  }
+  // Simulate an already-live pointer or an old candidate restored by rollback.
+  await db.pool.query(
+    `UPDATE harness.release_pointers SET state='canary', canary_percent=5,
+       active_candidate_id=$1, active_run_id=$2, active_artifact_sha256=$3 WHERE task_family='role-dialogue'`,
+    [old.selectedCandidateId, old.runId, old.artifactSha256],
+  );
+  const summary = await (await summaryRoute.GET()).json();
+  const family = summary.families["role-dialogue"];
+  assert.equal(family.latestRun.runId, newer.runId);
+  assert.equal(family.pointer.activeRunId, old.runId);
+  assert.equal(family.pointer.canaryPercent, 5);
+  assert.match(family.activeHoldoutBlock, /独立留出门禁/);
+  assert.equal(summary.families["story-qa"].activeHoldoutBlock, undefined);
+});
+
 test("Cross-language Go CLI evolution artifacts pass double-parse and promotion gates", async () => {
   let cliDir = process.env.FOLIO_HARNESS_TEST_ARTIFACT_DIR?.trim();
   if (!cliDir) {
@@ -950,6 +1145,7 @@ test("Cross-language Go CLI evolution artifacts pass double-parse and promotion 
     { file: "empathy.json", expectPromo: true, expectStop: "passed" },
     { file: "voice.json", expectPromo: true, expectStop: "passed" },
     { file: "pass.json", expectPromo: true, expectStop: "passed" },
+    { file: "train-only.json", expectPromo: false, expectStop: "validation" },
     { file: "holdout.json", expectPromo: false, expectStop: "validation" },
     { file: "equal.json", expectPromo: false, expectStop: "budget" },
     { file: "technical.json", expectPromo: false, expectStop: "technical" },
@@ -962,6 +1158,16 @@ test("Cross-language Go CLI evolution artifacts pass double-parse and promotion 
     assert.equal(second.artifactSha256, first.artifactSha256);
     assert.equal(second.traceSummary.evolution?.stopReason, c.expectStop);
     assert.equal(canPromoteArtifact(second).allowed, c.expectPromo);
+    if (c.file === "train-only.json") {
+      assert.equal(second.traceSummary.evolution?.rounds.at(-1)?.delta.empathy, 0.1);
+      assert.equal(aggregateTrainingDeltas(second).empathy, 0.1);
+      assert.ok(second.metrics.delta!.empathy > 0);
+      assert.equal(aggregateHoldoutDeltas(second).metricDelta.empathy, 0);
+      assert.equal(second.qualityGate.checks.independentRoleHoldout, false);
+      assert.equal(second.qualityGate.status, "FAIL");
+      assert.equal(second.stagingStatus, "FAIL");
+      assert.match(summarizePromotionBlock(second), /独立留出共情/);
+    }
   }
 
   // Regression: holdout.json true holdout voice delta is -0.070 (not overall -0.023333).
@@ -984,6 +1190,7 @@ test("Cross-language Go CLI evolution artifacts pass double-parse and promotion 
 test("Holdout aggregation distinguishes not_run, incomplete, and complete without guessing", () => {
   // Missing pairwise.cases when holdoutTotal > 0 -> incomplete (never guesses from overall metrics).
   const missingCases = buildEvolutionArtifact("role-dialogue", { runId: "srun-holdout-missing" });
+  delete missingCases.pairwise.cases;
   const incomplete = aggregateHoldoutDeltas(missingCases);
   assert.equal(incomplete.status, "incomplete");
   assert.deepEqual(incomplete.metricDelta, {});

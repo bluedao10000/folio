@@ -4,6 +4,7 @@ import type {
   AutoRollbackRequest,
   EvalArtifact,
   HarnessTaskFamily,
+  PreviousRollout,
   PromoteRequest,
   ReleaseState,
   ReleaseThresholds,
@@ -15,17 +16,8 @@ export const DEFAULT_RELEASE_THRESHOLDS: ReleaseThresholds = {
   maxQualityRegression: 0.03,
 };
 
-export interface ReleasePointer {
+export interface ReleasePointer extends PlannedPointerUpdate {
   taskFamily: HarnessTaskFamily;
-  state: ReleaseState;
-  canaryPercent: number;
-  activeCandidateId: string;
-  activeRunId: string | null;
-  activeArtifactSha256: string | null;
-  previousCandidateId: string;
-  previousRunId: string | null;
-  previousArtifactSha256: string | null;
-  thresholds: ReleaseThresholds;
   version: number;
   updatedAt: string;
   updatedBy: string;
@@ -50,6 +42,7 @@ export interface PlannedPointerUpdate {
   previousCandidateId: string;
   previousRunId: string | null;
   previousArtifactSha256: string | null;
+  previousRollout: PreviousRollout | null;
   thresholds: ReleaseThresholds;
 }
 
@@ -69,6 +62,8 @@ export function planPromote(
     | "candidateSummary"
     | "metrics"
     | "traceSummary"
+    | "fixtureSetId"
+    | "pairwise"
   >,
   input: Pick<PromoteRequest, "canaryPercent" | "thresholds">,
 ): PlannedPointerUpdate {
@@ -83,6 +78,17 @@ export function planPromote(
     current.activeCandidateId !== artifact.selectedCandidateId ||
     current.activeRunId !== artifact.runId;
 
+  let previousRollout = current.previousRollout;
+  if (switchingCandidate) {
+    previousRollout = current.activeRunId && (current.state === "canary" || current.state === "active")
+      ? {
+          runId: current.activeRunId,
+          state: current.state,
+          canaryPercent: current.canaryPercent,
+          thresholds: current.thresholds,
+        }
+      : null;
+  }
   const nextState: ReleaseState = input.canaryPercent >= 100 ? "active" : "canary";
   return {
     state: nextState,
@@ -93,28 +99,12 @@ export function planPromote(
     previousCandidateId: switchingCandidate ? current.activeCandidateId : current.previousCandidateId,
     previousRunId: switchingCandidate ? current.activeRunId : current.previousRunId,
     previousArtifactSha256: switchingCandidate ? current.activeArtifactSha256 : current.previousArtifactSha256,
+    previousRollout,
     thresholds: input.thresholds ?? current.thresholds,
   };
 }
 
-export function planRollback(current: ReleasePointer): PlannedPointerUpdate {
-  const targetCandidate = current.previousCandidateId || "baseline";
-  const targetRunId = targetCandidate === "baseline" ? null : current.previousRunId;
-  const targetSha = targetCandidate === "baseline" ? null : current.previousArtifactSha256;
-  const targetCanary = targetCandidate === "baseline" ? 0 : 100;
-
-  return {
-    state: "rolled_back",
-    canaryPercent: targetCanary,
-    activeCandidateId: targetCandidate,
-    activeRunId: targetRunId,
-    activeArtifactSha256: targetSha,
-    previousCandidateId: "baseline",
-    previousRunId: null,
-    previousArtifactSha256: null,
-    thresholds: current.thresholds,
-  };
-}
+export { planRollback } from "./rollback";
 
 export interface AutoRollbackEvaluation {
   shouldRollback: boolean;
