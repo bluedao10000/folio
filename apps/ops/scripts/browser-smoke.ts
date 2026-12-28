@@ -12,6 +12,7 @@ import type { Brief, OpsEvent } from "../src/contracts/ops-types";
 import { launchBrowser, resolveChromiumPath } from "../src/server/browser";
 import { freePort, startPostgres } from "./postgres";
 import { isolateDemo } from "./demo-env";
+import { exerciseHarness } from "./harness-smoke";
 
 const root = await mkdtemp(join(tmpdir(), "folio-browser-"));
 const db = await startPostgres(root);
@@ -382,7 +383,6 @@ async function exercise(page: Page) {
   }}); });
   await page.reload();
   await get("brief-episode").waitFor();
-  // The Harness panel also uses .newsroom and .edition-row for its task families.
   await page.getByTestId("harness-desk").waitFor();
   const newsroom = page.locator(".newsroom").filter({has:page.getByLabel("内容筛选")});
   const editions = newsroom.locator(".edition-row");
@@ -484,6 +484,7 @@ async function exercise(page: Page) {
   await group.getByRole("button",{name:"修改"}).first().click();
   await get("slide-2").waitFor();
   console.info("PASS · grouping / exceptions / two variants / review / return without publishing");
+  await exerciseHarness(page, origin, capture);
   assert.deepEqual(errors, []);
 }
 

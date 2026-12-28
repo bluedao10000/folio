@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { ArrowRight, Refresh } from "iconoir-react";
+import "./harness.css";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   HarnessSummary,
   HarnessTaskFamily,
@@ -16,20 +18,56 @@ import {
   getMetricLabel,
   getOrderedFamilyMetrics,
   summarizePromotionBlock,
-  type TraceEvolutionData,
 } from "@/src/server/harness/evolution";
 
+const families = ["role-dialogue", "story-qa"] as const;
+
 const familyTitle: Record<HarnessTaskFamily, string> = {
-  "role-dialogue": "角色对话 (role-dialogue)",
-  "story-qa": "剧情问答 (story-qa)",
+  "role-dialogue": "角色对话",
+  "story-qa": "剧情问答",
 };
 
-const stateLabel: Record<ReleasePointer["state"], string> = {
-  baseline: "基线 (baseline)",
-  canary: "灰度中 (canary)",
-  active: "全量生效 (active)",
-  rolled_back: "已回滚 (rolled_back)",
-};
+function stateLabel(pointer: ReleasePointer) {
+  if (pointer.state === "rolled_back") {
+    return pointer.activeCandidateId === "baseline" ? "已回滚至基线" : "已回滚至上一方案";
+  }
+  if (pointer.state === "active") return "全量配置";
+  if (pointer.state === "canary") return `灰度 ${pointer.canaryPercent}%`;
+  return "使用基线";
+}
+
+function assessment(run: StoredEvalRun) {
+  const eligible = evaluatePromotionEligibility(run).allowed;
+  const stop = run.traceSummary.evolution?.stopReason;
+  if (run.source !== "staging") return { eligible, label: "仅供参考", hint: "请先完成预发环境评测，再考虑调整灰度。" };
+  if (eligible) return { eligible, label: "评测通过", hint: "核对样本、耗时和当前配置后，再决定是否调整灰度。" };
+  if (stop && stop !== "passed") {
+    const hint = {
+      validation: "训练已达标，但新方案未通过独立样本复核。先看哪些指标下降，再调整方案。",
+      plateau: "训练样本上基线已满分，未进入独立复核。可补充更有区分度的样本后再评。",
+      budget: "已用完本次优化轮数。查看未达标的指标，调整方案后再评。",
+      duplicate: "新方案与已有方案重复。请调整方案后重新评测。",
+      technical: "评测中断。请先排查运行异常，再重新评测。",
+    }[stop];
+    return { eligible, label: STOP_REASON_LABELS[stop].badge, hint };
+  }
+  return { eligible, label: "暂不可放量", hint: summarizePromotionBlock(run) + "。请查看评测详情。" };
+}
+
+function holdoutScore(run: StoredEvalRun) {
+  const result = aggregateHoldoutDeltas(run);
+  if (result.status === "not_run") return "未复核";
+  if (result.status === "incomplete") return "明细不全";
+  return fmtDelta(result.compositeDelta);
+}
+
+const dateFormat = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
+});
+
+function runTime(run: StoredEvalRun) {
+  return <time dateTime={run.createdAt}>{dateFormat.format(new Date(run.createdAt))}</time>;
+}
 
 function fmtScore(value: number | undefined): string {
   if (typeof value !== "number" || !Number.isFinite(value)) return "—";
@@ -64,12 +102,6 @@ function formatOrderedMetrics(
     .join(" · ");
 }
 
-function formatEvolutionSummary(evo?: TraceEvolutionData): string {
-  if (!evo) return "传统单轮";
-  const info = STOP_REASON_LABELS[evo.stopReason];
-  return `共 ${evo.rounds.length}/${evo.maxRounds} 轮 · ${info.badge}`;
-}
-
 function overallScopeLabel(run: StoredEvalRun): string {
   return run.candidateSummary.holdoutTotal > 0 ? "训练+留出" : "仅训练";
 }
@@ -80,12 +112,113 @@ function formatRoundStatus(r: { delta: Record<string, number>; blockers?: string
   return "训练达标";
 }
 
+function RunHistory({ runs, onInspect }: { runs: StoredEvalRun[]; onInspect(run: StoredEvalRun): void }) {
+  const [filter, setFilter] = useState<"all" | HarnessTaskFamily>("all");
+  const visible = runs.filter(run => filter === "all" || run.taskFamily === filter);
+  return (
+    <section className="harness-history" data-testid="harness-records" aria-label="最近评测记录">
+      <div className="harness-line">
+        <h2>最近评测 <span>{visible.length}</span></h2>
+        <select aria-label="按任务族筛选" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}>
+          <option value="all">全部任务</option>
+          {families.map(f => <option value={f} key={f}>{familyTitle[f]}</option>)}
+        </select>
+      </div>
+      {!visible.length ? <p className="harness-empty">{runs.length ? "近期没有该任务的评测记录，请切换筛选条件。" : "暂无评测记录。完成预发评测并导入结果后，点击刷新。"}</p> : (
+        <table>
+          <thead>
+            <tr><th>任务 / 北京时间</th><th>评测结果</th><th>综合分</th><th>复核分差</th><th>首字 / 全程 P95</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            {visible.map(run => {
+              const result = assessment(run);
+              return (
+                <tr key={run.runId} data-testid="harness-record">
+                  <th scope="row">{familyTitle[run.taskFamily]}{runTime(run)}</th>
+                  <td><span className="harness-result" data-tone={result.eligible ? "green" : "neutral"}>{result.label}</span></td>
+                  <td data-label="综合分">{run.candidateSummary.completed ? <span>{fmtScore(run.metrics.candidateComposite)} <small>({fmtDelta(run.metrics.compositeDelta)})</small></span> : "无评分"}</td>
+                  <td data-label="复核分差">{holdoutScore(run)}</td>
+                  <td data-label="首字 / 全程 P95">{fmtMs(run.latency.candidate.ttft.p95Ms)} / {fmtMs(run.latency.candidate.total.p95Ms)}</td>
+                  <td><button type="button" className="ops-text-button" onClick={() => onInspect(run)}>详情</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function RunDialog({ run, onClose }: { run: StoredEvalRun; onClose(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  const evo = run.traceSummary.evolution;
+  const holdout = aggregateHoldoutDeltas(run);
+  const result = assessment(run);
+  return (
+    <dialog className="harness-dialog" ref={dialog} onClose={onClose} aria-labelledby="harness-dialog-title" data-testid="harness-run-detail">
+      <header className="harness-line">
+        <h2 id="harness-dialog-title">{familyTitle[run.taskFamily]} · 评测详情</h2>
+        <button type="button" className="ops-button ops-secondary" onClick={() => dialog.current?.close()}>关闭</button>
+      </header>
+      <div className="harness-body">
+        <div>
+          <h3>{result.label}</h3>
+          <p>{result.hint}</p>
+          <p>质量检查 {run.qualityGateStatus} · 预发检查 {run.stagingStatus} · {runTime(run)}</p>
+        </div>
+        <section data-testid="holdout-detail">
+          <h3>独立样本复核</h3>
+          {holdout.status === "not_run" ? <p>本次未进行独立样本复核。</p>
+            : holdout.status === "complete" ? <>
+              <p>共 {holdout.actualHoldoutCases} 条 · 相对基线的综合分差 <b>{fmtDelta(holdout.compositeDelta)}</b></p>
+              <p>{formatOrderedMetrics(run.taskFamily, holdout.metricDelta, true)}</p>
+            </> : <p>明细不全或有异常，暂不展示复核分差。已记录 {holdout.actualHoldoutCases}/{holdout.expectedHoldout} 条，候选方案异常 {run.candidateSummary.holdoutErrors} 条。</p>}
+        </section>
+        <section data-testid="overall-detail">
+          <h3>整体评分（{overallScopeLabel(run)}）</h3>
+          <p>已完成 {run.candidateSummary.completed}/{run.candidateSummary.total} 条 · 提升 {run.pairwise.casesImproved} · 持平 {run.pairwise.casesTied} · 回退 {run.pairwise.casesRegressed}</p>
+          {run.candidateSummary.completed === 0 ? <p>候选样本全部失败，无有效评分。</p> : <>
+            <p>综合分 {fmtScore(run.metrics.candidateComposite)} · 相对基线 {fmtDelta(run.metrics.compositeDelta)}</p>
+            <p>得分　{formatOrderedMetrics(run.taskFamily, run.metrics.candidate)}</p>
+            <p>分差　{formatOrderedMetrics(run.taskFamily, run.metrics.delta, true)}</p>
+          </>}
+          <p>首字均值 {fmtMs(run.latency.candidate.ttft.avgMs)} / P95 {fmtMs(run.latency.candidate.ttft.p95Ms)} · 全程均值 {fmtMs(run.latency.candidate.total.avgMs)} / P95 {fmtMs(run.latency.candidate.total.p95Ms)}</p>
+        </section>
+        <section data-testid="evolution-detail">
+          <h3>训练过程{evo && `（${evo.rounds.length} / ${evo.maxRounds} 轮）`}</h3>
+          {evo ? <>
+            <p>{STOP_REASON_LABELS[evo.stopReason].detail}</p>
+            {evo.rounds.map(round => (
+              <div key={round.round} className="harness-round">
+                <b>第 {round.round} 轮 · {explainEvolutionFocus(round.focus)}</b>
+                <p>相对基线 {formatOrderedMetrics(run.taskFamily, round.delta, true)} · {formatRoundStatus(round)}</p>
+                <code>{round.candidateId}</code>{round.parentCandidateId && <>　承接 <code>{round.parentCandidateId}</code></>}
+              </div>
+            ))}
+          </> : <p>单轮评测，没有自动优化记录。</p>}
+        </section>
+        <section>
+          <h3>运行信息</h3>
+          <p>运行编号 <code>{run.runId}</code></p>
+          <p>末轮方案 <code>{run.selectedCandidateId}</code> · 策略 {run.candidateConfig.strategy} · 模型 {run.candidateConfig.model || "—"} · 对比结果 {run.pairwise.winner}</p>
+          <p>清单 <code>{run.manifestHash.slice(0, 16)}…</code> · 训练集 <code>{run.trainingHash.slice(0, 16)}…</code> · 产物 <code>{run.artifactSha256.slice(0, 16)}…</code></p>
+        </section>
+      </div>
+    </dialog>
+  );
+}
+
 export function HarnessDesk({ compact = false }: { compact?: boolean }) {
   const [summary, setSummary] = useState<HarnessSummary | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const [busy, setBusy] = useState(false);
-  const [filter, setFilter] = useState<"all" | HarnessTaskFamily>("all");
+  const [loading, setLoading] = useState(true);
   const [selectedRun, setSelectedRun] = useState<StoredEvalRun | null>(null);
   const [importDraft, setImportDraft] = useState("");
   const [canaryPct, setCanaryPct] = useState<Record<HarnessTaskFamily, number>>({
@@ -94,14 +227,17 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
   });
 
   const load = useCallback(async () => {
+    setLoading(true);
     try {
-      const response = await fetch("/api/harness/summary", { cache: "no-store" });
+      const response = await fetch("/api/harness/summary", { cache: "no-store", signal: AbortSignal.timeout(15000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = (await response.json()) as HarnessSummary;
       setSummary(data);
       setError("");
     } catch {
-      setError("Harness 指标服务暂不可用");
+      setError("无法读取评测记录，请重试。");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
@@ -109,17 +245,9 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
     void load();
   }, [load]);
 
-  async function inspectRun(runId: string) {
-    setNotice("");
-    try {
-      const response = await fetch(`/api/harness/runs/${encodeURIComponent(runId)}`, { cache: "no-store" });
-      if (!response.ok) throw new Error();
-      const { run } = (await response.json()) as { run: StoredEvalRun };
-      setSelectedRun(run);
-    } catch {
-      setNotice(`无法读取评测记录 ${runId}`);
-    }
-  }
+  useEffect(() => {
+    if (notice) noticeRef.current?.scrollIntoView({ block: "nearest" });
+  }, [notice]);
 
   async function submitImport() {
     if (!importDraft.trim() || busy) return;
@@ -141,7 +269,7 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
         await load();
       }
     } catch {
-      setNotice("请输入合法的 EvalArtifact JSON");
+      setNotice("无法导入，请检查 JSON 格式和网络连接，刷新核对记录后再试。");
     } finally {
       setBusy(false);
     }
@@ -149,7 +277,8 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
 
   async function promote(family: HarnessTaskFamily, run: StoredEvalRun, pointer: ReleasePointer) {
     if (busy) return;
-    const pct = canaryPct[family] || 10;
+    const pct = canaryPct[family];
+    if (!window.confirm(`确认将「${familyTitle[family]}」的方案 ${run.selectedCandidateId} 配置为 ${pct}%？`)) return;
     setBusy(true);
     setNotice("");
     try {
@@ -168,11 +297,11 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
       if (!response.ok) {
         setNotice(payload.error || "灰度推进失败");
       } else {
-        setNotice(`${family} 已切至 ${run.selectedCandidateId}（${pct}%）`);
+        setNotice(`${familyTitle[family]} 的灰度配置已更新为 ${run.selectedCandidateId}（${pct}%）`);
         await load();
       }
     } catch {
-      setNotice("灰度推进请求失败");
+      setNotice("未能确认灰度配置，请刷新核对后再操作。");
     } finally {
       setBusy(false);
     }
@@ -180,6 +309,8 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
 
   async function rollback(family: HarnessTaskFamily, pointer: ReleasePointer) {
     if (busy) return;
+    const target = pointer.previousCandidateId === "baseline" ? "基线（停止灰度）" : `${pointer.previousCandidateId}（100%）`;
+    if (!window.confirm(`确认将「${familyTitle[family]}」的配置回滚至${target}？`)) return;
     setBusy(true);
     setNotice("");
     try {
@@ -196,380 +327,129 @@ export function HarnessDesk({ compact = false }: { compact?: boolean }) {
       if (!response.ok) {
         setNotice(payload.error || "回滚失败");
       } else {
-        setNotice(`${family} 已回滚至上一指针 ${pointer.previousCandidateId}（Artifact 保留）`);
+        setNotice(`${familyTitle[family]} 的配置已回滚至${target}`);
         await load();
       }
     } catch {
-      setNotice("回滚请求失败");
+      setNotice("未能确认回滚结果，请刷新核对后再操作。");
     } finally {
       setBusy(false);
     }
   }
 
-  const runs = (summary?.recentRuns ?? []).filter((r) => filter === "all" || r.taskFamily === filter);
+  const Heading = compact ? "h2" : "h1";
+  const locked = busy || loading || Boolean(error);
+  const keepBaseline = summary && families.every(f => {
+    const { pointer, latestRun } = summary.families[f];
+    return pointer.activeCandidateId === "baseline" && latestRun && !evaluatePromotionEligibility(latestRun).allowed;
+  });
 
   return (
-    <section className="newsroom" data-testid="harness-desk" aria-label="FolioHarness 指标与灰度面板">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <h2>
-          FolioHarness 评测与灰度　
-          <small>独立 harness 数据域 · 仅限运营访问</small>
-        </h2>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button type="button" disabled={busy} onClick={() => void load()}>刷新</button>
-          {compact && (
-            <Link href="/harness" style={{ fontSize: 13, textDecoration: "underline" }}>
-              打开完整面板
-            </Link>
-          )}
+    <section className="harness-desk" data-compact={compact} data-testid="harness-desk" aria-label="对话评测与灰度">
+      <header className="harness-line">
+        <Heading>对话评测与灰度</Heading>
+        <div className="harness-actions">
+          <button type="button" className="ops-button ops-secondary" disabled={busy || loading} onClick={() => void load()}>
+            <Refresh width={15} height={15} aria-hidden />{loading ? "读取中" : error ? "重试" : "刷新"}
+          </button>
+          {compact && <Link href="/harness" className="ops-text-button">打开完整面板</Link>}
         </div>
-      </div>
+      </header>
+      {!compact && !error && <p className="harness-intro">
+        {keepBaseline ? "两项都沿用原方案（基线），暂时无需调整灰度。点「查看详情」了解新方案未通过的原因。"
+          : "先查看最新评测，再决定是否让部分读者试用新方案。刷新只会读取已有结果。"}
+      </p>}
+      {loading && !summary && <p role="status">正在读取评测记录…</p>}
+      {error && <p role="alert">{error}{summary && " 目前显示上次读取的数据，刷新成功后才能调整配置。"}</p>}
+      {notice && <p ref={noticeRef} role="status">{notice}</p>}
 
-      {error && <p role="alert">{error}</p>}
-      {notice && <p role="status">{notice}</p>}
-
-      {summary && (
-        <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 12, marginTop: 8 }}>
-            {(["role-dialogue", "story-qa"] as const).map((family) => {
-              const item = summary.families[family];
-              const p = item.pointer;
-              const latest = item.latestRun;
-              const eligibility = latest ? evaluatePromotionEligibility(latest) : null;
-              const canPromoteLatest = Boolean(latest && eligibility?.allowed);
-              const latestEvo = latest?.traceSummary.evolution;
-              const latestStopInfo = latestEvo ? STOP_REASON_LABELS[latestEvo.stopReason] : null;
-              const latestHoldout = latest ? aggregateHoldoutDeltas(latest) : null;
-              return (
-                <div
-                  key={family}
-                  className="edition-row"
-                  data-testid={`harness-family-${family}`}
-                  style={{ display: "grid", gap: 6, padding: 12, borderRadius: 10 }}
-                >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <strong>{familyTitle[family]}</strong>
-                    <span className="ops-tag" data-tone={p.state === "canary" ? "orange" : p.state === "active" ? "green" : "blue"}>
-                      {stateLabel[p.state]} {p.canaryPercent > 0 ? `· ${p.canaryPercent}%` : ""}
-                    </span>
-                  </div>
-                  <small>
-                    当前指针 <code>{p.activeCandidateId}</code>　·　上一指针 <code>{p.previousCandidateId}</code>　·　v{p.version}
-                  </small>
-                  <small>
-                    回滚阈值 错误率 &gt; {fmtPct(p.thresholds.maxErrorRate)} · 超时率 &gt; {fmtPct(p.thresholds.maxTimeoutRate)} · 质量回归 &gt; {fmtScore(p.thresholds.maxQualityRegression)}
-                  </small>
-                  <small>
-                    累计预发运行 {item.totalRuns}（双门通过 {item.passedRuns}）
-                  </small>
-                  {latest ? (
-                    <div style={{ fontSize: 12, display: "grid", gap: 4 }}>
-                      <div>
-                        最近运行 <code>{latest.runId}</code> · 末轮方案 <code>{latest.selectedCandidateId}</code>
-                      </div>
-                      <div>
-                        质量门禁 <b>{latest.qualityGateStatus}</b> · 预发门禁 <b>{latest.stagingStatus}</b> · {formatEvolutionSummary(latestEvo)}
-                      </div>
-                      {latestEvo && latestStopInfo && (
-                        <div style={{ padding: "6px 8px", borderRadius: 6, background: "rgba(128,128,128,0.08)", display: "grid", gap: 3 }}>
-                          <div>
-                            <b>训练优化</b> · {latestStopInfo.detail}
-                          </div>
-                          {latestEvo.rounds.map((r) => (
-                            <div key={r.round}>
-                              第 {r.round} 轮（{explainEvolutionFocus(r.focus)}）{" "}
-                              {Object.keys(r.delta).length === 0
-                                ? "无训练分差"
-                                : formatOrderedMetrics(family, r.delta, true)}{" "}
-                              · {formatRoundStatus(r)}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                      <div>
-                        <b>已评样本整体（{overallScopeLabel(latest)}）</b>{" "}
-                        {latest.candidateSummary.completed === 0 ? (
-                          <span>无有效评分（失败 {latest.candidateSummary.errors}/{latest.candidateSummary.total}）</span>
-                        ) : (
-                          <>
-                            综合分 {fmtScore(latest.metrics.candidateComposite)}（{fmtDelta(latest.metrics.compositeDelta)}） ·{" "}
-                            {formatOrderedMetrics(family, latest.metrics.candidate, false)}
-                          </>
-                        )}
-                      </div>
-                      <div>
-                        <b>最终留出复核</b>{" "}
-                        {latestHoldout?.status === "not_run" ? (
-                          <span>未跑留出（0 条）</span>
-                        ) : latestHoldout?.status === "complete" ? (
-                          <>
-                            已跑 {latestHoldout.actualHoldoutCases} 条 · 综合分差 {fmtDelta(latestHoldout.compositeDelta)} ·{" "}
-                            {formatOrderedMetrics(family, latestHoldout.metricDelta, true)}
-                          </>
-                        ) : (
-                          <span>
-                            留出明细未齐全（记录 {latestHoldout?.actualHoldoutCases ?? 0}/{latestHoldout?.expectedHoldout ?? 0} 条，异常 {latest.candidateSummary.holdoutErrors}），暂不展示留出分差
-                          </span>
-                        )}
-                      </div>
-                      <div>
-                        响应耗时 首字均值 {fmtMs(latest.latency.candidate.ttft.avgMs)} / P95 {fmtMs(latest.latency.candidate.ttft.p95Ms)} · 全程均值 {fmtMs(latest.latency.candidate.total.avgMs)} / P95 {fmtMs(latest.latency.candidate.total.p95Ms)}
-                      </div>
-                      {!canPromoteLatest && (
-                        <div style={{ opacity: 0.8 }}>
-                          当前不可放量 · {summarizePromotionBlock(latest)}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <small>尚未导入预发评测记录。</small>
-                  )}
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
-                    <label style={{ fontSize: 12 }}>
-                      灰度比例{" "}
-                      <select
-                        aria-label={`${family} 灰度比例`}
-                        value={canaryPct[family]}
-                        disabled={busy}
-                        onChange={(e) => setCanaryPct((prev) => ({ ...prev, [family]: Number(e.target.value) }))}
-                      >
-                        <option value={5}>5%</option>
-                        <option value={10}>10%</option>
-                        <option value={25}>25%</option>
-                        <option value={50}>50%</option>
-                        <option value={100}>100%</option>
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      disabled={busy || !canPromoteLatest || !latest}
-                      onClick={() => latest && void promote(family, latest, p)}
-                    >
-                      推进最近通过 Run
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || (p.state === "baseline" && p.activeCandidateId === "baseline")}
-                      onClick={() => void rollback(family, p)}
-                    >
-                      回滚至上一指针
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <details open={!compact} style={{ marginTop: 10 }}>
-            <summary>评测记录列表（{runs.length}）</summary>
-            <div style={{ margin: "8px 0", display: "flex", gap: 8, alignItems: "center" }}>
-              <select aria-label="按任务族筛选" value={filter} onChange={(e) => setFilter(e.target.value as "all" | HarnessTaskFamily)}>
-                <option value="all">全部任务族</option>
-                <option value="role-dialogue">role-dialogue</option>
-                <option value="story-qa">story-qa</option>
-              </select>
-            </div>
-            {runs.length === 0 ? (
-              <p>暂无已导入的评测记录。</p>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                  <thead>
-                    <tr style={{ textAlign: "left", borderBottom: "1px solid currentColor" }}>
-                      <th style={{ padding: "6px 8px" }}>运行编号</th>
-                      <th style={{ padding: "6px 8px" }}>任务族</th>
-                      <th style={{ padding: "6px 8px" }}>末轮方案</th>
-                      <th style={{ padding: "6px 8px" }}>训练优化</th>
-                      <th style={{ padding: "6px 8px" }}>已评整体综合分</th>
-                      <th style={{ padding: "6px 8px" }}>留出复核</th>
-                      <th style={{ padding: "6px 8px" }}>首字 / 全程 P95</th>
-                      <th style={{ padding: "6px 8px" }}>门禁状态</th>
-                      <th style={{ padding: "6px 8px" }}>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {runs.slice(0, compact ? 5 : 30).map((r) => {
-                      const holdout = aggregateHoldoutDeltas(r);
-                      return (
-                        <tr key={r.runId} style={{ borderBottom: "1px solid rgba(128,128,128,0.2)" }}>
-                          <td style={{ padding: "6px 8px" }}><code>{r.runId}</code></td>
-                          <td style={{ padding: "6px 8px" }}>{r.taskFamily}</td>
-                          <td style={{ padding: "6px 8px" }}><code>{r.selectedCandidateId}</code></td>
-                          <td style={{ padding: "6px 8px" }}>
-                            {formatEvolutionSummary(r.traceSummary.evolution)}
-                          </td>
-                          <td style={{ padding: "6px 8px" }}>
-                            {r.candidateSummary.completed === 0
-                              ? "无有效评分"
-                              : `${fmtScore(r.metrics.candidateComposite)} (${fmtDelta(r.metrics.compositeDelta)}) · ${overallScopeLabel(r)}`}
-                          </td>
-                          <td style={{ padding: "6px 8px" }}>
-                            {holdout.status === "not_run"
-                              ? "未跑留出 (0)"
-                              : holdout.status === "complete"
-                                ? `已跑 ${holdout.actualHoldoutCases} · ${fmtDelta(holdout.compositeDelta)}`
-                                : `明细未全 (${holdout.actualHoldoutCases}/${holdout.expectedHoldout})`}
-                          </td>
-                          <td style={{ padding: "6px 8px" }}>
-                            {fmtMs(r.latency.candidate.ttft.p95Ms)} / {fmtMs(r.latency.candidate.total.p95Ms)}
-                          </td>
-                          <td style={{ padding: "6px 8px" }}>
-                            {r.qualityGateStatus} / {r.stagingStatus}
-                          </td>
-                          <td style={{ padding: "6px 8px" }}>
-                            <button type="button" onClick={() => void inspectRun(r.runId)}>详情</button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </details>
-
-          {selectedRun && (() => {
-            const evo = selectedRun.traceSummary.evolution;
-            const stopInfo = evo ? STOP_REASON_LABELS[evo.stopReason] : null;
-            const promo = evaluatePromotionEligibility(selectedRun);
-            const holdout = aggregateHoldoutDeltas(selectedRun);
+      {summary && <>
+        <div className="harness-families">
+          {families.map(family => {
+            const { pointer: p, latestRun: run, totalRuns, passedRuns } = summary.families[family];
+            const result = run && assessment(run);
+            const rollbackPct = p.previousCandidateId === "baseline" ? 0 : 100;
+            const canRollback = p.activeCandidateId !== p.previousCandidateId || p.activeRunId !== p.previousRunId || p.canaryPercent !== rollbackPct;
+            const unchanged = run && p.activeRunId === run.runId && p.canaryPercent === canaryPct[family];
             return (
-              <div className="edition-row" data-testid="harness-run-detail" style={{ marginTop: 10, padding: 12, borderRadius: 10, display: "grid", gap: 8 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <strong>运行详情 {selectedRun.runId} · {familyTitle[selectedRun.taskFamily]}</strong>
-                  <button type="button" onClick={() => setSelectedRun(null)}>关闭</button>
+              <article className="harness-family" key={family} data-testid={`harness-family-${family}`}>
+                <div className="harness-line">
+                  <h3>{familyTitle[family]}</h3>
+                  <span className="ops-tag" data-tone={p.state === "canary" ? "orange" : p.state === "active" ? "green" : "blue"}>
+                    {stateLabel(p)}
+                  </span>
                 </div>
-                <p style={{ fontSize: 12, margin: 0 }}>
-                  清单摘要 <code>{selectedRun.manifestHash.slice(0, 16)}…</code> · 训练集摘要 <code>{selectedRun.trainingHash.slice(0, 16)}…</code> · 产物校验 <code>{selectedRun.artifactSha256.slice(0, 16)}…</code>
-                </p>
-                <p style={{ fontSize: 12, margin: 0 }}>
-                  策略 {selectedRun.candidateConfig.strategy} · 模型 {selectedRun.candidateConfig.model || "—"} · 对比结果 {selectedRun.pairwise.winner}（提升 {selectedRun.pairwise.casesImproved} / 持平 {selectedRun.pairwise.casesTied} / 回退 {selectedRun.pairwise.casesRegressed}）
-                </p>
-                <p style={{ fontSize: 12, margin: 0 }}>
-                  发布判定 <b>{promo.allowed ? "可放量" : "禁止放量"}</b> · {summarizePromotionBlock(selectedRun)}（训练、整体、留出及技术门禁均影响发布）
-                </p>
-
-                <div data-testid="evolution-detail" style={{ fontSize: 12, padding: 10, borderRadius: 8, background: "rgba(128,128,128,0.08)", display: "grid", gap: 6 }}>
-                  <strong>第 1 步 训练集自动优化（相对基线均值分差）</strong>
-                  {evo && stopInfo ? (
-                    <>
-                      <div>
-                        共执行 <b>{evo.rounds.length} / {evo.maxRounds} 轮</b> · 停止结果 <b>{stopInfo.badge}</b> · {stopInfo.detail}
-                      </div>
-                      <div style={{ display: "grid", gap: 6 }}>
-                        {evo.rounds.map((r, idx) => {
-                          const isLast = idx === evo.rounds.length - 1;
-                          const emptyDelta = Object.keys(r.delta).length === 0;
-                          return (
-                            <div
-                              key={r.round}
-                              style={{ padding: 8, borderRadius: 6, border: "1px solid rgba(128,128,128,0.22)", display: "grid", gap: 3 }}
-                            >
-                              <div>
-                                <b>第 {r.round} 轮</b> · 方案 <code>{r.candidateId}</code>
-                                {r.parentCandidateId ? <> · 承接 <code>{r.parentCandidateId}</code></> : <> · 初始轮</>}
-                                {isLast ? <> · <b>末轮方案</b></> : null}
-                              </div>
-                              <div>
-                                调整重点 {explainEvolutionFocus(r.focus)}
-                              </div>
-                              <div>
-                                训练分差{" "}
-                                {emptyDelta
-                                  ? "无训练分差"
-                                  : formatOrderedMetrics(selectedRun.taskFamily, r.delta, true)}
-                              </div>
-                              <div>
-                                本轮状态 {formatRoundStatus(r)}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </>
-                  ) : (
-                    <div>该记录为传统单轮评测，不包含自动优化轮次。</div>
-                  )}
-                </div>
-
-                <div data-testid="overall-detail" style={{ fontSize: 12, padding: 10, borderRadius: 8, background: "rgba(128,128,128,0.06)", display: "grid", gap: 4 }}>
-                  <strong>已评样本整体（{overallScopeLabel(selectedRun)} · 完成 {selectedRun.candidateSummary.completed}/{selectedRun.candidateSummary.total}）</strong>
-                  {selectedRun.candidateSummary.completed === 0 ? (
-                    <div>候选样本全部失败，无有效整体评分。</div>
-                  ) : (
-                    <>
-                      <div>
-                        整体综合分 {fmtScore(selectedRun.metrics.candidateComposite)}（相对基线 {fmtDelta(selectedRun.metrics.compositeDelta)}）
-                      </div>
-                      <div>
-                        整体各维得分 {formatOrderedMetrics(selectedRun.taskFamily, selectedRun.metrics.candidate, false)}
-                      </div>
-                      <div>
-                        整体各维分差 {formatOrderedMetrics(selectedRun.taskFamily, selectedRun.metrics.delta, true)}
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                <div data-testid="holdout-detail" style={{ fontSize: 12, padding: 10, borderRadius: 8, background: "rgba(128,128,128,0.06)", display: "grid", gap: 4 }}>
-                  <strong>第 2 步 最终留出复核（仅留出样本）</strong>
-                  {holdout.status === "not_run" ? (
-                    <div>本次未跑留出复核（0 条留出样本），记录仅留档，不可放量。</div>
-                  ) : holdout.status === "complete" ? (
-                    <>
-                      <div>
-                        留出样本 {holdout.actualHoldoutCases} 条 · 异常 {selectedRun.candidateSummary.holdoutErrors} · 留出综合分差 {fmtDelta(holdout.compositeDelta)}
-                      </div>
-                      <div>
-                        留出各维分差 {formatOrderedMetrics(selectedRun.taskFamily, holdout.metricDelta, true)}
-                      </div>
-                    </>
-                  ) : (
-                    <div>
-                      留出样本明细未齐全（已记录 {holdout.actualHoldoutCases}/{holdout.expectedHoldout} 条，异常 {selectedRun.candidateSummary.holdoutErrors}），暂不展示留出分差。
+                {run && result ? <>
+                  <div className="harness-outcome">
+                    <strong>{result.label}</strong>
+                    {runTime(run)}
+                  </div>
+                  {!compact && <p className="harness-hint">{result.hint}</p>}
+                </> : <p className="harness-hint">{totalRuns ? "近期列表没有这项任务的记录。" : "暂无评测。请先导入预发评测结果。"}</p>}
+                <div className="harness-family-footer">
+                  {run && <button type="button" className="ops-button ops-secondary" onClick={() => setSelectedRun(run)}>
+                    查看详情 <ArrowRight width={15} height={15} aria-hidden />
+                  </button>}
+                  <details>
+                    <summary>灰度配置</summary>
+                    <div className="harness-config">
+                      <p>当前方案 <code>{p.activeCandidateId}</code>（{p.canaryPercent}%） · 上一方案 <code>{p.previousCandidateId}</code> · 版本 {p.version}</p>
+                      <p>累计评测 {totalRuns} 次，其中 {passedRuns} 次通过质量和预发检查。</p>
+                      <p>回滚阈值　错误率 &gt; {fmtPct(p.thresholds.maxErrorRate)} · 超时率 &gt; {fmtPct(p.thresholds.maxTimeoutRate)} · 质量回退 &gt; {fmtScore(p.thresholds.maxQualityRegression)}</p>
+                      {run && result?.eligible ? <>
+                        <p>最新方案 <code>{run.selectedCandidateId}</code>，配置比例按会话生效。</p>
+                        <div className="harness-actions">
+                          <label>灰度比例{" "}
+                            <select aria-label={`${familyTitle[family]} 灰度比例`} value={canaryPct[family]} disabled={locked}
+                              onChange={e => setCanaryPct(prev => ({ ...prev, [family]: Number(e.target.value) }))}>
+                              {[5, 10, 25, 50, 100].map(pct => <option key={pct} value={pct}>{pct}%</option>)}
+                            </select>
+                          </label>
+                          <button type="button" className="ops-button ops-primary" disabled={locked || Boolean(unchanged)}
+                            onClick={() => void promote(family, run, p)}>{unchanged ? "当前配置" : "更新灰度配置"}</button>
+                        </div>
+                      </> : <p>{run ? "最新评测未通过，不能放量。" : "暂无可配置的新方案。"}</p>}
+                      {canRollback && <button type="button" className="ops-button ops-secondary" disabled={locked}
+                        onClick={() => void rollback(family, p)}>
+                        {rollbackPct === 0 ? "回滚至基线" : "回滚至上一方案（100%）"}
+                      </button>}
                     </div>
-                  )}
+                  </details>
                 </div>
-              </div>
+              </article>
             );
-          })()}
+          })}
+        </div>
 
-          {!compact && (
-            <details style={{ marginTop: 10 }}>
-              <summary>导入不可变 Staging Artifact JSON</summary>
-              <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-                <textarea
-                  aria-label="评测 Artifact JSON"
-                  rows={6}
-                  value={importDraft}
-                  onChange={(e) => setImportDraft(e.target.value)}
-                  placeholder='粘贴 staging_eval.go 产出的 folio-harness-artifact/v1 JSON'
-                  style={{ width: "100%", fontFamily: "monospace", fontSize: 12, padding: 8 }}
-                />
-                <div>
-                  <button type="button" disabled={busy || !importDraft.trim()} onClick={() => void submitImport()}>
-                    校验并导入 Artifact
-                  </button>
-                </div>
-              </div>
-            </details>
-          )}
+        {compact ? <details className="harness-section">
+          <summary>最近评测记录（{summary.recentRuns.length}）</summary>
+          <RunHistory runs={summary.recentRuns} onInspect={setSelectedRun} />
+        </details> : <RunHistory runs={summary.recentRuns} onInspect={setSelectedRun} />}
 
-          <details style={{ marginTop: 10 }}>
-            <summary>灰度与发布审计记录（{summary.recentAudit.length}）</summary>
-            {summary.recentAudit.length === 0 ? (
-              <p>暂无审计记录。</p>
-            ) : (
-              summary.recentAudit.map((entry) => (
-                <p key={entry.id} style={{ fontSize: 12 }}>
-                  {new Date(entry.createdAt).toLocaleString("zh-CN")} · <b>{entry.action}</b> · {entry.taskFamily} ·{" "}
-                  <code>{entry.fromCandidateId ?? "—"}</code> → <code>{entry.toCandidateId}</code> ({entry.toCanaryPercent}%) · {entry.actor} · {entry.reason}
-                </p>
-              ))
-            )}
+        {selectedRun && <RunDialog run={selectedRun} onClose={() => setSelectedRun(null)} />}
+
+        {!compact && (
+          <details className="harness-section">
+            <summary>导入评测结果</summary>
+            <p>粘贴预发环境生成的 EvalArtifact JSON。导入后保留原始记录，不会启动新评测。</p>
+            <textarea aria-label="评测 Artifact JSON" rows={6} value={importDraft} disabled={busy}
+              onChange={e => setImportDraft(e.target.value)} placeholder="folio-harness-artifact/v1" />
+            <button type="button" className="ops-button ops-secondary" disabled={busy || loading || !importDraft.trim()} onClick={() => void submitImport()}>
+              校验并导入
+            </button>
           </details>
-        </>
-      )}
+        )}
+
+        <details className="harness-section">
+          <summary>灰度与发布审计记录（{summary.recentAudit.length}）</summary>
+          {summary.recentAudit.length === 0 ? <p>暂无审计记录。</p> : summary.recentAudit.map(entry => (
+            <p key={entry.id}>
+              {dateFormat.format(new Date(entry.createdAt))} · <b>{entry.action}</b> · {familyTitle[entry.taskFamily]} ·{" "}
+              <code>{entry.fromCandidateId ?? "—"}</code> → <code>{entry.toCandidateId}</code> ({entry.toCanaryPercent}%) · {entry.actor} · {entry.reason}
+            </p>
+          ))}
+        </details>
+      </>}
     </section>
   );
 }

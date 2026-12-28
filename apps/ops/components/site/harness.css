@@ -1,0 +1,154 @@
+.harness-page {
+  min-height: 100dvh;
+  background: var(--ops-page);
+  padding: 20px 24px max(40px, env(safe-area-inset-bottom));
+}
+.harness-wrap { max-width: 1120px; margin: auto; }
+.harness-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-bottom: 16px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.harness-back:hover, .harness-desk summary:hover { color: var(--accent-ink); }
+.harness-desk {
+  container-type: inline-size;
+  font-size: 14px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.harness-desk[data-compact="true"] { margin: 20px 0; font-size: 13px; }
+.harness-desk :is(summary, select, button:enabled) { cursor: pointer; }
+.harness-desk :is(button, a, select, textarea, summary):focus-visible, .harness-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.harness-desk .ops-button { min-height: 34px; font-size: 13px; padding-inline: 12px; }
+.harness-desk .ops-text-button { font-size: 13px; min-height: 36px; }
+.harness-desk .ops-tag { font-size: 12px; font-weight: 550; }
+.harness-desk h1 { font-size: 26px; letter-spacing: -.025em; font-weight: 650; }
+.harness-desk :is(h2, h3) { font-size: 17px; font-weight: 630; }
+.harness-line, .harness-actions, .harness-outcome {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.harness-line { justify-content: space-between; }
+.harness-intro { color: var(--ink-2); margin-top: 4px; }
+.harness-desk > [role] { margin-top: 14px; padding: 10px 14px; border-radius: 8px; background: var(--accent-tint); }
+.harness-desk > [role="alert"] { background: var(--red-tint); }
+.harness-families {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  margin: 20px 0 24px;
+}
+.harness-family, .harness-history, .harness-section {
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  box-shadow: var(--shadow-xs);
+}
+.harness-family { padding: 18px 20px 14px; }
+.harness-outcome { margin: 16px 0 5px; }
+.harness-outcome strong { font-weight: 600; }
+.harness-desk time { color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.harness-hint { color: var(--ink-2); font-size: 13px; min-height: 3.1em; }
+.harness-family-footer { margin-top: 14px; display: flow-root; }
+.harness-family-footer > button { float: left; color: var(--accent-ink); }
+.harness-desk summary { color: var(--ink-2); font-size: 13px; font-weight: 550; }
+.harness-family-footer summary { width: fit-content; margin-left: auto; line-height: 34px; }
+.harness-config { clear: both; display: grid; gap: 8px; padding-top: 14px; font-size: 13px; }
+.harness-config > button { justify-self: start; }
+.harness-desk select, .harness-desk textarea {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong);
+  background: var(--inset);
+  color: var(--ink);
+  font-size: 13px;
+}
+.harness-history { padding: 0 20px 6px; }
+.harness-history .harness-line { padding: 16px 0; }
+.harness-history h2 span { color: var(--ink-2); margin-left: 5px; font-weight: 450; font-size: 14px; }
+.harness-empty { margin-bottom: 18px; color: var(--ink-2); }
+.harness-history table { width: 100%; text-align: left; font-size: 13px; }
+.harness-history :is(th, td) { padding: 10px; font-weight: 450; }
+.harness-history tbody th { font-weight: 600; }
+.harness-history thead { background: var(--inset); color: var(--ink-2); font-size: 12px; }
+.harness-history tbody tr + tr { border-top: 1px solid var(--line); }
+.harness-history time { display: block; }
+.harness-history small { color: var(--ink-2); font-size: 12px; }
+.harness-history :is(th,td):last-child { text-align: right; }
+.harness-result { display: flex; align-items: center; gap: 7px; }
+.harness-result::before { content: ""; flex: 0 0 6px; height: 6px; border-radius: 50%; background: var(--tone); }
+.harness-section { padding: 0 20px; margin-top: 12px; }
+.harness-section > summary { padding: 14px 0; }
+.harness-section[open] { padding-bottom: 16px; }
+.harness-section > p { font-size: 13px; margin: 6px 0; }
+.harness-section textarea { display: block; width: 100%; font-family: monospace; margin-bottom: 10px; }
+.harness-dialog {
+  width: min(680px, 94vw);
+  max-width: none;
+  max-height: 90dvh;
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  box-shadow: var(--shadow-overlay);
+}
+.harness-dialog::backdrop { background: rgb(10 14 24 / 55%); }
+.harness-dialog header { position: sticky; top: 0; background: var(--surface); padding: 12px 20px; border-bottom: 1px solid var(--line); }
+.harness-body { padding: 18px 20px; font-size: 13px; display: grid; gap: 16px; }
+.harness-body h3 { font-size: 15px; margin-bottom: 4px; }
+.harness-body p { margin-block: 4px; }
+.harness-body section { border-top: 1px solid var(--line); padding-top: 14px; }
+.harness-round { background: var(--inset); padding: 10px; border-radius: 8px; margin-top: 8px; }
+.harness-desk[data-compact="true"] .harness-families { margin: 12px 0; gap: 10px; }
+.harness-desk[data-compact="true"] .harness-family { padding: 12px; }
+.harness-desk[data-compact="true"] .harness-outcome { margin: 6px 0; }
+.harness-desk[data-compact="true"] .harness-family h3 { font-size: 14px; }
+
+@container (max-width: 740px) {
+  .harness-history { padding: 0 14px; }
+  .harness-history table, .harness-history tbody { display: block; }
+  .harness-history thead { display: none; }
+  .harness-history tbody tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 8px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+  }
+  .harness-history :is(th, td) { padding: 0; }
+  .harness-history td:last-child { grid-area: 1 / 2 / 3; align-self: center; }
+  .harness-history td[data-label] { grid-column: 1 / -1; display: flex; justify-content: space-between; }
+  .harness-history td[data-label]::before { content: attr(data-label); color: var(--ink-2); }
+  .harness-history .ops-text-button { min-width: 44px; }
+}
+@container (max-width: 590px) {
+  .harness-desk h1 { font-size: 21px; }
+  .harness-intro { font-size: 13px; }
+  .harness-families { grid-template-columns: 1fr; gap: 12px; margin: 16px 0; }
+  .harness-family { padding: 14px; }
+  .harness-outcome { margin-top: 10px; }
+  .harness-section { padding-inline: 14px; }
+}
+@media (max-width: 640px) {
+  .harness-page { padding: 8px 12px 32px; }
+  .harness-back { margin-bottom: 8px; min-height: 44px; }
+  .harness-desk :is(.ops-button, .ops-text-button, select) { min-height: 44px; }
+  .harness-family-footer summary { line-height: 44px; }
+  .harness-dialog header, .harness-body { padding: 12px 14px; }
+  .harness-dialog h2 { font-size: 15px; }
+}
