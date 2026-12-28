@@ -2,6 +2,22 @@
 
 读者看完一集后，可以选一幕找角色说话、切换剧情问答，或押宝下一集。
 
+## 猫猫陪聊
+
+一包曼陀罗干叶，能换来多少关于壬氏那支簪子的故事？
+
+<p align="center">
+  <a href="https://media.codeiy.com/published/v1/readme/maomao/93b19291e8035e75/maomao-companion-chat.mp4">
+    <img src="https://media.codeiy.com/published/v1/readme/maomao/d4dbd84982245a30/demo.webp" width="270" alt="猫猫听到曼陀罗干叶后翻滚，态度松动。点击动图播放完整有声演示。">
+  </a>
+</p>
+
+**[▶ 播放有声演示（25 秒）](https://media.codeiy.com/published/v1/readme/maomao/93b19291e8035e75/maomao-companion-chat.mp4)** · [查看 16 张关键帧](https://media.codeiy.com/published/v1/readme/maomao/48922d6622e45762/keyframes.png) · [录制与验证方法](tools/maomao/README.md)
+
+上方是 10 秒循环预览。演示录自本地角色页，使用预设对白和回复时间。
+
+## 项目结构
+
 | 目录 | 职责 |
 | --- | --- |
 | [apps/web](docs/reader.md)、[apps/ios](apps/ios) | 国内站、首屏渲染、原生客户端 |
