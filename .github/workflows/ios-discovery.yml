@@ -1,36 +1,14 @@
 name: iOS Discovery checks
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/ios-discovery.yml
-      - apps/ios/**
-      - apps/web/src/features/reader/ios-*.ts
-      - apps/web/src/reader-api.ts
-      - packages/shared/**
-      - apps/api/internal/handler/reader/**
-      - apps/api/content/**
-      - apps/api/global/**
-      - apps/web/sites/global/**
-      - apps/ops/**
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/ios-discovery.yml
-      - apps/ios/**
-      - apps/web/src/features/reader/ios-*.ts
-      - apps/web/src/reader-api.ts
-      - packages/shared/**
-      - apps/api/internal/handler/reader/**
-      - apps/api/content/**
-      - apps/api/global/**
-      - apps/web/sites/global/**
-      - apps/ops/**
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   discovery:

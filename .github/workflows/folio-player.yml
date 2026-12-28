@@ -1,41 +1,5 @@
 name: folio-player checks
 on:
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/folio-player.yml
-      - apps/**
-      - db/**
-      - deploy/**
-      - packages/**
-      - tools/**
-      - tests/**
-      - examples/**
-      - compose*.yaml
-      - go.mod
-      - go.sum
-      - package*.json
-      - tsconfig.base.json
-      - .dockerignore
-      - .env.example
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/folio-player.yml
-      - apps/**
-      - db/**
-      - deploy/**
-      - packages/**
-      - tools/**
-      - tests/**
-      - examples/**
-      - compose*.yaml
-      - go.mod
-      - go.sum
-      - package*.json
-      - tsconfig.base.json
-      - .dockerignore
-      - .env.example
   workflow_dispatch:
     inputs:
       scope:
@@ -48,10 +12,15 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.scope }}
+  cancel-in-progress: true
+
 jobs:
   application:
-    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'application' || inputs.scope == 'all'
+    if: inputs.scope == 'application' || inputs.scope == 'all'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17-alpine
@@ -122,8 +91,9 @@ jobs:
           path: apps/web/dist/site/
           if-no-files-found: error
   gateway:
-    if: github.event_name != 'workflow_dispatch' || inputs.scope == 'gateway' || inputs.scope == 'all'
+    if: inputs.scope == 'gateway' || inputs.scope == 'all'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Validate local and deployment Compose entry points

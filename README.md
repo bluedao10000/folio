@@ -22,6 +22,10 @@
 
 ## 验证
 
+日常提交和 PR 在本地按改动范围验证。推送到 `main`、创建或更新 PR 都不会自动运行 GitHub Actions。需要远程回归时，在 Actions 中选择对应工作流和分支，点击「Run workflow」。Player 和 Core 可按 `scope` 选择单项或全部。同一工作流、分支和范围重复启动时，只保留最新一次运行。
+
+提交前可运行 `python3 tools/check_public_repository.py` 检查暂存的文件，或运行 `git config core.hooksPath .githooks` 启用仓库的提交前检查。
+
 将 KNOWLEDGE_TEST_DATABASE_URL 指向允许创建临时 schema 的隔离 PostgreSQL 库。以下分集测试各自创建临时数据库，需要 PATH 中有 PostgreSQL 服务端工具。
 
 ```sh
