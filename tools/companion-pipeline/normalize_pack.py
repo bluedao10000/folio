@@ -19,22 +19,24 @@ per-character calibration.json overrides.
 
 from __future__ import annotations
 
-import argparse
+# The coordinator must not retain NumPy/Pillow while it runs the validator.
+if __name__ == "__main__":
+    from pack_cli import main
+
+    raise SystemExit(main())
+
 import hashlib
 import json
 import math
-import subprocess
-import sys
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-REPO_ROOT = Path(__file__).resolve().parent.parent.parent
-VALIDATOR_SCRIPT = REPO_ROOT / "apps" / "web" / "scripts" / "validate-companion-packs.mjs"
+from pack_cli import VALIDATOR_SCRIPT, finish_report
 
 FRAME_W = 256
 FRAME_H = 256
@@ -122,23 +124,8 @@ def dilate_once(mask: np.ndarray) -> np.ndarray:
     return out
 
 
-def chroma_key_cell(cell_rgb: np.ndarray, bg_rgb: np.ndarray) -> tuple[np.ndarray, float]:
-    h, w, _ = cell_rgb.shape
-    rgb_f = cell_rgb.astype(np.float32)
-    r, g, b = rgb_f[:, :, 0], rgb_f[:, :, 1], rgb_f[:, :, 2]
-    dist = np.linalg.norm(rgb_f - bg_rgb.reshape(1, 1, 3), axis=2)
-    kind = detect_chroma_kind(bg_rgb)
-
-    if kind == "magenta":
-        chroma_excess = np.minimum(r, b) - g
-        bg_candidate = (dist < 72.0) | ((chroma_excess > 75.0) & (dist < 135.0))
-    elif kind == "green":
-        chroma_excess = g - np.maximum(r, b)
-        bg_candidate = (dist < 72.0) | ((chroma_excess > 75.0) & (dist < 135.0))
-    else:
-        chroma_excess = np.zeros((h, w), dtype=np.float32)
-        bg_candidate = dist < 28.0
-
+def perimeter_flood(bg_candidate: np.ndarray) -> np.ndarray:
+    h, w = bg_candidate.shape
     # Strict perimeter flood-fill so interior character colors stay intact.
     bg_mask = np.zeros((h, w), dtype=bool)
     q: deque[tuple[int, int]] = deque()
@@ -164,6 +151,34 @@ def chroma_key_cell(cell_rgb: np.ndarray, bg_rgb: np.ndarray) -> tuple[np.ndarra
             if 0 <= ny < h and 0 <= nx < w and not bg_mask[ny, nx] and bg_candidate[ny, nx]:
                 bg_mask[ny, nx] = True
                 q.append((ny, nx))
+    return bg_mask
+
+
+class MaskKernels(Protocol):
+    def flood(self, mask: np.ndarray) -> np.ndarray: ...
+    def clean(self, mask: np.ndarray) -> np.ndarray: ...
+
+
+def chroma_key_cell(
+    cell_rgb: np.ndarray, bg_rgb: np.ndarray, masks: MaskKernels | None = None,
+) -> tuple[np.ndarray, float]:
+    h, w, _ = cell_rgb.shape
+    rgb_f = cell_rgb.astype(np.float32)
+    r, g, b = rgb_f[:, :, 0], rgb_f[:, :, 1], rgb_f[:, :, 2]
+    dist = np.linalg.norm(rgb_f - bg_rgb.reshape(1, 1, 3), axis=2)
+    kind = detect_chroma_kind(bg_rgb)
+
+    if kind == "magenta":
+        chroma_excess = np.minimum(r, b) - g
+        bg_candidate = (dist < 72.0) | ((chroma_excess > 75.0) & (dist < 135.0))
+    elif kind == "green":
+        chroma_excess = g - np.maximum(r, b)
+        bg_candidate = (dist < 72.0) | ((chroma_excess > 75.0) & (dist < 135.0))
+    else:
+        chroma_excess = np.zeros((h, w), dtype=np.float32)
+        bg_candidate = dist < 28.0
+
+    bg_mask = masks.flood(bg_candidate) if masks is not None else perimeter_flood(bg_candidate)
 
     # Also knock out enclosed vivid chroma gaps (e.g., arm-torso loop, hair gaps).
     if kind == "magenta":
@@ -226,7 +241,8 @@ def chroma_key_cell(cell_rgb: np.ndarray, bg_rgb: np.ndarray) -> tuple[np.ndarra
     alpha_u8[low] = 0
     out_rgb[low] = 0
 
-    keep = remove_tiny_components(alpha_u8 >= ALPHA_THRESHOLD)
+    clean = masks.clean if masks is not None else remove_tiny_components
+    keep = clean(alpha_u8 >= ALPHA_THRESHOLD)
     alpha_u8[~keep] = 0
     out_rgb[~keep] = 0
 
@@ -345,12 +361,15 @@ def compute_adaptive_grid(
     return row_ys, col_xs_per_row
 
 
-def extract_sheet(char_dir: Path, action: dict[str, Any], cal: dict[str, Any]) -> list[CellExtract]:
+def extract_sheet(
+    char_dir: Path, action: dict[str, Any], cal: dict[str, Any], *,
+    masks: MaskKernels | None = None, clean_dir: Path | None = None,
+) -> list[CellExtract]:
     tag = action["tag"]
     cols = int(action["cols"])
     rows = int(action["rows"])
     raw_dir = char_dir / "raw_chroma"
-    clean_dir = char_dir / "raw_rgba"
+    clean_dir = clean_dir or char_dir / "raw_rgba"
 
     candidates = [
         raw_dir / f"{tag}_chroma.png",
@@ -383,7 +402,7 @@ def extract_sheet(char_dir: Path, action: dict[str, Any], cal: dict[str, Any]) -
             else:
                 cell_rgb = arr[y0:y1, x0:x1, :3]
                 bg_rgb = estimate_cell_bg_color(cell_rgb)
-                keyed, spill = chroma_key_cell(cell_rgb, bg_rgb)
+                keyed, spill = chroma_key_cell(cell_rgb, bg_rgb, masks)
                 clean_sheet[y0:y1, x0:x1] = keyed
                 spill_by_cell[idx] = spill
 
@@ -404,11 +423,16 @@ def extract_sheet(char_dir: Path, action: dict[str, Any], cal: dict[str, Any]) -
             ov_rel = ov_cfg["path"] if isinstance(ov_cfg, dict) else ov_cfg
             height_ratio = float(ov_cfg.get("targetHeightRatio", 1.0)) if isinstance(ov_cfg, dict) else 1.0
             ov_path = Path(ov_rel) if Path(ov_rel).is_absolute() else (char_dir / ov_rel)
+            # A later action can use an earlier action's sheet from this run.
+            # Hand-authored repairs still live alongside the original inputs.
+            current = clean_dir / ov_path.name
+            if current.is_file() and ov_path.parent.resolve() == (char_dir / "raw_rgba").resolve():
+                ov_path = current
             ov_arr = np.array(Image.open(ov_path).convert("RGBA"))
             if int(ov_arr[:, :, 3].min()) == 0 and int(ov_arr[:, :, 3].max()) == 255:
                 ov_clean, ov_spill = ov_arr, 0.0
             else:
-                ov_clean, ov_spill = chroma_key_cell(ov_arr[:, :, :3], estimate_cell_bg_color(ov_arr[:, :, :3]))
+                ov_clean, ov_spill = chroma_key_cell(ov_arr[:, :, :3], estimate_cell_bg_color(ov_arr[:, :, :3]), masks)
             spill_by_cell[idx] = ov_spill
             omask = ov_clean[:, :, 3] >= ALPHA_THRESHOLD
             oys, oxs = np.where(omask)
@@ -628,7 +652,11 @@ def render_contact_sheet(
     canvas.save(out_path)
 
 
-def compile_character(char_dir: Path, dist_dir: Path, qa_dir: Path, run_validator: bool) -> dict[str, Any]:
+def build_character(
+    char_dir: Path, dist_dir: Path, qa_dir: Path, *,
+    masks: MaskKernels | None = None, clean_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Render and run frame QC. The caller still has to validate the finished pack."""
     spec_path = char_dir / "spec.json"
     if not spec_path.exists():
         raise FileNotFoundError(f"Missing spec.json in {char_dir}")
@@ -649,6 +677,8 @@ def compile_character(char_dir: Path, dist_dir: Path, qa_dir: Path, run_validato
     raw_dir = char_dir / "raw_chroma"
     for a in action_specs:
         tag = a["tag"]
+        if not tag or Path(tag).name != tag or tag in (".", ".."):
+            raise ValueError(f"Invalid action tag: {tag!r}")
         has_sheet = any((raw_dir / name).exists() for name in (f"{tag}_chroma.png", f"{tag}_chroma.jpg", f"{tag}_chroma.jpeg", f"{tag}.png", f"{tag}.jpg"))
         if has_sheet:
             available_actions.append(a)
@@ -659,7 +689,7 @@ def compile_character(char_dir: Path, dist_dir: Path, qa_dir: Path, run_validato
 
     per_action_extracts: list[tuple[dict[str, Any], list[CellExtract]]] = []
     for a in available_actions:
-        per_action_extracts.append((a, extract_sheet(char_dir, a, cal)))
+        per_action_extracts.append((a, extract_sheet(char_dir, a, cal, masks=masks, clean_dir=clean_dir)))
 
     # Normalize each strip onto 256x256 uniform frames with consistent standing height.
     placed_frames: list[tuple[str, int, np.ndarray]] = []
@@ -808,22 +838,9 @@ def compile_character(char_dir: Path, dist_dir: Path, qa_dir: Path, run_validato
     contact_path = qa_dir / "contact-sheet.png"
     render_contact_sheet(placed_frames, contact_path)
 
-    validator_ok = True
-    validator_output = ""
-    if run_validator and VALIDATOR_SCRIPT.exists():
-        proc = subprocess.run(
-            ["node", str(VALIDATOR_SCRIPT), "--only", str(dist_dir)],
-            capture_output=True,
-            text=True,
-        )
-        validator_ok = proc.returncode == 0
-        validator_output = (proc.stdout + proc.stderr).strip()
-        if not validator_ok:
-            qc_failures.append(f"validate-companion-packs failed: {validator_output}")
-
     atlas_bytes = atlas_path.read_bytes()
     fallback_bytes = fallback_path.read_bytes()
-    report = {
+    return {
         "schemaVersion": 1,
         "assetKey": f"{spec['workId']}/{spec['characterId']}",
         "assetVersion": spec["assetVersion"],
@@ -837,80 +854,16 @@ def compile_character(char_dir: Path, dist_dir: Path, qa_dir: Path, run_validato
         "fallbackBytes": len(fallback_bytes),
         "fallbackSha256": hashlib.sha256(fallback_bytes).hexdigest(),
         "standingHeightPx": standing_h,
-        "validatorPassed": validator_ok,
-        "validatorOutput": validator_output,
+        "validatorPassed": False,
+        "validatorOutput": "",
         "frames": frame_metrics,
     }
-    qa_dir.mkdir(parents=True, exist_ok=True)
-    (qa_dir / "qc-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def compile_character(
+    char_dir: Path, dist_dir: Path, qa_dir: Path, run_validator: bool, *,
+    masks: MaskKernels | None = None,
+) -> dict[str, Any]:
+    report = build_character(char_dir, dist_dir, qa_dir, masks=masks)
+    finish_report(report, dist_dir, qa_dir, run_validator)
     return report
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Normalize raw sprite sheets into validated Folio companion packs.")
-    parser.add_argument("--char-dir", default="", help="Single character workspace dir containing spec.json & raw_chroma/")
-    parser.add_argument("--dist-dir", default="", help="Output pack dir for --char-dir")
-    parser.add_argument("--qa-dir", default="", help="Output QA dir for --char-dir")
-    parser.add_argument("--workspace", default=".local/companion-batch", help="Batch workspace root (used when --char-dir is omitted)")
-    parser.add_argument("--character", action="append", default=[], help="Restrict batch normalization to <work>/<char>")
-    parser.add_argument("--character-file", default="", help="Optional newline-delimited list of <work>/<char> keys")
-    parser.add_argument("--skip-validator", action="store_true", help="Skip calling Node validate-companion-packs.mjs")
-    args = parser.parse_args()
-
-    if args.char_dir:
-        cdir = Path(args.char_dir).resolve()
-        ddir = Path(args.dist_dir).resolve() if args.dist_dir else (cdir / "dist")
-        qdir = Path(args.qa_dir).resolve() if args.qa_dir else (cdir / "qa")
-        report = compile_character(cdir, ddir, qdir, run_validator=not args.skip_validator)
-        print(f"[normalize_pack] {report['verdict']} {report['assetKey']} ({report['frameCount']}f, {report['atlasBytes']//1024} KB)")
-        if report["verdict"] != "PASS":
-            for msg in report["failures"]:
-                print(f"  - {msg}", file=sys.stderr)
-            return 1
-        return 0
-
-    ws = Path(args.workspace).resolve()
-    chars_root = ws / "characters"
-    if not chars_root.exists():
-        print(f"[normalize_pack] No characters directory found at {chars_root}", file=sys.stderr)
-        return 2
-
-    only: set[str] | None = set(args.character) if args.character else None
-    if args.character_file:
-        from_file = {l.strip() for l in Path(args.character_file).read_text(encoding="utf-8").splitlines() if l.strip()}
-        only = (only | from_file) if only else from_file
-    passed = 0
-    failed = 0
-    skipped = 0
-
-    for spec_path in sorted(chars_root.glob("*/*/spec.json")):
-        cdir = spec_path.parent
-        char_id = cdir.name
-        work_id = cdir.parent.name
-        key = f"{work_id}/{char_id}"
-        if only and key not in only:
-            continue
-        raw_dir = cdir / "raw_chroma"
-        if not raw_dir.exists() or not any(raw_dir.iterdir()):
-            skipped += 1
-            continue
-        ddir = ws / "dist" / work_id / char_id
-        qdir = ws / "qa" / work_id / char_id
-        try:
-            report = compile_character(cdir, ddir, qdir, run_validator=not args.skip_validator)
-            if report["verdict"] == "PASS":
-                passed += 1
-                print(f"[normalize_pack] PASS {key} ({report['frameCount']}f, {report['atlasBytes']//1024} KB)")
-            else:
-                failed += 1
-                print(f"[normalize_pack] FAIL {key}: {report['failures']}", file=sys.stderr)
-        except Exception as exc:
-            failed += 1
-            print(f"[normalize_pack] ERROR {key}: {exc}", file=sys.stderr)
-
-    print(f"[normalize_pack] summary: passed={passed}, failed={failed}, skipped={skipped}")
-    return 0 if failed == 0 else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

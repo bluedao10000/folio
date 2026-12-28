@@ -1,0 +1,94 @@
+// The caller supplies disjoint, contiguous, row-major byte masks. A zero
+// return (including a trap at the C boundary) invalidates the entire output.
+priv const UNSEEN: u8 = 2
+
+priv fn prepare(src: [u8], mut dst: [u8], width: u64, height: u64) -> bool {
+    if width == 0 || height == 0 || height > std.u32.MAX.to_u64() / width {
+        return false
+    }
+    if src.len() != width * height || dst.len() != src.len() { return false }
+    for i in 0..src.len() {
+        if src[i] > 1 { return false }
+        dst[i] = src[i] * UNSEEN
+    }
+    true
+}
+
+@inline
+priv fn visit(mut mask: [u8], mut queue: Vec<u32>, i: u64) {
+    if mask[i] == UNSEEN {
+        mask[i] = 1
+        queue.push(i.to_u32())
+    }
+}
+
+// Mark on enqueue so every pixel enters the queue at most once.
+priv fn expand(mut mask: [u8], mut queue: Vec<u32>, start: u64, width: u64, diagonals: bool) {
+    let head = start
+    while head < queue.len() {
+        let i = queue[head].to_u64()
+        head += 1
+        let x = i % width
+        if x > 0 { visit(mut mask, mut queue, i - 1) }
+        if x + 1 < width { visit(mut mask, mut queue, i + 1) }
+        if i >= width {
+            visit(mut mask, mut queue, i - width)
+            if diagonals && x > 0 { visit(mut mask, mut queue, i - width - 1) }
+            if diagonals && x + 1 < width { visit(mut mask, mut queue, i - width + 1) }
+        }
+        if i + width < mask.len() {
+            visit(mut mask, mut queue, i + width)
+            if diagonals && x > 0 { visit(mut mask, mut queue, i + width - 1) }
+            if diagonals && x + 1 < width { visit(mut mask, mut queue, i + width + 1) }
+        }
+    }
+}
+
+/// Keep only background candidates connected to the perimeter by four-neighbor steps.
+@export("chroma_flood")
+pub fn flood(src: [u8], mut dst: [u8], width: u64, height: u64) -> i32 {
+    if !prepare(src, mut dst, width, height) { return 0 }
+    let queue = Vec.with_capacity<u32>(src.len())
+    let bottom = src.len() - width
+    for x in 0..width {
+        visit(mut dst, mut queue, x)
+        visit(mut dst, mut queue, bottom + x)
+    }
+    for y in 1..(height - 1) {
+        visit(mut dst, mut queue, y * width)
+        visit(mut dst, mut queue, (y + 1) * width - 1)
+    }
+    expand(mut dst, mut queue, 0, width, false)
+    for i in 0..dst.len() {
+        if dst[i] == UNSEEN { dst[i] = 0 }
+    }
+    1
+}
+
+/// Keep eight-connected components with at least max(25, floor(largest * 0.002)) pixels.
+@export("chroma_clean")
+pub fn clean(src: [u8], mut dst: [u8], width: u64, height: u64) -> i32 {
+    if !prepare(src, mut dst, width, height) { return 0 }
+    // Preserve consecutive component spans until we know the largest size.
+    let queue = Vec.with_capacity<u32>(src.len())
+    let ends: Vec<u32> = []
+    let largest: u64 = 0
+    for i in 0..dst.len() {
+        if dst[i] != UNSEEN { continue }
+        let start = queue.len()
+        visit(mut dst, mut queue, i)
+        expand(mut dst, mut queue, start, width, true)
+        largest = std.num.max(largest, queue.len() - start)
+        ends.push(queue.len().to_u32())
+    }
+    let threshold = std.num.max(25, largest / 500)
+    let start: u64 = 0
+    for end in ends {
+        let stop = end.to_u64()
+        if stop - start < threshold {
+            for j in start..stop { dst[queue[j].to_u64()] = 0 }
+        }
+        start = stop
+    }
+    1
+}
