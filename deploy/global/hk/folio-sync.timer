@@ -1,0 +1,7 @@
+[Unit]
+Description=Poll international catalog
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=30min
+[Install]
+WantedBy=timers.target

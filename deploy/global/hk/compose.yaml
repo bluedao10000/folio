@@ -1,0 +1,17 @@
+services:
+  reader:
+    image: node@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+    user: "995:983"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    working_dir: /app
+    command: ["node","server.mjs"]
+    volumes:
+      - .:/app:ro
+      - /etc/folio-hk/site.json:/etc/folio-hk/site.json:ro
+      - /var/lib/folio-hk:/data:ro
+    ports: ["127.0.0.1:4380:4380"]
+    logging:
+      options: {max-size: "10m", max-file: "3"}

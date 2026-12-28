@@ -33,9 +33,11 @@ export async function translateBatch(ask, work, sources, glossary) {
   let feedback
   for (let attempt = 0; attempt < 3; attempt++) {
     const { rows } = await ask({ task: 'translate', ...data, feedback })
+    let rowNumber
     try {
       assert(Array.isArray(rows) && rows.length === sources.length, 'Incorrect row count')
       for (const [i, row] of rows.entries()) {
+        rowNumber = i + 1
         assert(Array.isArray(row) && row.length === 3, 'Expected three languages')
         for (const [j, target] of row.entries()) {
           const { text, field } = sources[i]
@@ -49,12 +51,12 @@ export async function translateBatch(ask, work, sources, glossary) {
         }
       }
     } catch (err) {
-      feedback = err.message.slice(0, 240)
+      feedback = [feedback, (rowNumber ? 'Row ' + rowNumber + ': ' : '') + err.message.slice(0, 240)].filter(Boolean).join('\n').slice(-2000)
       continue
     }
     const check = await ask({ task: 'review', ...data, rows })
     if (check.approved === true) return rows
-    feedback = String(check.feedback || 'Please retranslate accurately').slice(0, 1000)
+    feedback = [feedback, String(check.feedback || 'Please retranslate accurately')].filter(Boolean).join('\n').slice(-2000)
   }
   throw Error('Translation review failed for ' + work)
 }
@@ -91,7 +93,7 @@ function sourceLanguage(raw) {
   return /[a-z]/i.test(raw) ? 'en' : 'und'
 }
 
-export async function prepare(source, baseline, output, cache, ask) {
+export async function prepare(source, baseline, output, cache, ask, concurrency = 1) {
   const { records, works } = await loadMemory(baseline)
   for (const key of records.keys()) {
     if (!source.inventory.has(key.slice(3))) throw Error('Public inventory shrank, review required: ' + key)
@@ -152,7 +154,20 @@ export async function prepare(source, baseline, output, cache, ask) {
   }
 
   let translated = 0
-  for (const [work, fields] of pending) {
+  assert(Number.isInteger(concurrency) && concurrency > 0 && concurrency <= 3)
+  const queue = pending.entries()
+  const run = async () => {
+    // Use next() so one failed work does not close the shared iterator.
+    let failure
+    for (let entry = queue.next(); !entry.done; entry = queue.next()) {
+      try { await translateWork(...entry.value) } catch (error) {
+        if (concurrency === 1 || !error.message.startsWith('Translation review failed')) throw error
+        failure ??= error
+      }
+    }
+    if (failure) throw failure
+  }
+  async function translateWork(work, fields) {
     const entries = [...fields.values()]
     const terms = [...(works.get(work) ?? [])].filter(([s]) => s.length <= 28 && entries.some(e => e.text.includes(s)))
     const glossary = Object.fromEntries(terms.slice(0, 40))
@@ -170,13 +185,18 @@ export async function prepare(source, baseline, output, cache, ask) {
       let rows
       try { rows = await json(file) } catch (err) {
         if (err.code !== 'ENOENT') throw err
-        rows = await translateBatch(ask, work, sources, glossary)
+        const chapters = source.inventory.get(work + '/world')?.body?.chapters ?? []
+        const context = chapters.filter(c => c.intro && sources.some(s => s.field === 'title' && s.text === c.title))
+          .slice(0, 10).map(c => ({ title: c.title, intro: c.intro.slice(0, 400) }))
+        rows = await translateBatch(context.length ? request => ask({ ...request, context }) : ask, work, sources, glossary)
         await save(file, rows)
       }
       for (const [i, e] of batch.entries()) for (const set of e.setters) set(rows[i])
       translated += sources.length
     }
   }
+  const jobs = await Promise.allSettled(Array.from({length: concurrency}, run))
+  for (const job of jobs) if (job.status === 'rejected') throw job.reason
   for (const { key, record } of plans) {
     const { work, page, locale, strings, public_revision: revision } = record
     record.review_digest = await reviewDigest(record)

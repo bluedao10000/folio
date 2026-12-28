@@ -1,0 +1,14 @@
+[Unit]
+Description=Review overseas translations and atomically update reader
+After=network-online.target
+[Service]
+Type=oneshot
+User=foliohk
+WorkingDirectory=/opt/folio-hk
+ExecStart=/opt/folio-hk/node tools/global/sync-local.mjs
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/folio-hk
+PrivateTmp=true
+TimeoutStartSec=2h
