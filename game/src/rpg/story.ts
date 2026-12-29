@@ -114,6 +114,28 @@ export function transfer(t:Trip, id:Place) {
   return false
 }
 
+// The greeting and conversation share the same facts, even if we met after pickup.
+export function mioLine({ flags:f, night }:Trip, mode:'idle'|'talk'):string {
+  const idle = mode === 'idle'
+  if (f.sailed) {
+    if (night.binding && !night.sent) {
+      if (night.binding === 'loan') return idle ? '东栈桥还等着灯呢。' : '票根收好。你去东栈桥点灯，我替汐看店。'
+      return idle ? '纸船要顺着潮水走。' : '纸船还在吧？西栈桥的水流正好，能送它回汐的窗边。'
+    }
+    if (night.sent && !night.shared) {
+      if (idle) return '回书局接汐吧。'
+      return night.binding === 'loan' ? '灯亮了！你回书局接汐，我去挂上值班牌。' : '纸船已经漂到窗边了。快回书局接汐吧！'
+    }
+    if (idle) return '赶上末班船了！'
+    return f.shell ? '终于赶上了！长椅下那枚星贝，你也收好了吧？' : '终于赶上了！下一班潮水来之前，记得去长椅下瞧瞧。'
+  }
+  if (f.ticket) return idle ? '船长在东边！' : '你找到了！船长就在东边，白色渡船的舷梯旁。'
+  if (idle) return f.asked ? '风往渔网那边吹。' : '那张票被风吹跑了…'
+  if (night.binding === 'loan') return '谢谢你借我书。今晚我来替汐看店。她的船票被风吹到了西边的渔网下，捡来交给船长吧。'
+  if (night.binding === 'keep') return '刚才在窗边读书，汐一直在折纸船。她自己的船票倒被风吹走了。快去西边的渔网下找找，拿给船长。'
+  return '末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？'
+}
+
 // Only the game writes these side stories. The reader's scene, account and chat never change.
 export function interact(t:Trip, id:Place): Reply | null {
   if(t.inCourt)return null
@@ -161,11 +183,8 @@ export function interact(t:Trip, id:Place): Reply | null {
       f.chest = true
       return say('贝壳和落花恰好嵌入箱盖。星砂从缝隙里涌出来，落在你的围巾上。','获得足迹特效 · 星砂')
     case 'mio':
-      if (f.sailed) return say('终于赶上了！下一班潮水来之前，记得去长椅下瞧瞧。')
-      if (f.ticket) return say('你找到了！船长就在东边，白色渡船的舷梯旁。')
-      f.asked = true
-      if(t.night.binding)return say(t.night.binding==='loan'?'谢谢你借我书。今晚我来替汐看店。她的船票被风吹到了西边的渔网下，捡来交给船长吧。':'刚才在窗边读书，汐一直在折纸船。她自己的船票倒被风吹走了。快去西边的渔网下找找，拿给船长。')
-      return say('末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？')
+      if (!f.ticket) f.asked = true
+      return say(mioLine(t,'talk'))
     case 'ticket':
       f.ticket = true
       if(t.night.binding)return say('票角被磨得很薄。日期改了六次，每次都改成了「明天」。','拾取 · 末班船票')

@@ -123,6 +123,10 @@ body:not([data-map=library]) #stars { display:none }
 #hint,#use { border-radius:26px; min-height:46px }
 #bubble { position:fixed; transform:translate(-50%,-50%); max-width:195px; text-align:center; padding:8px 15px; font-weight:700; color:#472d1f; border-radius:20px; background:#fff0c7; border:2px solid #7e502e; box-shadow:0 3px 9px #2c150f38; pointer-events:none }
 #bubble::after { content:''; position:absolute; top:100%; left:45%; width:0; height:0; border:7px solid transparent; border-top-color:#fff0c7 }
+#bubble.east,#bubble.west { width:max-content; max-width:calc(50vw - 42px); transform:translateY(-50%) }
+#bubble.west { transform:translate(-100%,-50%) }
+#bubble.east::after,#bubble.west::after { top:calc(50% - 7px); left:-14px; border-color:transparent #fff0c7 transparent transparent }
+#bubble.west::after { left:100%; transform:rotate(180deg) }
 body:has(dialog[open]) #bubble { display:none }
 @media(max-width:690px),(max-height:520px){
   .place { padding:0;gap:6px }

@@ -237,7 +237,9 @@ export function paint(c:C, background:HTMLImageElement, t:Trip, cam:Camera, play
       draws.push({depth:s.y,run:()=>drawKeeper(c,s.x,s.y,tick/1000,d<228?dir:0,
         reaction==='keeper'&&t.flags.bloom?'gift':reaction==='home'||(d<196&&still<1870)||tick%12200<1780?'welcome':'read')})
     }else if(s.role) {
-      const dir:Facing=distance(player,s)<150 && Math.abs(player.x-s.x)>45 ? (player.x>s.x?'right':'left') : 'down'
+      const close=distance(player,s)<150
+      const dir:Facing=close && Math.abs(player.x-s.x)>45 ? (player.x>s.x?'right':'left')
+        : close && s.id==='mio' && player.y<s.y ? 'up' : 'down'
       draws.push({depth:s.y,run:()=>drawPerson(c,s.role!,s.x,s.y,dir,false,tick,reaction===s.id?'happy':s.role==='dog'?'sniff':
         (distance(player,s)<152 && still<1900 || (tick+s.x*17)%7600<1500)?'wave':'idle')})
     }

@@ -15,7 +15,7 @@ import { maps, distance, type Region, type Spot } from './maps.ts'
 import type { Point } from './navigation.ts'
 import { initNavigation, navigation } from '../navigation/runtime.ts'
 import { paint, type Camera, type Pose } from './paint.ts'
-import { resume, returnFromCourt, interact, objective, visibleSpots, type Reply } from './story.ts'
+import { resume, returnFromCourt, interact, mioLine, objective, visibleSpots, type Reply } from './story.ts'
 import type { Portal } from '../core/journey.ts'
 
 declare const BOOKSHOP_PACKS: readonly Portal[]
@@ -632,12 +632,17 @@ class Field extends Phaser.Scene {
     const hint=$('bubble')
     const voice=$('coda').hidden && still>1850 && !paused() && !reduced.matches && near?.role && still%11500<4950 ? near : null
     const intro=first && !paused() && !bird.aim && !bird.goal && trip.map==='library' && still>3700 && still<8300 && bird.total<3
-    const text=voice ? ({keeper:f.seed&&!f.bloom?'你带回了什么？':'来，跟我打个招呼。',mio:f.sailed?'快去找汐吧。':'那张票被风吹跑了…',captain:f.sailed?'我会等。':'准备好上船了吗？',traveler:'你也在等雨停吗？',dog:'汪！',player:''}[voice.role!]) : intro ? (f.seed?'拖我去点亮星灯！':'月窗下的书在发光！') : ''
+    const text=voice ? ({keeper:f.seed&&!f.bloom?'你带回了什么？':'来，跟我打个招呼。',mio:mioLine(trip,'idle'),captain:f.sailed?'我会等。':'准备好上船了吗？',traveler:'你也在等雨停吗？',dog:'汪！',player:''}[voice.role!]) : intro ? (f.seed?'拖我去点亮星灯！':'月窗下的书在发光！') : ''
     if(nearbyGreeting!==text){ nearbyGreeting=text;hint.textContent=text;hint.hidden=!text }
     if(text) {
-      const q=voice??bird.pos
-      hint.style.left=clamp((q.x-cam.x)*cam.scale,96,w-96)+'px'
-      hint.style.top=clamp((q.y-cam.y-(voice?.id==='keeper'?225:voice?172:56))*cam.scale,140,h-150)+'px'
+      const q=voice??bird.pos, x=(q.x-cam.x)*cam.scale, y=(q.y-cam.y)*cam.scale
+      // Returning from the nets puts the player directly above Mio.
+      const beside=voice?.id==='mio' && player.y<q.y-32
+      hint.classList.toggle('east',beside && x<=w/2)
+      hint.classList.toggle('west',beside && x>w/2)
+      hint.style.left=(beside ? x+(x<=w/2?36:-36) : clamp(x,96,w-96))+'px'
+      const above=voice?.id==='keeper'?225:voice?172:56
+      hint.style.top=(beside ? clamp(y-51*cam.scale,110,h-86) : clamp(y-above*cam.scale,140,h-150))+'px'
     }
     moveLabels(w,h)
     const x=String(Math.round(player.x)), y=String(Math.round(player.y))
