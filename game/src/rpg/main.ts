@@ -1,3 +1,4 @@
+import { createWorlds } from './worlds.ts'
 import { campaignStore } from './bookmark.ts'
 import { createPostcard } from './postcard.ts'
 import { createLedger } from './ledger.ts'
@@ -18,6 +19,7 @@ import { paint, type Camera, type Pose } from './paint.ts'
 import { resume, returnFromCourt, interact, mioLine, objective, visibleSpots, type Reply } from './story.ts'
 import type { Portal } from '../core/journey.ts'
 
+declare const WORLD_DEMO:boolean
 declare const BOOKSHOP_PACKS: readonly Portal[]
 declare const RPG_ASSETS: Record<string,string> | undefined
 const inline = typeof RPG_ASSETS === 'undefined' ? undefined : RPG_ASSETS
@@ -27,15 +29,17 @@ const $ = <T extends HTMLElement = HTMLElement>(id:string) => document.getElemen
 const world = $('world'), tags = $('targets')
 const talk = $<HTMLDialogElement>('talk'), menu = $<HTMLDialogElement>('menu'), book = $<HTMLDialogElement>('book')
 const inputText = $('use').querySelector('span')!
-const paused = () => trip.inCourt || talk.open || menu.open || book.open || ledger.open || postcard.open
+const paused = () => !!edition?.scene || trip.inCourt || talk.open || menu.open || book.open || ledger.open || postcard.open
 const reduced = matchMedia('(prefers-reduced-motion: reduce)')
 const clamp = (n:number,l:number,r:number) => Math.max(l,Math.min(n,r))
 const sayDisabled = () => { $('saving').textContent='浏览器禁用了本地存储，本次进度只保留至刷新。' }
-const bookmark = campaignStore(sayDisabled)
+const bookmark = campaignStore(sayDisabled, WORLD_DEMO?'folio.game.worlds.1':undefined)
 // An opt-in chapter preview can be replayed without reading or writing the campaign.
-const preview=new URLSearchParams(location.search).get('preview')==='page7'
+const preview=!WORLD_DEMO&&new URLSearchParams(location.search).get('preview')==='page7'
 const raw=preview?null:bookmark.read()
 const trip = resume(raw)
+const edition=WORLD_DEMO?createWorlds(trip,raw):undefined
+const goal=()=>edition?.objective()??objective(trip)
 if(preview){
   trip.inCourt=true
   returnFromCourt(trip,loadCourt({version:1,stage:'together',seed:bowl,seedIndex:1,studied:[0,1],pets:1,rewarded:true}))
@@ -73,7 +77,7 @@ function toast(message:string) {
 function persist() {
   if(preview)return
   if(trip.inCourt&&court)trip.court=saveCourt(court.run)
-  bookmark.write({version:1,...trip,stars:bird.marks})
+  bookmark.write({version:1,...trip,stars:bird.marks,ferry:edition?.ferry})
 }
 function turn(dx:number,dy:number):Facing {
   return Math.abs(dx)>Math.abs(dy) ? dx<0?'left':'right' : dy<0?'up':'down'
@@ -86,7 +90,7 @@ let trail:Point[] = []
 let spots:Spot[] = [], buttons:HTMLButtonElement[]=[]
 let first = true
 let path:Point[] = []
-let target:Spot|undefined
+let target:{spot:Spot,interact:boolean}|undefined
 let near:Spot|undefined
 let thumb:Point|undefined
 let press:(Point & {id:number})|undefined
@@ -141,6 +145,7 @@ function enterCourt(announce:boolean){
 function leaveCourt(){
   if(!court||!trip.inCourt)return
   const earned=returnFromCourt(trip,court.run)
+  if(earned&&edition)f.bloom=true
   const enabled=court.exit()
   if(enabled!==soundOn())void switchSound().then(updateSound)
   host.hidden=true
@@ -154,6 +159,7 @@ function leaveCourt(){
   refresh()
   passage(earned?'带回月露花笺':'纸鸟归巢','潮汐书局')
   sfx(earned?'bloom':'page')
+  if(earned&&edition){toast('月露花笺 · 月窗下开花了');return}
   if(earned){
     moodUntil=lastNow+2500;reaction='home'
     toast('获得月露花笺 · 交给馆主汐')
@@ -169,7 +175,8 @@ function updateSound(on:boolean){
 
 function launch() {
   if(paused())return
-  const treasure = trip.map==='harbor'&&!f.shell?'bench':trip.map==='alley'&&!f.petal?'stall':
+  const treasure = edition ? edition.scout() :
+    trip.map==='harbor'&&!f.shell?'bench':trip.map==='alley'&&!f.petal?'stall':
     trip.map==='library'&&bird.total===3?'chest':objective(trip)[0]
   const aim=spots.find(s=>s.id===treasure)!
   bird.scout({x:aim.x,y:aim.y-34})
@@ -206,7 +213,7 @@ function updateUse() {
 function refresh() {
   setHallAudible(trip.map==='library')
   starCount()
-  const room=maps[trip.map], [current,task]=objective(trip)
+  const room=maps[trip.map], [current,task]=goal()
   const source = books.find(b=>b.work===(trip.map==='harbor'?'tidepost':'cowboy-bebop-tv'))
   $('title').textContent=room.title
   $('flytext').textContent=trip.map==='library'&&bird.total<3?'放飞点灯':'纸鸟探路'
@@ -214,17 +221,30 @@ function refresh() {
   $('area').textContent=trip.map==='library'&&f.bloom&&!night.shared?(night.binding?'第二夜 · 末班渡船':'第一夜 · 第七页'):trip.map==='library' || !source?room.subtitle:source.title+' · '+(trip.map==='harbor'?source.chapterTitle:source.episode)
   if(preview&&trip.map==='library')$('area').textContent=night.binding?'试读 · 第二夜':'试读 · 刷新重玩'
   document.title=trip.map==='library'?'潮汐书局 · 星月书厅':room.title+' · 潮汐书局'
+  if(edition){
+    $('area').textContent=trip.map==='library'?'作品之夜':edition.ferry.sailed?'末班渡船 · 6:48':'末班渡船 · 6:47'
+    document.title=$('title').textContent+' · '+$('area').textContent
+    // Decode Mio's local portrait while the player crosses the quay.
+    if(trip.map==='harbor' && document.body.dataset.map!=='harbor'){
+      const mio=source?.actors.find(a=>a.slug==='mio')
+      if(mio){
+        const portrait=$<HTMLImageElement>('portrait')
+        portrait.src=imagePath(mio.portrait)
+        void portrait.decode().catch(()=>{}) // A later dialogue can retry a failed load.
+      }
+    }
+  }
   $('task').textContent=task
   $('count').textContent=(Number(f.sailed)+Number(f.found)+Number(f.seed))+' / 3'
   document.body.dataset.moon=f.bloom?'bloom':f.seed?'seed':trip.court?.stage??'new'
   document.body.dataset.done=f.done&&f.bloom?'yes':'no'
   document.body.dataset.map=trip.map
-  spots=visibleSpots(trip)
+  spots=edition?.spots()??visibleSpots(trip)
   tags.replaceChildren()
   buttons=spots.map(spot=>{
     const b=document.createElement('button')
-    const primary=spot.id===current && !(trip.map==='library'&&f.done&&night.shared&&current==='keeper')
-    const secret=['desk','chest','bench','stall'].includes(spot.id) && !primary
+    const primary=spot.id===current && !(edition&&trip.map==='library') && !(trip.map==='library'&&f.done&&night.shared&&current==='keeper')
+    const secret=!(edition&&spot.id==='bench')&&['desk','chest','bench','stall'].includes(spot.id) && !primary
     b.dataset.spot=spot.id; b.title=spot.name; b.setAttribute('aria-label',spot.name)
     b.className='spot'+(portal(spot)?' gate':'')+(primary?' active':'')+(secret?' spark':'')
     const ico=document.createElement('i')
@@ -234,6 +254,11 @@ function refresh() {
       const sub=document.createElement('small')
       sub.textContent=f.bloom?'月下寻籽 · 已开花':f.seed?'月下寻籽 · 已归还':trip.court?'月下寻籽 · 继续':'月下寻籽'
       b.append(sub)
+    }
+    if(edition?.sub(spot.id)){
+      const label=document.createElement('small')
+      label.textContent=edition.sub(spot.id)
+      b.append(label)
     }
     b.onclick=()=>go(spot)
     tags.append(b)
@@ -267,6 +292,8 @@ function moveLabels(w:number,h:number) {
     }
     if(edge && (left||right) && s.id==='exit') y=h-108
     if(edge && !portal(s)) y=clamp(y,Math.min(196,h*.48),h-170)
+    // Across the east bench the offscreen pier and the captain share a bearing.
+    if(edition&&s.id==='lamp'&&(left||right))y=Math.min(h*.64,h-175)
     x=clamp(x,b.offsetWidth/2+10,w-b.offsetWidth/2-10)
     y=clamp(y, (x<333 && y<190)?(h<520?114:w<690?142:184):x>w-155?110:30, h-((w<690||Math.abs(x-w/2)<175)?97:36))
     b.style.transform='translate3d('+Math.round(x-b.offsetWidth/2)+'px,'+Math.round(y-b.offsetHeight/2)+'px,0)'
@@ -282,7 +309,10 @@ function show(s:Spot,reply:Reply) {
   const slug=s.id==='traveler'?'spike':s.id==='dog'?'ein':s.id
   const person=books.flatMap(b=>b.actors).find(a=>a.slug===slug)
   portrait.hidden=!person && !s.role
-  if(person) portrait.src=imagePath(person.portrait)
+  if(person) {
+    const src=imagePath(person.portrait)
+    if(!portrait.naturalWidth||portrait.getAttribute('src')!==src)portrait.src=src
+  }
   else if(s.role) {
     const canvas=document.createElement('canvas')
     canvas.width=canvas.height=100
@@ -303,7 +333,11 @@ function activate(s:Spot) {
   player.age=0
   if(s.id==='desk'&&f.bloom){ledger.show();return}
   const before=trip.map
-  const reply=interact(trip,s.id)
+  const reply=edition?edition.reply(s,backgrounds.alley,persist,()=>{
+    idle();refresh();sfx('page',trip.map)
+    buttons.find(b=>b.dataset.spot===s.id)?.focus({preventScroll:true})
+  }):interact(trip,s.id)
+  if(edition?.scene){setHallAudible(false);$('toast').hidden=$('bubble').hidden=true;nearbyGreeting='';persist();return}
   if(trip.inCourt){ enterCourt(true);return }
   if(s.id==='signal'){
     const lamp=night.binding==='loan'
@@ -329,7 +363,7 @@ function activate(s:Spot) {
     trail=[]
     dog={...player,x:player.x-48,moving:false}
     if(!reduced.matches) world.animate([{opacity:.32},{opacity:1}],{duration:370})
-    toast(maps[trip.map].title+'  ·  '+maps[trip.map].subtitle)
+    toast(edition&&trip.map==='harbor'?(f.sailed?'末班渡船已离港':'第三声汽笛响过，钟还停在 6:47。'):maps[trip.map].title+'  ·  '+maps[trip.map].subtitle)
   } else if(reply) {
     if(s.id==='dog') {
       dog={x:s.x,y:s.y,moving:false,direction:'right'}
@@ -345,17 +379,24 @@ function activate(s:Spot) {
   }
   refresh()
 }
-function go(s:Spot) {
+function go(s:Spot,interact=true) {
   if(paused()) return
   idle(); first=false
-  if(resting(s)) return activate(s)
+  if(resting(s)){
+    if(interact)activate(s)
+    else toast('已到达 · 点'+s.name+'互动')
+    return
+  }
   path=navigation.route(trip.map,player,s,Math.min(s.radius??94,s.id==='signal'?111:76))
-  target=path.length?s:undefined
+  target=path.length?{spot:s,interact}:undefined
   if(!target) toast('试试从另一边靠近')
 }
 function guide() {
-  const s=spots.find(s=>s.id===objective(trip)[0])
-  if(s)go(s)
+  const s=spots.find(s=>s.id===goal()[0])
+  if(!s||paused())return
+  if(!edition){go(s);return}
+  if(trip.map==='library'&&f.sailed&&f.found){notes();return}
+  go(s,false)
 }
 function tap(p:Point) {
   if(paused())return
@@ -371,7 +412,10 @@ function tap(p:Point) {
   if(s) return go(s)
   if(bird.nearLight(p)) { bird.send(p); return }
   if(trip.map==='alley'&&Math.abs(p.x-1045)<46&&Math.abs(p.y-715)<61) return go(spots.find(s=>s.id==='lamp')!)
-  if(trip.map==='harbor'&&Math.abs(p.x-1350)<70&&Math.abs(p.y-441)<54) return go(spots.find(s=>s.id==='bench')!)
+  if(trip.map==='harbor'&&Math.abs(p.x-1350)<70&&Math.abs(p.y-441)<54) {
+    const bench=spots.find(s=>s.id==='bench')
+    if(bench)return go(bench)
+  }
   sfx('tap',trip.map)
   path=navigation.route(trip.map,player,p)
   target=undefined;first=false
@@ -383,6 +427,17 @@ function notes() {
   root.replaceChildren()
   const write=(tag:string,line:string)=>{
     const node=document.createElement(tag); node.textContent=line; root.append(node)
+  }
+  if(edition){
+    edition.notes(root)
+    if(trip.map==='harbor'){
+      const back=document.createElement('button')
+      back.textContent='沿光圈返回书局'
+      back.onclick=()=>{book.close();go(spots.find(s=>s.id==='exit')!)}
+      root.append(back)
+    }
+    book.showModal()
+    return
   }
   if(f.bloom){
     write('h3',(night.shared?'✓ ':'')+'第一章 · 打烊以后，还有船吗？')
@@ -443,7 +498,7 @@ function listen() {
   for(const d of [book,menu]) d.querySelector<HTMLButtonElement>('.x')!.onclick=()=>d.close()
   const directions=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight']
   window.addEventListener('keydown',e=>{
-    if(trip.inCourt||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return
+    if(edition?.scene||trip.inCourt||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return
     // A held key can otherwise activate the button that gains focus after an interaction.
     if(e.repeat&&e.target instanceof HTMLButtonElement&&['Enter','NumpadEnter','Space'].includes(e.code)){
       e.preventDefault()
@@ -567,9 +622,12 @@ function step(ms:number, dt:number) {
       if(amount===1)trail.shift()
     }
   }
-  if(target && resting(target))activate(target)
+  if(target && resting(target.spot)){
+    if(target.interact)activate(target.spot)
+    else {idle();persist()}
+  }
   else if(target && !path.length)target=undefined
-  else if(near && portal(near) && !target && distance(player,near)<43 && player.moving) activate(near)
+  else if(near && portal(near) && !(edition&&near.id==='exit') && !target && distance(player,near)<43 && player.moving) activate(near)
 }
 
 class Field extends Phaser.Scene {
@@ -585,6 +643,7 @@ class Field extends Phaser.Scene {
     else refresh()
   }
   update(ms:number,dt:number) {
+    if(edition?.scene){edition.scene.update(Math.min(dt,64));return}
     if(trip.inCourt&&court){
       this.lastRegion=undefined
       const run=court.run,stage=run.stage,marks=run.marks,given=run.rewarded
@@ -604,7 +663,7 @@ class Field extends Phaser.Scene {
     lastNow=ms
     const msStep=Math.min(dt,64)
     step(ms,msStep)
-    if(trip.inCourt)return
+    if(trip.inCourt||edition?.scene)return
     if(trip.map==='harbor'&&night.binding)signal.update(msStep/1000,.51*Math.sin(ms*.001))
     const stars=bird.marks
     bird.update(player,msStep/1000,player.moving,reduced.matches)
@@ -629,10 +688,11 @@ class Field extends Phaser.Scene {
     paint(ctx,backgrounds[trip.map],trip,cam,player,dog,spots,ms,path,first,reduced.matches,bird,
       dashing,ms<moodUntil?reaction:'',still,signal,
       night.shared?(signAt<0||reduced.matches?99:(ms-signAt)/1000):-1)
+    edition?.souvenirs(ctx,cam,reduced.matches?0:ms)
     const hint=$('bubble')
     const voice=$('coda').hidden && still>1850 && !paused() && !reduced.matches && near?.role && still%11500<4950 ? near : null
-    const intro=first && !paused() && !bird.aim && !bird.goal && trip.map==='library' && still>3700 && still<8300 && bird.total<3
-    const text=voice ? ({keeper:f.seed&&!f.bloom?'你带回了什么？':'来，跟我打个招呼。',mio:mioLine(trip,'idle'),captain:f.sailed?'我会等。':'准备好上船了吗？',traveler:'你也在等雨停吗？',dog:'汪！',player:''}[voice.role!]) : intro ? (f.seed?'拖我去点亮星灯！':'月窗下的书在发光！') : ''
+    const intro=!edition && first && !paused() && !bird.aim && !bird.goal && trip.map==='library' && still>3700 && still<8300 && bird.total<3
+    const text=voice ? ({keeper:f.seed&&!f.bloom?'你带回了什么？':'来，跟我打个招呼。',mio:edition?.message()??mioLine(trip,'idle'),captain:edition?(f.sailed?'总算到齐了。':'还差一位。'):f.sailed?'我会等。':'准备好上船了吗？',traveler:'你也在等雨停吗？',dog:'汪！',player:''}[voice.role!]) : intro ? (f.seed?'拖我去点亮星灯！':'月窗下的书在发光！') : ''
     if(nearbyGreeting!==text){ nearbyGreeting=text;hint.textContent=text;hint.hidden=!text }
     if(text) {
       const q=voice??bird.pos, x=(q.x-cam.x)*cam.scale, y=(q.y-cam.y)*cam.scale

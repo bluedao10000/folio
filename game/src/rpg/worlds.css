@@ -1,0 +1,55 @@
+body[data-map=library] .gate:is([data-spot=harbor],[data-spot=alley]) {display:grid;grid-template-columns:auto 1fr;column-gap:7px;row-gap:3px;text-align:center;border-radius:10px;padding:10px 16px;line-height:1.4;font:700 19px/1.2 var(--serif);background:#241d2df1;color:#ffe6ad}
+body[data-map=library] .gate[data-spot=alley]{background:#062737f2;color:#bffbf8}
+.gate small {grid-column:1/-1;font:500 13px/1.4 "PingFang SC",sans-serif;letter-spacing:.02em}
+#tide {position:absolute;inset:0;overflow:hidden;text-align:center;color:#fff5dc;isolation:isolate}
+#tide canvas {position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;z-index:-2}
+#tide:after {pointer-events:none;content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(#09132b80,transparent 22%,transparent 60%,#041326 99%)}
+#tide button {font-weight:600;border:1px solid #fbd6978a;color:var(--gold);padding:8px 18px;min-height:44px;border-radius:7px;background:#0c1c32f5;box-shadow:0 4px 14px #020d1d50}
+#tide button:hover {border-color:#fff7d7}
+#tide .watch {position:absolute;top:max(4%,env(safe-area-inset-top));width:100%;pointer-events:none;text-shadow:0 2px 12px #031327}
+#tide .watch small{display:block;font-size:clamp(11px,1.5vw,14px);color:#f3cf8d;letter-spacing:.17em}
+#tide .watch strong{font:clamp(44px,9vh,88px)/1.15 Georgia;letter-spacing:.06em;font-variant-numeric:tabular-nums}
+#offPier,#ask{position:absolute;top:max(18px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left))}
+#ask{left:auto;right:max(16px,env(safe-area-inset-right))}
+#piers button,#stamp{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;top:70%}
+#tide #piers button[aria-pressed=true],#tide #homePier,#tide #shoes{border-color:#ffe3a4;color:#362030;background:linear-gradient(#fff1c4,#ebba6c)}
+#tide[data-phase=lay] #piers button {background:#b6fff3;color:#052843}
+#stamp{top:60%;background:#ffeac4;color:#812e31;font:700 17px/1.1 Georgia,serif;letter-spacing:.12em;padding:4px 9px;border:2px solid #8d4637;transform:translate(-50%,-50%) rotate(-5deg)}
+.tideFoot {position:absolute;bottom:max(4.5%,env(safe-area-inset-bottom));width:100%;padding-inline:18px}
+#tide p{max-width:38em;margin:0 auto 14px;font:600 clamp(16px,1.7vw,21px)/1.55 var(--serif);text-shadow:0 2px 6px #041222}
+#tide #shoes,#tide #homePier {min-width:190px}
+#roll button+button{margin-left:10px}
+@media(max-width:650px){
+ body[data-map=library] .gate:is([data-spot=harbor],[data-spot=alley]) {font-size:16px;padding:9px}
+ .gate small {font-size:12px}
+ #tide .watch {top:12%}
+ #tide button{padding:7px 11px;font-size:14px}
+ #tide #piers button{min-width:23vw;top:66%}
+ #stamp {top:59%}
+ .tideFoot {bottom:max(5%,env(safe-area-inset-bottom))}
+}
+@media(max-height:600px){
+ #tide .watch {top:2%}
+ #tide #piers button{top:71%}
+ #tide .watch strong{font-size:34px}
+ #tide .watch small {font-size:10px}
+ #stamp{top:57%;font-size:14px;padding:3px 6px}
+ #tide p {font-size:14px;line-height:1.35;margin-bottom:6px}
+ .tideFoot{bottom:2%}
+ #tide button{font-size:14px;padding:6px 12px}
+ #tide[data-phase=light] .tideFoot,#tide[data-phase=lay] .tideFoot{display:flex;gap:10px;align-items:center;justify-content:center}
+ #tide[data-phase=light] p,#tide[data-phase=lay] p {margin:0;max-width:60vw}
+ #tide #shoes {min-width:95px}
+}
+
+#stamp{pointer-events:none}
+#talk .speech img{flex-shrink:0}
+#tide canvas {cursor:pointer;touch-action:manipulation}
+body[data-map=harbor] #toast {top:auto;bottom:18%}
+@media(max-height:450px) {
+ #tide #roll button {min-height:40px}
+ .tideFoot{bottom:max(1.5%,env(safe-area-inset-bottom))}
+ #tide p {font-size:13px;margin-bottom:4px}
+ #tide .watch small{display:none}
+ #tide .watch {top:4%}
+}

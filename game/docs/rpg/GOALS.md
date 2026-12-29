@@ -1,8 +1,8 @@
 # 潮汐书局 · 当前目标
 
-愿景是让玩家进入可信的二次元世界，愿意回来看一个记得自己做过什么的人。首个垂直切片从进书局、药院、借书簿、白帆港到打烊合照。下一轮读此表、[设计原则](../../../.agents/skills/design-principles/SKILL.md) 和最近一次实验，再决定做什么。目标变更要保留旧门槛和未达标案例。
+当前目标是让玩家亲手体验不同作品。先做[作品探索](#作品探索--独立样板)，观察玩家回到书厅后是否主动打开另一本书。保留原主线从进书局、药院、借书簿、白帆港到打烊合照的完整旅程，人物仍应记得玩家做过的事。下一轮读此表、[设计原则](../../../.agents/skills/design-principles/SKILL.md) 和最近一次实验，再决定做什么。目标变更要保留旧门槛和未达标案例。
 
-**2026-12-29 决策**　[首轮 RPG-HOLD](../../../experiments/bookshop-hold/README.md) 修复长按误领。下一项 C1 是让阿澪记得你已找到票。[她刚指向船长](../../../experiments/bookshop-hold/evidence/reply.jpg)，[随后却还在找票](../../../experiments/bookshop-hold/evidence/idle.jpg)。先核对剧情事实，再调演出。参考 [story.ts](../../src/rpg/story.ts) 和 [main.ts](../../src/rpg/main.ts)，不改导航或存档结构。若回归出现新的阻断或误存，优先处理。
+**原版基线与反例**　[首轮 RPG-HOLD](../../../experiments/bookshop-hold/README.md) 修复长按误领。[C1](../../../experiments/bookshop-0647/mio.md) 处理持票记忆。[她刚指向船长](../../../experiments/bookshop-hold/evidence/reply.jpg)，[随后却还在找票](../../../experiments/bookshop-hold/evidence/idle.jpg)。先核对剧情事实，再调演出。参考 [story.ts](../../src/rpg/story.ts) 和 [main.ts](../../src/rpg/main.ts)，不改导航或存档结构。若回归出现新的阻断或误存，优先处理。
 
 ## 第一阶段 · 让玩家亲手决定
 
@@ -37,3 +37,11 @@ P1 / M1 是每轮的移动护栏，进入本阶段前不得把桌面结果当真
 [首轮桌面代理测量](../../../experiments/bookshop-hold/evidence/measure.json) 使用 Chrome 触屏模拟，五轮各自重建离线上下文。A/B 的 rAF 间隔 P95 分别为 16.8 和 16.7 ms。物理 iPhone 的 Safari 会话被锁屏阻止，不能用这些测量填写手机指标。
 
 代码契约、自动试玩、真机、真实玩家分别报告。真人观察先征得同意，不收录个人资料。阶段一的验收是稳定体验的前提，无法替代后二者。
+
+## 作品探索 · 独立样板
+
+2026-12-29 按选书后进入不同作品的产品目标，保留以上主线与原门槛，新增 [BOOK-0647](../../../experiments/bookshop-0647/README.md) P0。先验证换书后是否要换一种判断。玩家可先选港口或雨巷，在港口从倒影辨认乘客并亲手点名，在雨巷预判路线截击，回馆能带回各自的物件。导航、单键连发、错误票号均不能代为成功。不得覆盖主档。
+
+- [C1](../../../experiments/bookshop-0647/mio.md) 情境记忆局部通过。先捡与先问、带票与交票、外借与留店、恢复和回访由两套引擎验证。旧失败保留在首轮证据里，尚未由陌生人辨识朝向。
+- [BOOK-0647](../../../experiments/bookshop-0647/README.md) 真实网页已走完两种选书顺序、错误恢复和奖励。主线及作品版分档。白帆港记住灯位和乘客进度，唐人街一轮从头追，取得铃铛后可逆风重玩。药院沿用原关卡。
+- [M1](../../../experiments/bookshop-0647/measure.md) 单页增加 0.18%。桌面模拟五对测量首个可走帧中位数为 308.5 → 311.2 ms，帧间隔 P95 均为 16.7 ms。实体设备未验。W1 与 U1 的真人门槛继续开放。下一步按[作品首玩表](../../../experiments/bookshop-0647/first-play.md)观察玩家会不会自行翻开另一本书。若只靠穷举过关，先调整线索。

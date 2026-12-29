@@ -141,23 +141,23 @@ function rainRings(c:C,player:Pose,dog:Pose|undefined,ms:number) {
   }
   c.restore()
 }
-function floor(c:C,t:Trip,ms:number,player:Pose) {
+function floor(c:C,t:Trip,ms:number,player:Pose,spots:Spot[]) {
   const f = t.flags
   if (t.map === 'library') {
     hallLight(c,ms/1000)
     bookshelf(c,353,gold,player,ms); bookshelf(c,1192,mint,player,ms)
     moonShelf(c,player,ms/1000,f.bloom)
-    if (f.sailed) {
+    if (f.sailed && spots.some(s=>s.id==='desk')) {
       ticket(c,177,410,0)
       for(let j=0;j<4;j++) oval(c,337+21*j,390+j*7,34-j*4,6,'#a2f5fdae')
     }
-    if(f.found) for(let i=0;i<8;i++) paw(c,1190-34*i,408+i*15+i%2*10,-2)
+    if(f.found && spots.some(s=>s.id==='desk')) for(let i=0;i<8;i++) paw(c,1190-34*i,408+i*15+i%2*10,-2)
     c.globalAlpha=1
   } else {
     const x=t.map==='harbor'?737:769, y=t.map==='harbor'?939:949
     portal(c,x,y,mint,ms,false)
     if (t.map==='harbor') {
-      if (!f.ticket) ticket(c,424,298,ms)
+      if (spots.some(s=>s.id==='ticket')) ticket(c,424,298,ms)
       for(let i=0;i<34;i++) {
         const xx=515+(i*115.71)%435, yy=14+(i*32.78)%212
         c.globalAlpha=.4+.38*Math.cos(ms*.003+i*24)
@@ -188,7 +188,7 @@ export function paint(c:C, background:HTMLImageElement, t:Trip, cam:Camera, play
   c.drawImage(background,0,0,1536,1024)
   c.imageSmoothingEnabled = t.map==='library'
   const tick = calm? 380 : ms
-  floor(c,t,tick,player)
+  floor(c,t,tick,player,spots)
   if(t.map==='alley'&&!calm)rainRings(c,player,t.flags.dog?dog:undefined,ms)
   bird.lamps(c,tick)
   if(!calm&&t.map==='library'){

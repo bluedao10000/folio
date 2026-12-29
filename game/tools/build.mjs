@@ -32,15 +32,16 @@ const courtTemplate='<style>'+courtStyles+':host{background:transparent}</style>
 for (const file of ['index.html','adventure.css']) bytes += await copy(join(root,'src/rpg',file),file)
 for (const file of ['index.html', 'style.css', 'counter.css']) bytes += await copy(join(root, 'src/browser', file), file === 'index.html' ? 'archive.html' : file)
 const nav = await navigationDefine()
-for (const entry of ['main', 'stage', 'adventure']) {
+for (const entry of ['main', 'stage', 'adventure', 'worlds']) {
+  const isGame = entry==='adventure'||entry==='worlds'
   const outfile = join(out, entry + '.js')
   await build({
-    absWorkingDir: root, entryPoints: [entry === 'adventure' ? 'src/rpg/main.ts' : 'src/browser/' + entry + '.ts'],
+    absWorkingDir: root, entryPoints: [isGame ? 'src/rpg/main.ts' : 'src/browser/' + entry + '.ts'],
     bundle: true, format: 'iife', outfile, target: 'es2022', minify: true,
-    define: { ...(entry === 'adventure' ? nav : {}), BOOKSHOP_PACKS: JSON.stringify(books), COURT_TEMPLATE:JSON.stringify(courtTemplate) },
+    define: { WORLD_DEMO:String(entry==='worlds'), ...(isGame ? nav : {}), BOOKSHOP_PACKS: JSON.stringify(books), COURT_TEMPLATE:JSON.stringify(courtTemplate) },
   })
   const size = (await stat(outfile)).size
-  bytes += size
+  if(entry!=='worlds') bytes += size
   console.log(entry, size, 'bytes')
 }
 console.log(books.length, 'reader portals, 3 RPG shelves,', bytes, 'bytes of runtime files in', out)
@@ -52,16 +53,22 @@ for (const file of new Set([...maps, ...books.flatMap(b => b.actors.map(a => a.p
   assets[file] = 'data:' + mime + ';base64,' + (await readFile(join(out,file))).toString('base64')
 }
 const text = file => readFile(join(out,file), 'utf8')
-const js = ('const RPG_ASSETS=' + JSON.stringify(assets) + ';\n' + await text('adventure.js'))
-  .replace(/<\/script/gi,'<\\/script').replaceAll('\r\n','\n')
-const hash = createHash('sha256').update(js).digest('base64')
-const css = await text('adventure.css')
-const html = (await text('index.html'))
-  .replace("script-src 'self'", "script-src 'sha256-" + hash + "'")
-  .replace('<link rel="stylesheet" href="adventure.css">', () => '<style>'+css+'</style>')
-  .replace('<script defer src="adventure.js"></script>', '')
-  .replace('<a href="archive.html">自由阅读与试营业</a>', '')
-  .replace('id="archive" href="archive.html"', 'id="archive"')
-  .replace('</body>', () => '<script>'+js+'</script></body>')
-await writeFile(join(root,'build','潮汐书局.html'), html)
-console.log('Standalone RPG', Buffer.byteLength(html), 'bytes')
+for(const edition of ['adventure','worlds']){
+  const css=(await text('adventure.css'))+(edition==='worlds'?await readFile(join(root,'src/rpg/worlds.css'),'utf8'):'')
+  if(edition==='worlds'){
+    await writeFile(join(out,'worlds.css'),css)
+    await writeFile(join(out,'worlds.html'),(await text('index.html')).replace('adventure.js','worlds.js').replace('adventure.css','worlds.css'))
+  }
+  const js = ('const RPG_ASSETS=' + JSON.stringify(assets) + ';\n' + await text(edition+'.js'))
+    .replace(/<\/script/gi,'<\\/script').replaceAll('\r\n','\n')
+  const hash = createHash('sha256').update(js).digest('base64')
+  const html = (await text('index.html'))
+    .replace("script-src 'self'", "script-src 'sha256-" + hash + "'")
+    .replace('<link rel="stylesheet" href="adventure.css">', () => '<style>'+css+'</style>')
+    .replace('<script defer src="adventure.js"></script>', '')
+    .replace('<a href="archive.html">自由阅读与试营业</a>', '')
+    .replace('id="archive" href="archive.html"', 'id="archive"')
+    .replace('</body>', () => '<script>'+js+'</script></body>')
+  await writeFile(join(root,'build',edition==='worlds'?'潮汐书局·作品之夜.html':'潮汐书局.html'), html)
+  console.log('Standalone RPG', Buffer.byteLength(html), 'bytes')
+}

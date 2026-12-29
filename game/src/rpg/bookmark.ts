@@ -1,8 +1,6 @@
 // Chrome can transiently expose an empty or older localStorage area during
 // file:// reloads. Keep a tab-local checkpoint before the first render saves.
-const key = 'folio.game.rpg.1'
-
-export function campaignStore(disabled: () => void) {
+export function campaignStore(disabled: () => void, key = 'folio.game.rpg.1') {
   const checkpoint = location.protocol === 'file:' ? key + ':' + location.pathname : null
   let revision = 0
   let previous = ''
