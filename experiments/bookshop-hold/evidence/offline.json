@@ -1,0 +1,725 @@
+{
+  "chrome": "159.0.8154.113",
+  "results": [
+    {
+      "file": "bookshop/index.html",
+      "scenario": "default",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 1,
+      "slides": 3,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "ts",
+      "online": false,
+      "engine": "ts",
+      "reason": null,
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "blood",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 1,
+      "slides": 2,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "missing",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "null",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "denied",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript init SecurityError: WebAssembly disabled by host"
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "compile",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": "CompileError",
+      "warnings": [
+        "[navigation] using TypeScript init CompileError: WebAssembly.instantiate(): expected 4 bytes, fell off end @+4"
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "timeout",
+      "online": false,
+      "engine": "ts",
+      "reason": "timeout",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript timeout "
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "route",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 0,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_route] (<anonymous>:45:58)\n    at Object.s [as route] (file:///game/build/bookshop/adventure.js:1:64953)\n    at Object.route (file:///game/build/bookshop/adventure.js:1:124425)\n    at is (file:///game/build/bookshop/adventure.js:281:8780)\n    at l.onclick (file:///game/build/bookshop/adventure.js:281:4458)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "slide",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 0,
+      "slides": 1,
+      "retries": 0,
+      "error": "RuntimeError",
+      "firstStep": [
+        770,
+        770
+      ],
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_slide] (<anonymous>:45:58)\n    at Object.r [as slide] (file:///game/build/bookshop/adventure.js:1:64831)\n    at Object.slide (file:///game/build/bookshop/adventure.js:1:124526)\n    at Gh (file:///game/build/bookshop/adventure.js:281:16657)\n    at Sn.update (file:///game/build/bookshop/adventure.js:281:18415)\n    at initialize.step (file:///game/build/bookshop/adventure.js:115:6695)\n    at initialize.update (file:///game/build/bookshop/adventure.js:114:32764)\n    at initialize.step (file:///game/build/bookshop/adventure.js:1:271634)\n    at initialize.step (file:///game/build/bookshop/adventure.js:1:276103)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "overflow",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 3,
+      "retries": 0,
+      "error": "heap full",
+      "warnings": [
+        "[navigation] using TypeScript runtime Error: nav_route exceeded workspace\n    at Object.s [as route] (file:///game/build/bookshop/adventure.js:1:65031)\n    at Object.route (file:///game/build/bookshop/adventure.js:1:124425)\n    at is (file:///game/build/bookshop/adventure.js:281:8780)\n    at l.onclick (file:///game/build/bookshop/adventure.js:281:4458)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "bookshop/index.html",
+      "scenario": "walkable",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 3,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_walkable] (<anonymous>:45:58)\n    at Object.i [as walkable] (file:///game/build/bookshop/adventure.js:1:64662)\n    at Object.walkable (file:///game/build/bookshop/adventure.js:1:124324)\n    at Oh (file:///game/build/bookshop/adventure.js:281:1926)\n    at Gh (file:///game/build/bookshop/adventure.js:281:16804)\n    at Sn.update (file:///game/build/bookshop/adventure.js:281:18415)\n    at initialize.step (file:///game/build/bookshop/adventure.js:115:6695)\n    at initialize.update (file:///game/build/bookshop/adventure.js:114:32764)\n    at initialize.step (file:///game/build/bookshop/adventure.js:1:271634)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "default",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 1,
+      "slides": 2,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "ts",
+      "online": false,
+      "engine": "ts",
+      "reason": null,
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "blood",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 1,
+      "slides": 3,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "missing",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "null",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "denied",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript init SecurityError: WebAssembly disabled by host"
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "compile",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": "CompileError",
+      "warnings": [
+        "[navigation] using TypeScript init CompileError: WebAssembly.instantiate(): expected 4 bytes, fell off end @+4"
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "timeout",
+      "online": false,
+      "engine": "ts",
+      "reason": "timeout",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript timeout "
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "route",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 0,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_route] (<anonymous>:45:58)\n    at Object.s [as route] (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:64953)\n    at Object.route (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:124425)\n    at is (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:8780)\n    at l.onclick (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:4458)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "slide",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 0,
+      "slides": 1,
+      "retries": 0,
+      "error": "RuntimeError",
+      "firstStep": [
+        770,
+        770
+      ],
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_slide] (<anonymous>:45:58)\n    at Object.r [as slide] (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:64831)\n    at Object.slide (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:124526)\n    at Gh (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:16657)\n    at Sn.update (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:18415)\n    at initialize.step (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:480:6695)\n    at initialize.update (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:479:32764)\n    at initialize.step (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:271634)\n    at initialize.step (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:276103)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "overflow",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 3,
+      "retries": 0,
+      "error": "heap full",
+      "warnings": [
+        "[navigation] using TypeScript runtime Error: nav_route exceeded workspace\n    at Object.s [as route] (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:65031)\n    at Object.route (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:124425)\n    at is (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:8780)\n    at l.onclick (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:4458)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "潮汐书局.html",
+      "scenario": "walkable",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 3,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_walkable] (<anonymous>:45:58)\n    at Object.i [as walkable] (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:64662)\n    at Object.walkable (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:124324)\n    at Oh (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:1926)\n    at Gh (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:16804)\n    at Sn.update (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:646:18415)\n    at initialize.step (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:480:6695)\n    at initialize.update (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:479:32764)\n    at initialize.step (file:///game/build/%E6%BD%AE%E6%B1%90%E4%B9%A6%E5%B1%80.html:366:271634)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "default",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 3,
+      "slides": 319,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "ts",
+      "online": false,
+      "engine": "ts",
+      "reason": null,
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "blood",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 3,
+      "slides": 329,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "missing",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "null",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "denied",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript init SecurityError: WebAssembly disabled by host"
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "compile",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": "CompileError",
+      "warnings": [
+        "[navigation] using TypeScript init CompileError: WebAssembly.instantiate(): expected 4 bytes, fell off end @+4"
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "timeout",
+      "online": false,
+      "engine": "ts",
+      "reason": "timeout",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript timeout "
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "route",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 30,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_route] (<anonymous>:45:58)\n    at Object.i [as route] (file:///game/build/pharmacy/rain.js:2:8232)\n    at Object.route (file:///game/build/pharmacy/rain.js:2:67704)\n    at be.moveTo (file:///game/build/pharmacy/rain.js:121:10860)\n    at be.tap (file:///game/build/pharmacy/rain.js:121:11219)\n    at F.s.onclick.r.onclick (file:///game/build/pharmacy/rain.js:121:68996)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "slide",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 0,
+      "slides": 11,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_slide] (<anonymous>:45:58)\n    at Object.r [as slide] (file:///game/build/pharmacy/rain.js:2:8110)\n    at Object.slide (file:///game/build/pharmacy/rain.js:2:67805)\n    at be.stepBody (file:///game/build/pharmacy/rain.js:121:18484)\n    at be.walk (file:///game/build/pharmacy/rain.js:121:19312)\n    at be.step (file:///game/build/pharmacy/rain.js:121:22200)\n    at Object.L [as update] (file:///game/build/pharmacy/rain.js:121:76224)\n    at Fi.update (file:///game/build/pharmacy/rain.js:121:76785)\n    at initialize.step (file:///game/build/pharmacy/rain.js:116:6695)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "pharmacy/index.html",
+      "scenario": "overflow",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 62,
+      "retries": 0,
+      "error": "heap full",
+      "warnings": [
+        "[navigation] using TypeScript runtime Error: nav_route exceeded workspace\n    at Object.i [as route] (file:///game/build/pharmacy/rain.js:2:8310)\n    at Object.route (file:///game/build/pharmacy/rain.js:2:67704)\n    at be.moveTo (file:///game/build/pharmacy/rain.js:121:10860)\n    at be.tap (file:///game/build/pharmacy/rain.js:121:11219)\n    at F.s.onclick.r.onclick (file:///game/build/pharmacy/rain.js:121:68996)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "default",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 3,
+      "slides": 315,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "ts",
+      "online": false,
+      "engine": "ts",
+      "reason": null,
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "blood",
+      "online": false,
+      "engine": "blood",
+      "reason": null,
+      "loads": 1,
+      "routes": 3,
+      "slides": 329,
+      "retries": 0,
+      "error": null,
+      "warnings": [],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "missing",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "null",
+      "online": false,
+      "engine": "ts",
+      "reason": "unsupported",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript unsupported "
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "denied",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 0,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript init SecurityError: WebAssembly disabled by host"
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "compile",
+      "online": false,
+      "engine": "ts",
+      "reason": "init",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": "CompileError",
+      "warnings": [
+        "[navigation] using TypeScript init CompileError: WebAssembly.instantiate(): expected 4 bytes, fell off end @+4"
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "timeout",
+      "online": false,
+      "engine": "ts",
+      "reason": "timeout",
+      "loads": 1,
+      "routes": 0,
+      "slides": 0,
+      "retries": 0,
+      "error": null,
+      "warnings": [
+        "[navigation] using TypeScript timeout "
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "route",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 24,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_route] (<anonymous>:45:58)\n    at Object.i [as route] (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:173:8232)\n    at Object.route (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:173:67704)\n    at be.moveTo (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:10860)\n    at be.tap (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:11219)\n    at F.s.onclick.r.onclick (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:68996)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "slide",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 0,
+      "slides": 17,
+      "retries": 0,
+      "error": "RuntimeError",
+      "warnings": [
+        "[navigation] using TypeScript runtime RuntimeError: unreachable\n    at wasm://wasm/0543fef2:wasm-function[0]:0x21\n    at exports.<computed> [as nav_slide] (<anonymous>:45:58)\n    at Object.r [as slide] (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:173:8110)\n    at Object.slide (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:173:67805)\n    at be.stepBody (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:18484)\n    at be.walk (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:19312)\n    at be.step (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:22200)\n    at Object.L [as update] (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:76224)\n    at Fi.update (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:76785)\n    at initialize.step (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:287:6695)"
+      ],
+      "issues": []
+    },
+    {
+      "file": "药屋少女的呢喃·月下寻籽.html",
+      "scenario": "overflow",
+      "online": false,
+      "engine": "ts",
+      "reason": "runtime",
+      "loads": 1,
+      "routes": 1,
+      "slides": 58,
+      "retries": 0,
+      "error": "heap full",
+      "warnings": [
+        "[navigation] using TypeScript runtime Error: nav_route exceeded workspace\n    at Object.i [as route] (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:173:8310)\n    at Object.route (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:173:67704)\n    at be.moveTo (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:10860)\n    at be.tap (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:11219)\n    at F.s.onclick.r.onclick (file:///game/build/%E8%8D%AF%E5%B1%8B%E5%B0%91%E5%A5%B3%E7%9A%84%E5%91%A2%E5%96%83%C2%B7%E6%9C%88%E4%B8%8B%E5%AF%BB%E7%B1%BD.html:292:68996)"
+      ],
+      "issues": []
+    }
+  ]
+}

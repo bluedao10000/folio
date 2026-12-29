@@ -1,0 +1,109 @@
+{
+  "variant": "candidate",
+  "browser": "159.0.8154.113",
+  "viewport": {
+    "width": 1366,
+    "height": 850
+  },
+  "saveKey": "folio.game.rpg.1",
+  "steps": [
+    {
+      "name": "guide",
+      "map": "harbor",
+      "asked": false,
+      "ticket": false,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "guide",
+      "speaker": null,
+      "text": null,
+      "task": "向红邮筒旁的阿澪打听消息"
+    },
+    {
+      "name": "first-press",
+      "map": "harbor",
+      "asked": true,
+      "ticket": false,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "dismiss",
+      "speaker": "阿澪",
+      "text": "末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？",
+      "task": "搜寻西边渔网旁的船票"
+    },
+    {
+      "name": "repeat",
+      "map": "harbor",
+      "asked": true,
+      "ticket": false,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "dismiss",
+      "speaker": "阿澪",
+      "text": "末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？",
+      "task": "搜寻西边渔网旁的船票"
+    },
+    {
+      "name": "release",
+      "map": "harbor",
+      "asked": true,
+      "ticket": false,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "dismiss",
+      "speaker": "阿澪",
+      "text": "末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？",
+      "task": "搜寻西边渔网旁的船票"
+    },
+    {
+      "name": "closed-without-action",
+      "map": "harbor",
+      "asked": true,
+      "ticket": false,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "guide",
+      "speaker": null,
+      "text": null,
+      "task": "搜寻西边渔网旁的船票"
+    },
+    {
+      "name": "explicit-pickup",
+      "map": "harbor",
+      "asked": true,
+      "ticket": true,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "dismiss",
+      "speaker": "风里的纸片",
+      "text": "你从渔网下抽出一张被海水打湿的船票。背面写着「还差一个夏天」。",
+      "task": "把船票送给东边的船长"
+    },
+    {
+      "name": "space-release",
+      "map": "harbor",
+      "asked": true,
+      "ticket": true,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "dismiss",
+      "speaker": "阿澪",
+      "text": "你找到了！船长就在东边，白色渡船的舷梯旁。",
+      "task": "把船票送给东边的船长"
+    },
+    {
+      "name": "restored",
+      "map": "harbor",
+      "asked": true,
+      "ticket": true,
+      "sailed": false,
+      "engine": "ts",
+      "focus": "",
+      "speaker": null,
+      "text": null,
+      "task": "把船票送给东边的船长"
+    }
+  ],
+  "issues": [],
+  "result": "passed"
+}

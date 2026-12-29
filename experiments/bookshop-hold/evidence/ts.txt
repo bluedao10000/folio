@@ -1,0 +1,48 @@
+
+> test:nav:ts
+> FOLIO_TEST_NAV=ts npm run rpg && FOLIO_TEST_NAV=ts npm run test:rain
+
+
+> rpg
+> node tests/rpg-browser.mjs && node tests/rpg-explore.mjs && node tests/rpg-bird.mjs && node tests/rpg-bookmark.mjs && node tests/rpg-ledger.mjs && node tests/rpg-preview.mjs && node tests/held-input.mjs
+
+OK desktop loan offline RPG, pharmacy round trip, movement, ledger, signal, closing sign, 9 dialogues, settlement, reload
+OK phone keep offline RPG, pharmacy round trip, movement, ledger, signal, closing sign, 9 dialogues, settlement, reload
+OK keyboard movement, pre-quest pickup, secrets, chest, pharmacy last, combined seals, journal, save
+OK single HTML offline, drag / F / launch, constellation save, audio toggle, joystick, resize, inline portrait
+OK offline book, walk through shelf, midway return, two clues, page reloads, resize, reward, replay
+OK loan legacy stamps, ink resume, direct input, preview, night, restored journal, ledger locked
+OK keep legacy stamps, ink resume, direct input, preview, night, restored journal, ledger locked
+OK isolated page 7 preview, reduced motion, replay, main campaign unchanged
+RPG-HOLD candidate passed
+
+> test:rain
+> node tests/rain-browser.mjs
+
+open 1366 meet
+pet 1366 borrow
+lamp 1366 borrow
+search 1366 trace
+pearl 1366 trace
+seed 1366 lure
+gift 1366 home
+ending 1366 together
+treat 1366 together
+open 390 meet
+pet 390 borrow
+lamp 390 borrow
+search 390 trace
+pearl 390 trace
+seed 390 lure
+gift 390 home
+ending 390 together
+treat 390 together
+open 844 meet
+pet 844 borrow
+lamp 844 borrow
+search 844 trace
+pearl 844 trace
+seed 844 lure
+gift 844 home
+ending 844 together
+treat 844 together

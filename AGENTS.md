@@ -21,3 +21,7 @@ Folio 的测试入口和场景清单见 [tests/README.md](tests/README.md)。
 - 固定模型回复只能验证协议、流程和隔离，不能证明猫猫更有趣、更共情。语义质量走独立 staging A/B 与 holdout，报告模型、样本和局限。
 - 保留 `apps/agent/AGENTS.md` 的回复送达约束；不要把质量评估改成关键词拦截、丢弃或自动重写。
 - 影响用户路径的变化说明已有开关/回退方式和可观察指标；按实际风险决定是否需要新开关，不为测试框架增加线上状态。
+
+## Folio 游戏研发
+
+处理 `game/` 和相关实验时，先读 [folio-bookshop](game/.agents/skills/folio-bookshop/SKILL.md)。每轮按 [设计原则](.agents/skills/design-principles/SKILL.md) 权衡，从 [项目目标](.agents/skills/project-goals/SKILL.md) 选一个可验证问题，用 [实证研究](.agents/skills/empirical-research/SKILL.md) 跑对照。将保留或回退的依据、未验证项与下一步写回 [书局目标](game/docs/rpg/GOALS.md) 和对应实验目录。可在独立分支自主调查、修改、验证和回退局部方案。产品方向变更、引擎迁移、不可逆操作、付费、账号权限变动、外发或发布、合入主线及生产部署须另获明确批准。

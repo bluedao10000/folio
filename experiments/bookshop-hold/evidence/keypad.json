@@ -1,0 +1,86 @@
+{
+  "browser": "159.0.8154.113",
+  "engine": "blood",
+  "mode": "film",
+  "button": "NumpadEnter",
+  "builds": {
+    "A": {
+      "bytes": 21859271,
+      "sha256": "984fa4fc09ef207417b367aa85a0e6418aa134d46e63c7b4d0a1aee868a8bfde"
+    },
+    "B": {
+      "bytes": 21859399,
+      "sha256": "63ab88bf5432df3602ffea7933ee2c2bf9672600e47e643c9b4cfdb6256dff0a"
+    }
+  },
+  "runs": [
+    {
+      "arm": "A",
+      "round": 1,
+      "viewport": {
+        "width": 1366,
+        "height": 850
+      },
+      "errors": [],
+      "initial": {
+        "asked": true,
+        "ticket": false,
+        "sailed": false,
+        "speaker": "阿澪",
+        "task": "搜寻西边渔网旁的船票",
+        "engine": "blood"
+      },
+      "released": {
+        "asked": true,
+        "ticket": true,
+        "sailed": false,
+        "speaker": "风里的纸片",
+        "task": "把船票送给东边的船长",
+        "engine": "blood"
+      },
+      "restored": {
+        "asked": true,
+        "ticket": true,
+        "sailed": false,
+        "speaker": null,
+        "task": "把船票送给东边的船长",
+        "engine": "blood"
+      },
+      "passed": true
+    },
+    {
+      "arm": "B",
+      "round": 1,
+      "viewport": {
+        "width": 1366,
+        "height": 850
+      },
+      "errors": [],
+      "initial": {
+        "asked": true,
+        "ticket": false,
+        "sailed": false,
+        "speaker": "阿澪",
+        "task": "搜寻西边渔网旁的船票",
+        "engine": "blood"
+      },
+      "released": {
+        "asked": true,
+        "ticket": false,
+        "sailed": false,
+        "speaker": "阿澪",
+        "task": "搜寻西边渔网旁的船票",
+        "engine": "blood"
+      },
+      "restored": {
+        "asked": true,
+        "ticket": false,
+        "sailed": false,
+        "speaker": null,
+        "task": "搜寻西边渔网旁的船票",
+        "engine": "blood"
+      },
+      "passed": true
+    }
+  ]
+}

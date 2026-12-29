@@ -1,0 +1,57 @@
+Started 2026-12-29T01:57:48Z
+Repository revision 1d2e6f9c28bda81fb4fe6f3c05f8069378e971c5
+v24.13.0
+go version go1.25.6 darwin/arm64
+postgres (PostgreSQL) 17.12 (Homebrew)
+Google Chrome 159.0.8154.113
+> check
+> check:static
+[static] sql-bindings passed
+[static] module-boundaries passed
+[static] web-build passed
+[static] reader-relay-build passed
+[static] agent-types passed
+[static] web-types passed
+[static] go-format passed
+[static] go-analysis passed
+> test
+> test:contracts
+ℹ tests 9
+ℹ pass 9
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+> test:contracts:node
+ℹ tests 31
+ℹ pass 31
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+> test:contracts
+ℹ tests 45
+ℹ pass 45
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+[inference] PASS 3/3
+[reply-delivery] PASS 3/3 + 14/14 subtests
+[reader-session] PASS 1/1
+[reader-session] PASS 1/1
+[quota] PASS 2/2
+[quota] PASS 1/1
+[publication] PASS 3/3
+[reader-runtime] PASS 4/4
+[reader-runtime] PASS 4/4
+[migration] PASS 1/1
+[migration] PASS 1/1
+> test:journeys
+> test:journey:web
+ℹ tests 6
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+> test:journey:reader
+[reader-journeys] PASS 3/3
+npm run check exit status 0
+Finished 2026-12-29T01:58:45Z

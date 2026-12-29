@@ -1,0 +1,242 @@
+
+> verify
+> npm run check && npm test && npm run simulate && npm run build && npm run smoke
+
+
+> check
+> tsc --noEmit && node tools/nav-gen.mjs --check
+
+
+> test
+> node --test tests/*.test.mjs
+
+✔ 药院书签 · 三个藏身处逐阶段往返，恢复时不会重播交还或点心 (22.326792ms)
+✔ 药院书签 · 走到一半离开不会继续寻路，查验一半不会自动找到金籽 (2.24975ms)
+✔ 药院书签 · 拖动中的金籽在原地重现，仍能点碟收取 (2.345792ms)
+✔ 药院书签 · 点位独立拷贝，墙外和灯座里的坐标不会导致卡死 (1.481333ms)
+✔ 药院书签 · 未知版本、错误阶段和缺少前置条件的存档不触发奖励，也不卡住谜题 (0.877084ms)
+✔ 两本书各取指定章节、场景、段落和两名在场角色 (0.662417ms)
+✔ 未知世界、空目录、重复入口和越界素材路径均被拒绝 (0.308208ms)
+✔ 导入拒绝世界错配、无效修订、章节歧义、场景串章、段落缺失或重复 (1.342208ms)
+✔ 章节出场不等于场景出场，另核对角色重复、肖像和必要文案 (0.949667ms)
+✔ 双向游玩 · 从潮汐邮局到星际牛仔，每次行动仅收一枚书签 (0.523666ms)
+✔ 双向游玩 · 从星际牛仔到潮汐邮局，每次行动仅收一枚书签 (0.173166ms)
+✔ 同一作品两枚书签不能解锁跨作品来信，回退保留书签 (0.173833ms)
+✔ 越级、串书、代替其他角色行动和未知指令不会推进或领奖 (0.186959ms)
+✔ 损坏和未知版本存档从封面开始，合法键去重并保留顺序 (2.75475ms)
+✔ 修订或撤回只让相关作品的旧书签失效 (0.332292ms)
+✔ NPCs, dog and courtyard lamp use the same collision boundaries (0.627708ms)
+✔ Wasm module has zero JS imports and enforces status and error checks (1.380792ms)
+✔ all 6,291,456 integer pixels and fractional edges match across A, B, and C (240.829ms)
+✔ all 769 routes, segments, slides, and buffer isolation match bit-for-bit across A, B, and C (1920.15275ms)
+✔ RainRun 3-seed full playthrough is frame-for-frame identical across A, B, and C (10.062375ms)
+✔ 直路只保留终点，原地和已在互动范围不用走 (0.65225ms)
+✔ 绕过横在中间的墙，简化后的路线能用实际移动走通 (7.965875ms)
+✔ 斜走和路径简化均无法穿过相接的两个墙角 (0.502083ms)
+✔ 点入障碍停在近侧，互动距离不够则拒绝 (6.812667ms)
+✔ 正面无法互动时绕到另一侧，隔绝区域不能抵达 (5.54075ms)
+✔ 高速移动无法穿过一像素墙，沿墙保留切向位移 (0.287833ms)
+✔ 非法坐标与地图边界在调用碰撞函数前处理 (0.09475ms)
+✔ 第七页能从任意水印开始，重复照和空白处不累计，未完整显字不能定稿 (0.553084ms)
+✔ 合照仅在打烊后可读，镜头时间不能由损坏数据放大 (0.086417ms)
+✔ 只允许完整提交最小合格候选，并列均可 (0.660625ms)
+✔ 不能通过少交、夹带、伪造类型或自报合格绕过验收 (0.150708ms)
+✔ 历史重放能识别语法正确但不可交付的候选 (2.756458ms)
+✔ 药屋 · 误点灯、提前找猫猫、空等都不会代替和狗相识 (11.643208ms)
+✔ 药屋 · 三处都能藏金籽，第一下找对即可引导，仍需入碟并亲手交付 (14.091667ms)
+✔ 药屋 · 两处错误线索按任意先后试过，仍要找到真金籽 (9.559708ms)
+✔ 药屋 · 按住方向操纵纸鸟时人物留在原地，松开后继续搜寻 (0.612042ms)
+✔ 药屋 · 交付后仍能走动、呼唤和抚摸小狗，奖励不会重复 (3.336875ms)
+✔ 药屋 · 呼唤、抚摸、键盘冲刺和刹车，停下不产生额外脚步 (1.239959ms)
+✔ 药屋 · 在远处拖纸鸟借光，先触发灯光也会停步、清除路径并结束步态 (4.112ms)
+✔ 药屋 · 直接转向接管点击寻路，取消输入后不继续移动 (0.357334ms)
+✔ 药屋 · 空地照明、提前放碟与越过线索都不能自动完成收集 (2.230042ms)
+✔ 药屋 · 远端线索照明有效，低频与常规输入都能抵达终点 (5.851334ms)
+✔ 药屋 · 走到猫猫面前后按互动键交付 (1.868875ms)
+✔ 药屋 · 拖光引偏后可重新接住金籽，途中金籽有持续位移，入碟前不会完成 (1.194708ms)
+✔ 药屋 · 光线只短暂扫过线索，移开后不计作查验 (1.499417ms)
+✔ 药屋 · 交还后再聊，猫猫只给小狗一次点心 (1.739167ms)
+✔ 药屋 · 引偏到院角后，直接点碟子仍能把金籽引回 (0.703542ms)
+✔ library 出生点可步行，所有交互点从出生点及其他交互落点均可达 (16.96275ms)
+✔ harbor 出生点可步行，所有交互点从出生点及其他交互落点均可达 (34.041416ms)
+✔ alley 出生点可步行，所有交互点从出生点及其他交互落点均可达 (16.444ms)
+✔ 月窗书架是第一站，交还金籽后带花笺回馆盖印，回程能走到每个书架 (5.378834ms)
+✔ 药院查错线索后可回书局换书，入碟未交还也能跨读档继续 (3.469625ms)
+✔ 回访完成的药院不重复领花笺或花印，小狗的点心也被记住 (1.313417ms)
+✔ 先完成另外两本书仍需找回金籽，最后一次找汐同时获得花印和馆印 (5.377833ms)
+✔ 双界通关老存档保留馆印和秘密箱，补玩药院只发新增的花印 (1.004625ms)
+✔ 读档不让错误的药院标记覆盖港口位置，损坏的药院书签不会凭空发花笺 (1.629208ms)
+✔ 书架和出口双向传送，两个回程落点均可继续探索书局 (1.711125ms)
+✔ 先拾票再问阿澪，任务保持交票，船票与通关奖励不会重复发放 (1.513666ms)
+✔ 可以先点灯，单独见旅人不能交差，找到狗后不必再点灯 (0.407583ms)
+✔ 带狗可直接见旅人，未点灯的进度可恢复 (0.292667ms)
+✔ 中途换书再读档，两个世界分别记住已拾船票和已入队的小狗 (3.534875ms)
+✔ harbor → alley 中途读档后可通关，两枚信物只开一次秘密箱 (6.117125ms)
+✔ alley → harbor 中途读档后可通关，两枚信物只开一次秘密箱 (6.07825ms)
+✔ loan · 首次交笺和已拿馆印的旧存档均能补完打烊，过程中可读档 (13.083208ms)
+✔ keep · 首次交笺和已拿馆印的旧存档均能补完打烊，过程中可读档 (14.903833ms)
+✔ 秘密箱独立于主线，允许只收集两件信物 (9.651166ms)
+✔ 损坏的存档、错误版本、非法地图均从书局开始 (0.148833ms)
+✔ 越界、不可走、非法坐标退回所属地图出生点，保留合法进度 (0.101208ms)
+✔ 恢复时清除缺少前置条件的奖励，非布尔值不能解锁剧情 (0.034375ms)
+✔ 损坏的借书簿只能恢复有前置依据的夜间进度 (0.116542ms)
+✔ 只允许跨书配对，退回改选不扣租、不记账 (1.647ms)
+✔ 退书无收益，照收租与拓印费，不登记借出及笔友 (0.441833ms)
+✔ 外借按当晚实际首签收两币、回签一币。复用时方向无关，下一夜归还 (0.20725ms)
+✔ 留店只结交收签人。未结交的发签人命中时不能代笔 (0.236791ms)
+✔ 改签能收款但不计独立署名，反向重复搭档不能获胜，回信消耗后不能再免拓印 (0.277791ms)
+✔ 拒绝改签会退书，回信机会留到下一夜，拒绝记录可重放 (0.277083ms)
+✔ 三夜封账、重复结算与新周目邀请。旧藏不自动成为新笔友 (0.275917ms)
+✔ 新周目刷新一次回信。免拓印只抵笔友一端并与改签共用 (0.954959ms)
+✔ 无法解析、过期、伪造邀请、非法步骤和超长档案回到开店状态 (1.573375ms)
+✔ 末夜外借只看首签是否来自笔友，免回邮不消耗校对机会 (0.311083ms)
+✔ 白帆港 · 系缆时纸船随浪起伏，风吹提灯，两个物件都没有自行解锁 (1.230375ms)
+✔ 白帆港 · 24 到 144 帧下关键时刻一致，暂停不会推动模拟 (0.7835ms)
+✔ 白帆港 · 顺逆两向拨灯后先摆回再衰减，重复触发不重置运动 (0.0795ms)
+✔ 白帆港 · 顺风先到，放流后航距连续有界，停在下一段栈桥 (0.959334ms)
+ℹ tests 84
+ℹ suites 0
+ℹ pass 84
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2285.676875
+
+> simulate
+> node tools/playtest.mjs
+
+{
+  base: {
+    paths: 4096,
+    wins: 65,
+    allThree: 64,
+    allThreeWins: 37,
+    samePairWins: 0,
+    lostFirstThenWon: 12,
+    alwaysLendWins: 0,
+    alwaysStayWins: 0,
+    bestCash: 4,
+    bestCashFriends: [ 0, 1 ],
+    serviceWins: { LSL: 14, LLS: 8, LSS: 4, SSL: 11, SLL: 16, SLS: 12 },
+    perfectSSL: 8,
+    perfectSSLWins: 5
+  },
+  full: {
+    paths: 4302,
+    wins: 96,
+    allThree: 114,
+    allThreeWins: 64,
+    samePairWins: 0,
+    lostFirstThenWon: 12,
+    alwaysLendWins: 0,
+    alwaysStayWins: 0,
+    bestCash: 5,
+    bestCashFriends: [ 1 ],
+    serviceWins: { LSL: 18, LLS: 8, LSS: 6, SSL: 18, SLL: 28, SLS: 18 },
+    perfectSSL: 8,
+    perfectSSLWins: 5
+  },
+  nextIssue: {
+    paths: 5696,
+    wins: 186,
+    allThree: 176,
+    allThreeWins: 98,
+    samePairWins: 0,
+    lostFirstThenWon: 24,
+    alwaysLendWins: 0,
+    alwaysStayWins: 0,
+    bestCash: 7,
+    bestCashFriends: [ 2 ],
+    serviceWins: { LSL: 60, LLS: 12, LSS: 44, SLL: 28, SSL: 34, SLS: 8 },
+    perfectSSL: 8,
+    perfectSSLWins: 6
+  },
+  thirdIssue: {
+    paths: 4240,
+    wins: 73,
+    allThree: 100,
+    allThreeWins: 29,
+    samePairWins: 0,
+    lostFirstThenWon: 12,
+    alwaysLendWins: 0,
+    alwaysStayWins: 0,
+    bestCash: 5,
+    bestCashFriends: [ 3 ],
+    serviceWins: { LSL: 8, LLS: 8, LSS: 8, SLL: 24, SLS: 14, SSL: 11 },
+    perfectSSL: 8,
+    perfectSSLWins: 2
+  }
+}
+
+> build
+> node tools/build.mjs && node tools/rain.mjs
+
+main 32954 bytes
+stage 1583074 bytes
+adventure 1851313 bytes
+2 reader portals, 3 RPG shelves, 22309114 bytes of runtime files in ./game/build/bookshop
+Standalone RPG 21859399 bytes
+药屋少女的呢喃·月下寻籽 7328403 bytes
+
+> smoke
+> npm run rpg && node tests/browser.mjs && node tests/shop-browser.mjs && npm run test:rain
+
+
+> rpg
+> node tests/rpg-browser.mjs && node tests/rpg-explore.mjs && node tests/rpg-bird.mjs && node tests/rpg-bookmark.mjs && node tests/rpg-ledger.mjs && node tests/rpg-preview.mjs && node tests/held-input.mjs
+
+OK desktop loan offline RPG, pharmacy round trip, movement, ledger, signal, closing sign, 9 dialogues, settlement, reload
+OK phone keep offline RPG, pharmacy round trip, movement, ledger, signal, closing sign, 9 dialogues, settlement, reload
+OK keyboard movement, pre-quest pickup, secrets, chest, pharmacy last, combined seals, journal, save
+OK single HTML offline, drag / F / launch, constellation save, audio toggle, joystick, resize, inline portrait
+OK offline book, walk through shelf, midway return, two clues, page reloads, resize, reward, replay
+OK loan legacy stamps, ink resume, direct input, preview, night, restored journal, ledger locked
+OK keep legacy stamps, ink resume, direct input, preview, night, restored journal, ledger locked
+OK isolated page 7 preview, reduced motion, replay, main campaign unchanged
+RPG-HOLD candidate passed
+OK small 4 encounters
+OK landscape 4 encounters
+OK phone 4 encounters
+OK desktop 4 encounters
+OK desktop-postage win=no restored on night 2
+OK phone-postage win=no restored on night 2
+OK desktop-penpal win=yes restored on night 2
+OK phone-penpal win=yes restored on night 2
+OK desktop-proof win=yes restored on night 2
+OK phone-proof win=yes restored on night 2
+OK desktop-fee win=no restored on night 2
+OK phone-fee win=no restored on night 2
+OK desktop-reversed win=yes restored on night 2
+OK phone-reversed win=yes restored on night 2
+
+> test:rain
+> node tests/rain-browser.mjs
+
+open 1366 meet
+pet 1366 borrow
+lamp 1366 borrow
+search 1366 trace
+pearl 1366 trace
+seed 1366 lure
+gift 1366 home
+ending 1366 together
+treat 1366 together
+open 390 meet
+pet 390 borrow
+lamp 390 borrow
+search 390 trace
+pearl 390 trace
+seed 390 lure
+gift 390 home
+ending 390 together
+treat 390 together
+open 844 meet
+pet 844 borrow
+lamp 844 borrow
+search 844 trace
+pearl 844 trace
+seed 844 lure
+gift 844 home
+ending 844 together
+treat 844 together
