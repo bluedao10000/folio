@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "arm": "A",
+      "map": "library",
+      "edition": "潮汐书局 · 星月书厅",
+      "nav": "blood"
+    },
+    {
+      "arm": "B",
+      "map": "library",
+      "edition": "潮汐书局 · 作品之夜",
+      "nav": "blood"
+    },
+    {
+      "arm": "A",
+      "map": "harbor",
+      "edition": "白帆港 · 潮汐书局",
+      "nav": "blood"
+    },
+    {
+      "arm": "B",
+      "map": "harbor",
+      "edition": "白帆港 · 末班渡船 · 6:47",
+      "nav": "blood"
+    }
+  ],
+  "issues": [],
+  "originalAsked": true,
+  "demoTookShoesFirst": true,
+  "bothUnchanged": true
+}

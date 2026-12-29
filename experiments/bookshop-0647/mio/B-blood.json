@@ -1,0 +1,453 @@
+{
+  "engine": "blood",
+  "browser": "159.0.8154.113",
+  "visits": [
+    {
+      "route": "request",
+      "stage": "asked",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 502,
+      "y": 556,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": false,
+        "sailed": false
+      },
+      "text": "末班船少了一张票！刚才一阵海风，把它吹向了西边木栈道上的渔网。替我找找，好吗？",
+      "goal": "搜寻西边渔网旁的船票"
+    },
+    {
+      "route": "loan",
+      "stage": "asked",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 502,
+      "y": 556,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "谢谢你借我书。今晚我来替汐看店。她的船票被风吹到了西边的渔网下，捡来交给船长吧。",
+      "goal": "搜寻西边渔网旁的船票"
+    },
+    {
+      "route": "pickup",
+      "stage": "held",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 442,
+      "y": 433,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": false,
+        "ticket": true,
+        "sailed": false
+      },
+      "text": "你找到了！船长就在东边，白色渡船的舷梯旁。",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "keep",
+      "stage": "asked",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 502,
+      "y": 556,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "刚才在窗边读书，汐一直在折纸船。她自己的船票倒被风吹走了。快去西边的渔网下找找，拿给船长。",
+      "goal": "搜寻西边渔网旁的船票"
+    },
+    {
+      "route": "request",
+      "stage": "asked-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 502,
+      "y": 556,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": false,
+        "sailed": false
+      },
+      "text": "风往渔网那边吹。",
+      "goal": "搜寻西边渔网旁的船票"
+    },
+    {
+      "route": "loan",
+      "stage": "asked-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 502,
+      "y": 556,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "风往渔网那边吹。",
+      "goal": "搜寻西边渔网旁的船票"
+    },
+    {
+      "route": "pickup",
+      "stage": "held-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 442,
+      "y": 433,
+      "width": 390,
+      "height": 844,
+      "save": {
+        "asked": false,
+        "ticket": true,
+        "sailed": false
+      },
+      "text": "船长在东边！",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "request",
+      "stage": "held",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": true,
+        "sailed": false
+      },
+      "text": "你找到了！船长就在东边，白色渡船的舷梯旁。",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "keep",
+      "stage": "asked-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 502,
+      "y": 556,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "风往渔网那边吹。",
+      "goal": "搜寻西边渔网旁的船票"
+    },
+    {
+      "route": "loan",
+      "stage": "held",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "你找到了！船长就在东边，白色渡船的舷梯旁。",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "request",
+      "stage": "held-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": true,
+        "sailed": false
+      },
+      "text": "船长在东边！",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "pickup",
+      "stage": "held-reload",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 442,
+      "y": 433,
+      "width": 390,
+      "height": 844,
+      "save": {
+        "asked": false,
+        "ticket": true,
+        "sailed": false
+      },
+      "text": "船长在东边！",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "keep",
+      "stage": "held",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "你找到了！船长就在东边，白色渡船的舷梯旁。",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "loan",
+      "stage": "held-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "船长在东边！",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "keep",
+      "stage": "held-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "船长在东边！",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "request",
+      "stage": "held-reload",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 429,
+      "y": 434,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": true,
+        "sailed": false
+      },
+      "text": "船长在东边！",
+      "goal": "把船票送给东边的船长"
+    },
+    {
+      "route": "pickup",
+      "stage": "delivered",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": false,
+        "ticket": true,
+        "sailed": true
+      },
+      "text": "终于赶上了！下一班潮水来之前，记得去长椅下瞧瞧。",
+      "goal": "沿南边的光圈返回书局"
+    },
+    {
+      "route": "loan",
+      "stage": "delivered",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "票根收好。你去东栈桥点灯，我替汐看店。",
+      "goal": "去东栈桥，付 3 币点亮引航灯"
+    },
+    {
+      "route": "request",
+      "stage": "delivered",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": true,
+        "sailed": true
+      },
+      "text": "终于赶上了！下一班潮水来之前，记得去长椅下瞧瞧。",
+      "goal": "沿南边的光圈返回书局"
+    },
+    {
+      "route": "pickup",
+      "stage": "delivered-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": false,
+        "ticket": true,
+        "sailed": true
+      },
+      "text": "赶上末班船了！",
+      "goal": "沿南边的光圈返回书局"
+    },
+    {
+      "route": "keep",
+      "stage": "delivered",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "纸船还在吧？西栈桥的水流正好，能送它回汐的窗边。",
+      "goal": "把纸船放进西栈桥的海里"
+    },
+    {
+      "route": "loan",
+      "stage": "delivered-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "东栈桥还等着灯呢。",
+      "goal": "去东栈桥，付 3 币点亮引航灯"
+    },
+    {
+      "route": "request",
+      "stage": "delivered-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": true,
+        "sailed": true
+      },
+      "text": "赶上末班船了！",
+      "goal": "沿南边的光圈返回书局"
+    },
+    {
+      "route": "keep",
+      "stage": "delivered-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "纸船要顺着潮水走。",
+      "goal": "把纸船放进西栈桥的海里"
+    },
+    {
+      "route": "pickup",
+      "stage": "delivered-reload",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": false,
+        "ticket": true,
+        "sailed": true
+      },
+      "text": "赶上末班船了！",
+      "goal": "沿南边的光圈返回书局"
+    },
+    {
+      "route": "request",
+      "stage": "delivered-reload",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 500,
+      "y": 491,
+      "width": 1366,
+      "height": 850,
+      "save": {
+        "asked": true,
+        "ticket": true,
+        "sailed": true
+      },
+      "text": "赶上末班船了！",
+      "goal": "沿南边的光圈返回书局"
+    },
+    {
+      "route": "keep",
+      "stage": "signal",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 476,
+      "y": 457,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "纸船已经漂到窗边了。快回书局接汐吧！",
+      "goal": "末班船会等 · 回书局找汐"
+    },
+    {
+      "route": "loan",
+      "stage": "signal",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 496,
+      "y": 484,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "灯亮了！你回书局接汐，我去挂上值班牌。",
+      "goal": "末班船会等 · 回书局找汐"
+    },
+    {
+      "route": "keep",
+      "stage": "signal-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 476,
+      "y": 457,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "回书局接汐吧。",
+      "goal": "末班船会等 · 回书局找汐"
+    },
+    {
+      "route": "loan",
+      "stage": "signal-idle",
+      "engine": "blood",
+      "canvas2d": true,
+      "x": 496,
+      "y": 484,
+      "width": 1366,
+      "height": 850,
+      "save": null,
+      "text": "回书局接汐吧。",
+      "goal": "末班船会等 · 回书局找汐"
+    }
+  ],
+  "issues": []
+}

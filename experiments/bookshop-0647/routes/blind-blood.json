@@ -1,0 +1,35 @@
+{
+  "engine": "blood",
+  "ferry": [
+    "light 1",
+    "light 2",
+    "lay",
+    "pier 1",
+    "lay",
+    "pier 2",
+    "light 3",
+    "lay",
+    "pier 2",
+    "lay",
+    "pier 3",
+    "light 1",
+    "lay",
+    "pier 3",
+    "lay",
+    "pier 1",
+    "list item 1",
+    "list item 2"
+  ],
+  "lanes": [
+    "west",
+    "north",
+    "east",
+    "west",
+    "north",
+    "west"
+  ],
+  "retries": 3,
+  "sailed": true,
+  "caught": true,
+  "errors": []
+}

@@ -1,0 +1,561 @@
+[
+  {
+    "tag": "desk",
+    "viewport": {
+      "width": 1280,
+      "height": 760
+    },
+    "single": false,
+    "calm": false,
+    "engine": "ts",
+    "events": [
+      {
+        "label": "hall",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "✧\n药屋少女的呢喃\n月下寻籽\n✧\n潮汐邮局\n停在 6:47 的渡船\n✧\n星际牛仔\n跑错方向的悬赏\n…\n馆主 · 汐",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "port",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "◆\n阿澪\n…\n渡船船长\n湿漉漉的长椅\n▼\n返回书局\n栈桥 · 看倒影",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "mio",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "阿澪\n\n第三声汽笛了。我的表还停在六点四十七分……东边那把长椅底下，怎么一直在滴水？\n\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "bench",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "湿漉漉的长椅\n\n小小的鞋，鞋里盛了半个夏天的雨。两行湿脚印沿木板走向了海里。\n\n拾起一双湿童鞋\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "water",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n西灯　暗\n中灯　暗\n东灯　暗\n\n船长说还剩一个空位。旧电路只够亮两盏灯。\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "together",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n西灯　暗\n中灯　亮\n东灯　亮\n票　07\n\n岸上空空的。水里却有人在招手。\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "wrong-pier",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n西灯　暗\n中灯　亮\n东灯　亮\n票　07\n\n鞋又漂了回来。阿澪指了指水面，「他和那封信，都得在灯下。」\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "call",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n票　07\n\n「我只回去取了双鞋，就晚了一个夏天。」船长摊开名册。请念出他的票号。\n\n喊 07 号喊 12 号喊 19 号",
+        "phase": "call",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "sailed",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:48\n票　07\n\n「到！」阿澪替他系紧鞋带。橙色的航灯离了岸，怀表终于走了一格。\n\n带上怀表 · 回码头",
+        "phase": "sailed",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "chase",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n‹ 回书局\n←面摊\n↑北巷\n→鱼市\n悬赏碎片　0 / 3\n悬赏单撕成了三片！看金叶的去向，抢到路口。",
+        "route": "ready",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "miss",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n‹ 回书局\n扑了个空\n纸片从鱼市飞走了。盯紧最后一阵风。\n再追一次",
+        "route": "miss",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "won",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n悬赏 · 遗失铜铃\n追了三条街，失物竟系在寻物启事上。\n带铜铃回馆",
+        "route": "won",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "back",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "✧\n药屋少女的呢喃\n月下寻籽\n✧\n潮汐邮局\n怀表 · 6:48\n✧\n星际牛仔\n铜铃 · 再追一次\n…\n馆主 · 汐",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      },
+      {
+        "label": "notes",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "×\n冒险手记\n潮汐邮局 · 停在 6:47 的渡船\n\n✓ 阿澪的怀表又走了一格。你替晚了一个夏天的乘客点了名。\n\n星际牛仔 · 跑错方向的悬赏\n\n✓ 一枚雨巷铜铃。再翻开这页，还能和风赛跑。\n\n药屋少女的呢喃 · 月下寻籽\n\n走进月窗下的绿皮书，借光寻籽。",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 1280,
+        "online": false
+      }
+    ],
+    "errors": []
+  },
+  {
+    "tag": "phone",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "single": true,
+    "calm": false,
+    "engine": "ts",
+    "events": [
+      {
+        "label": "hall",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "✧\n药屋少女的呢喃\n月下寻籽\n◀\n潮汐邮局\n停在 6:47 的渡船\n▶\n星际牛仔\n跑错方向的悬赏\n…\n馆主 · 汐",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "port",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "◀\n阿澪\n✧\n返回书局\n栈桥 · 看倒影",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "mio",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "阿澪\n\n第三声汽笛了。我的表还停在六点四十七分……东边那把长椅底下，怎么一直在滴水？\n\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "bench",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "湿漉漉的长椅\n\n小小的鞋，鞋里盛了半个夏天的雨。两行湿脚印沿木板走向了海里。\n\n拾起一双湿童鞋\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "after-shoes",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "…\n渡船船长\n◀\n返回书局\n◀\n栈桥 · 看倒影",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "captain",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "渡船船长\n\n外港的小渡船少了一名乘客。岸灯得同时照见人和他的信。\n\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "water",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n西灯　暗\n中灯　暗\n东灯　暗\n\n船长说还剩一个空位。旧电路只够亮两盏灯。\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "together",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n西灯　暗\n中灯　亮\n东灯　亮\n票　07\n\n岸上空空的。水里却有人在招手。\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "wrong-pier",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n西灯　暗\n中灯　亮\n东灯　亮\n票　07\n\n鞋又漂了回来。阿澪指了指水面，「他和那封信，都得在灯下。」\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "call",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:47\n问阿澪\n票　07\n\n「我只回去取了双鞋，就晚了一个夏天。」船长摊开名册。请念出他的票号。\n\n喊 07 号喊 12 号喊 19 号",
+        "phase": "call",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "sailed",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n白 帆 港　/　末 班 渡 船\n6:48\n票　07\n\n「到！」阿澪替他系紧鞋带。橙色的航灯离了岸，怀表终于走了一格。\n\n带上怀表 · 回码头",
+        "phase": "sailed",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "chase",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n‹ 回书局\n←面摊\n↑北巷\n→鱼市\n悬赏碎片　0 / 3\n悬赏单撕成了三片！看金叶的去向，抢到路口。",
+        "route": "ready",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "miss",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n‹ 回书局\n扑了个空\n纸片从鱼市飞走了。盯紧最后一阵风。\n再追一次",
+        "route": "miss",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "won",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n悬赏 · 遗失铜铃\n追了三条街，失物竟系在寻物启事上。\n带铜铃回馆",
+        "route": "won",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "back",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "◀\n药屋少女的呢喃\n月下寻籽\n◀\n潮汐邮局\n怀表 · 6:48\n✧\n星际牛仔\n铜铃 · 再追一次",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      },
+      {
+        "label": "notes",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "×\n冒险手记\n潮汐邮局 · 停在 6:47 的渡船\n\n✓ 阿澪的怀表又走了一格。你替晚了一个夏天的乘客点了名。\n\n星际牛仔 · 跑错方向的悬赏\n\n✓ 一枚雨巷铜铃。再翻开这页，还能和风赛跑。\n\n药屋少女的呢喃 · 月下寻籽\n\n走进月窗下的绿皮书，借光寻籽。",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 390,
+        "online": false
+      }
+    ],
+    "errors": []
+  },
+  {
+    "tag": "wide",
+    "viewport": {
+      "width": 844,
+      "height": 390
+    },
+    "single": false,
+    "calm": true,
+    "engine": "ts",
+    "events": [
+      {
+        "label": "hall",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "✧\n药屋少女的呢喃\n月下寻籽\n✧\n潮汐邮局\n停在 6:47 的渡船\n✧\n星际牛仔\n跑错方向的悬赏\n…\n馆主 · 汐",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "chase",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n‹ 回书局\n←面摊\n↑北巷\n→鱼市\n悬赏碎片　0 / 3\n悬赏单撕成了三片！看金叶的去向，抢到路口。",
+        "route": "ready",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "miss",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n‹ 回书局\n扑了个空\n纸片从鱼市飞走了。盯紧最后一阵风。\n再追一次",
+        "route": "miss",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "won",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　夜雨\n跑错方向的悬赏\n悬赏 · 遗失铜铃\n追了三条街，失物竟系在寻物启事上。\n带铜铃回馆",
+        "route": "won",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "port",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "◆\n阿澪\n▼\n返回书局",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "mio",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "阿澪\n\n第三声汽笛了。我的表还停在六点四十七分……东边那把长椅底下，怎么一直在滴水？\n\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "bench",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "湿漉漉的长椅\n\n小小的鞋，鞋里盛了半个夏天的雨。两行湿脚印沿木板走向了海里。\n\n拾起一双湿童鞋\n继续　▸",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "water",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n6:47\n问阿澪\n西灯　暗\n中灯　暗\n东灯　暗\n\n船长说还剩一个空位。旧电路只够亮两盏灯。\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "together",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n6:47\n问阿澪\n西灯　亮\n中灯　暗\n东灯　亮\n票　12\n\n水里浮起一封信。红印下面有个号码。\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "wrong-pier",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n6:47\n问阿澪\n西灯　亮\n中灯　暗\n东灯　亮\n票　12\n\n鞋又漂了回来。阿澪指了指水面，「他和那封信，都得在灯下。」\n\n放下湿童鞋",
+        "phase": "light",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "call",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n6:47\n问阿澪\n票　12\n\n「我只回去取了双鞋，就晚了一个夏天。」船长摊开名册。请念出他的票号。\n\n喊 07 号喊 12 号喊 19 号",
+        "phase": "call",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "sailed",
+        "navEngine": "ts",
+        "map": "harbor",
+        "visible": "‹　回到码头\n6:48\n票　12\n\n「到！」阿澪替他系紧鞋带。橙色的航灯离了岸，怀表终于走了一格。\n\n带上怀表 · 回码头",
+        "phase": "sailed",
+        "header": "末班渡船 · 6:47",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "back",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "✧\n药屋少女的呢喃\n月下寻籽\n✧\n潮汐邮局\n怀表 · 6:48\n✧\n星际牛仔\n铜铃 · 再追一次\n…\n馆主 · 汐",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "notes",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "×\n冒险手记\n潮汐邮局 · 停在 6:47 的渡船\n\n✓ 阿澪的怀表又走了一格。你替晚了一个夏天的乘客点了名。\n\n星际牛仔 · 跑错方向的悬赏\n\n✓ 一枚雨巷铜铃。再翻开这页，还能和风赛跑。\n\n药屋少女的呢喃 · 月下寻籽\n\n走进月窗下的绿皮书，借光寻籽。",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      },
+      {
+        "label": "again",
+        "navEngine": "ts",
+        "map": "library",
+        "visible": "唐人街　·　逆风再追\n跑错方向的悬赏\n悬赏 · 遗失铜铃\n追了三条街，失物竟系在寻物启事上。\n带铜铃回馆",
+        "route": "won",
+        "header": "作品之夜",
+        "canvas": true,
+        "old": "unchanged",
+        "scroll": 844,
+        "online": false
+      }
+    ],
+    "errors": []
+  }
+]

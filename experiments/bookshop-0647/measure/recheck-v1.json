@@ -1,0 +1,147 @@
+{
+  "mode": "capture",
+  "viewport": {
+    "width": 390,
+    "height": 844
+  },
+  "engine": "blood",
+  "browser": "159.0.8154.113",
+  "node": "v24.13.0",
+  "builds": {
+    "A": {
+      "bytes": 21859399,
+      "sha256": "63ab88bf5432df3602ffea7933ee2c2bf9672600e47e643c9b4cfdb6256dff0a"
+    },
+    "B": {
+      "bytes": 21898395,
+      "sha256": "c143f158f0ec265a3bac73641ac8488807b397c69e7cb95b989c52d9cfce98fc"
+    }
+  },
+  "runs": [
+    {
+      "arm": "A",
+      "pair": 0,
+      "capture": true,
+      "errors": [],
+      "hall": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "点月窗下的书架，去药屋找猫猫",
+        "location": [
+          768,
+          598
+        ],
+        "speaker": null
+      },
+      "harbor": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "向红邮筒旁的阿澪打听消息",
+        "location": [
+          768,
+          658
+        ],
+        "speaker": null
+      },
+      "mio": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "搜寻西边渔网旁的船票",
+        "location": [
+          502,
+          556
+        ],
+        "speaker": "阿澪"
+      },
+      "assets": {
+        "index.html": 5636,
+        "adventure.css": 19033,
+        "adventure.js": 1851313,
+        "art/court.png": 3261599,
+        "art/maomao.png": 935329,
+        "art/library.png": 3272730,
+        "art/harbor.png": 3434463,
+        "art/alley.png": 3457925,
+        "art/mio.webp": 172226
+      },
+      "passed": true
+    },
+    {
+      "arm": "B",
+      "pair": 0,
+      "capture": true,
+      "errors": [
+        "Unexpected arrival distance 37.34",
+        "Incomplete portrait on first animation frame"
+      ],
+      "hall": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "选一本书，或找汐聊聊",
+        "location": [
+          768,
+          598
+        ],
+        "speaker": null
+      },
+      "harbor": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "船为什么还没开？",
+        "location": [
+          768,
+          658
+        ],
+        "speaker": null
+      },
+      "arrival": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "船为什么还没开？",
+        "location": [
+          450,
+          536
+        ],
+        "speaker": null,
+        "distance": 37.34
+      },
+      "mio": {
+        "nav": "blood",
+        "offline": true,
+        "canvas2d": true,
+        "task": "东边长椅还在滴水",
+        "location": [
+          450,
+          536
+        ],
+        "speaker": "阿澪"
+      },
+      "firstPortrait": {
+        "open": true,
+        "speaker": "阿澪",
+        "width": 28.65625,
+        "naturalWidth": 0,
+        "complete": false,
+        "hidden": false
+      },
+      "assets": {
+        "worlds.html": 5630,
+        "worlds.css": 23046,
+        "worlds.js": 1886296,
+        "art/court.png": 3261599,
+        "art/maomao.png": 935329,
+        "art/library.png": 3272730,
+        "art/harbor.png": 3434463,
+        "art/alley.png": 3457925,
+        "art/mio.webp": 172226
+      }
+    }
+  ],
+  "summary": {}
+}
