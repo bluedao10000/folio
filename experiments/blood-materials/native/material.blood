@@ -1,0 +1,88 @@
+namespace material
+
+priv fn mix(a: f64, b: f64, t: f64) -> f64 { a + (b - a) * t }
+priv fn smooth(t: f64) -> f64 { t * t * (3.0 - 2.0 * t) }
+priv fn clamp(t: f64) -> f64 { if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t } }
+priv fn gauss(x: f64, s: f64) -> f64 { std.f64.exp(-x*x/(s*s)) }
+
+priv fn noise(tile: [f32], x: f64, y: f64) -> f64 {
+    let u = std.f64.floor(x)
+    let v = std.f64.floor(y)
+    let a = smooth(x-u)
+    let b = smooth(y-v)
+    let i = (u+256.0).to_u64() & 255u64
+    let j = (v+256.0).to_u64() & 255u64
+    let k = (i+1u64) & 255u64
+    let l = (j+1u64) & 255u64
+    mix(mix(tile[j*256u64+i].to_f64(),tile[j*256u64+k].to_f64(),a),
+        mix(tile[l*256u64+i].to_f64(),tile[l*256u64+k].to_f64(),a),b)
+}
+
+/// Each stripe owns its output rows and reads one halo row on both sides.
+/// Three height rows, two pairs of band/roughness rows.
+@export("material_rows")
+@overflow(wrap)
+pub fn rows(tile: [f32], p: [f64], mut rgb: [u8], mut buf: [f32],
+            n: u64, start: u64, end: u64, seed: u32) -> i32 {
+    if n < 2 || n > 4096 || start >= end || end > n || tile.len != 65536 || p.len != 9 ||
+        buf.len < 7*n || rgb.len != 3*n*(end-start) { return 1i32 }
+    let spin = p[0]
+    let c = std.f64.cos(spin)
+    let s = std.f64.sin(spin)
+    let size = n.to_f64()
+    let state = seed
+    let first = if start == 0 { 0u64 } else { start-1u64 }
+    for row in first..=end {
+        if row < n {
+            let h = (row%3)*n
+            let d = (3+2*(row%2))*n
+            let v = (row.to_f64()+0.5)/size-0.5
+            for col in 0u64..n {
+                let u = (col.to_f64()+0.5)/size-0.5
+                let x = u*c-v*s
+                let y = u*s+v*c
+                let warp = 0.29*noise(tile,x*3.8,y*3.8)+0.055*noise(tile,y*13.0,x*11.0)+0.01*noise(tile,x*31.0,y*42.0)
+                let w = p[1]*(y+warp+0.12*std.f64.sin(5.0*x+spin))
+                let grain = noise(tile,x*43.0,y*64.0)
+                let ice = gauss(std.f64.sin(w*0.41+0.5),0.072)
+                let sw = std.f64.sin(w)
+                buf[d+col] = (0.17*sw+0.12*std.f64.cos(w*0.32)+0.06*std.f64.sin(w*3.0)+0.53*ice+0.065*grain).to_f32()
+                state = state*1664525u32+1013904223u32
+                buf[h+col] = (std.f64.cos(w*0.35)*2.1+0.42*sw+0.26*ice+grain*0.24+state.to_f64()/4294967296.0*0.017).to_f32()
+                buf[d+n+col] = (p[2]*(1.0+grain*0.64)).to_f32()
+            }
+        }
+        if row <= start { continue }
+        let line = row-1
+        let h = (line%3)*n
+        let d = (3+2*(line%2))*n
+        let y = (line.to_f64()+0.5)/size-0.5
+        for col in 0u64..n {
+            let x = (col.to_f64()+0.5)/size-0.5
+            let r = std.f64.sqrt(x*x+y*y)
+            let a = std.f64.atan2(y,x)
+            let nx = if col == 0 || col+1 == n { 0.0 } else { (buf[h+col-1].to_f64()-buf[h+col+1].to_f64())*1.8 }
+            let ny = if line == 0 || row == n { 0.0 } else { (buf[((line+2)%3)*n+col].to_f64()-buf[(row%3)*n+col].to_f64())*1.8 }
+            let inv = 1.0/std.f64.sqrt(1.0+nx*nx+ny*ny)
+            let diffuse = clamp((0.768-0.4*nx-0.5*ny)*inv)
+            let spec = std.f64.pow(clamp((0.94-0.213*nx-0.266*ny)*inv),buf[d+n+col].to_f64())
+            let vignette = 1.0-smooth(clamp((r-0.15)/0.55))
+            let light = (0.57+0.28*diffuse+0.56*buf[d+col].to_f64())*(0.44+0.56*vignette)
+            let gloss = (0.30*spec+0.12*gauss(r-0.326,0.088)+0.045*std.f64.cos(a*4.0-spin))*vignette
+            let radial = std.f64.abs(std.f64.sin(a*4.0))
+            let ray = gauss(radial,0.034)*gauss(r-0.397,0.055)
+            let tick = gauss(std.f64.sin(a*48.0),0.3)*gauss(r-0.418,0.009)
+            let ring = 0.56*gauss(r-0.394,0.0016)+0.49*gauss(r-0.432,0.0012)+0.26*gauss(r-0.314,0.00095)
+            let star = clamp(1.4-60.0*std.f64.abs(r-0.395)-10.0*radial)
+            let inlay = clamp(ring+0.51*tick+0.34*ray+0.87*star)
+            for j in 0u64..3u64 {
+                let ink = if j == 0 { 4.0 } else if j == 1 { 13.0 } else { 25.0 }
+                let color = if j == 0 { 255.0 } else if j == 1 { 226.0 } else { 157.0 }
+                let base = ink+p[j+3]*light+p[j+6]*gloss
+                let value = clamp(mix(base,color,inlay)/255.0)*255.0
+                rgb[((line-start)*n+col)*3+j] = (value+0.5).to_u8()
+            }
+        }
+    }
+    0i32
+}

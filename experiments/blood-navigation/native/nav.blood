@@ -1,0 +1,606 @@
+namespace nav
+
+const WIDTH: f64 = 1536.0
+const HEIGHT: f64 = 1024.0
+const STEP: f64 = 8.0
+const STEP_I64: i64 = 8
+const COLUMNS: u64 = 192
+const COLUMNS_I64: i64 = 192
+const ROWS: u64 = 128
+const ROWS_I64: i64 = 128
+const SIZE: u64 = 24576
+const HEAP_CAP: u64 = 65536
+const DIAG_STEP: f64 = std.f64.from_bits(0x4026_a09e_667f_3bcd)
+
+const MAP_LIBRARY: i32 = 0
+const MAP_HARBOR: i32 = 1
+const MAP_ALLEY: i32 = 2
+const MAP_COURT: i32 = 3
+
+/// Reusable navigation workspace allocated once in Wasm linear memory.
+/// `out_pts` sits at offset 0 (8-byte aligned) so JS reads output coordinates
+/// directly at the workspace pointer with zero extra copies.
+@repr(C)
+pub struct Workspace {
+    pub out_pts: [f64; 49152]
+    pub costs: [f64; 24576]
+    pub heap_score: [f64; 65536]
+    pub stamp: [u32; 24576]
+    pub parent: [i32; 24576]
+    pub heap_id: [i32; 65536]
+    pub rev_id: [i32; 24576]
+    pub gen: u32
+}
+
+@export("nav_workspace_size")
+pub fn nav_workspace_size() -> u32 {
+    std.mem.size_of<Workspace>().to_u32()
+}
+
+@export("nav_init")
+@overflow(wrap)
+pub fn nav_init(mut ws: Workspace) -> i32 {
+    ws.gen = 0u32
+    for i in 0u64..SIZE {
+        ws.stamp[i] = 0u32
+    }
+    0i32
+}
+
+@inline(always)
+priv fn inside(x: f64, y: f64) -> bool {
+    x >= 0.0 && x < WIDTH && y >= 0.0 && y < HEIGHT
+}
+
+/// Scale like V8's two-argument Math.hypot to preserve ties on these maps.
+@inline(always)
+priv fn dist(ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let x = std.f64.abs(ax - bx)
+    let y = std.f64.abs(ay - by)
+    if x >= y {
+        if x == 0.0 { return 0.0 }
+        let r = y / x
+        std.f64.sqrt(1.0 + r * r) * x
+    } else {
+        let r = x / y
+        std.f64.sqrt(1.0 + r * r) * y
+    }
+}
+
+@inline(always)
+priv fn walk_library_raw(x: f64, y: f64) -> bool {
+    if x < 27.0 || x > 1509.0 || y < 92.0 || y > 998.0 { return false }
+    if y < 356.0 || x < 56.0 || x > 1472.0 { return false }
+    if (x < 194.0 && y < 596.0) || (x < 134.0 && y < 624.0) { return false }
+    if (x > 1328.0 && y < 498.0) || (x > 1429.0 && y < 548.0) { return false }
+    if (x < 136.0 && y > 759.0) || (x < 282.0 && y > 884.0) { return false }
+    if (x > 1375.0 && y > 767.0) || (x > 1212.0 && y > 866.0) { return false }
+    if std.f64.abs(524.0 - y) < 21.0 && std.f64.abs(608.0 - x) < 35.0 { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_harbor_raw(x: f64, y: f64) -> bool {
+    if x < 27.0 || x > 1509.0 || y < 92.0 || y > 998.0 { return false }
+    if y < 266.0 || (y < 307.0 && x > 245.0 && x < 418.0) || (y < 289.0 && std.f64.abs(x - 517.0) < 27.0) {
+        return false
+    }
+    if (x < 247.0 && y < 462.0) || (x < 186.0 && y < 509.0) || (x < 80.0 && y < 548.0) {
+        return false
+    }
+    if (x > 1331.0 && y < 388.0) || (x > 1280.0 && y > 402.0 && y < 494.0) || (x > 1390.0 && y < 537.0) {
+        return false
+    }
+    if x > 1208.0 && x < 1318.0 && y < 307.0 { return false }
+    if y > 624.0 && (x < 123.0 + (y - 624.0) * 1.46 || x > 1465.0 - (y - 624.0) * 1.85) {
+        if !(x > 597.0 && x < 852.0) { return false }
+    } else {
+        if y > 850.0 && (x < 591.0 || x > 856.0) { return false }
+        if x > 565.0 && x < 703.0 && y > 475.0 && y < 566.0 { return false }
+        if x > 951.0 && x < 1061.0 && y > 596.0 && y < 683.0 { return false }
+    }
+    if std.f64.abs(523.0 - y) < 21.0 && std.f64.abs(415.0 - x) < 35.0 { return false }
+    if std.f64.abs(365.0 - y) < 21.0 && std.f64.abs(1166.0 - x) < 35.0 { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_alley_raw(x: f64, y: f64) -> bool {
+    if x < 27.0 || x > 1509.0 || y < 92.0 || y > 998.0 { return false }
+    if y < 382.0 {
+        let left = if y < 204.0 { 603.0 } else { 549.0 }
+        if !(x > left && x < 982.0) { return false }
+    } else if y > 662.0 {
+        if !(x > 551.0 && x < 968.0) { return false }
+    } else {
+        if (x > 1380.0 && y > 590.0) || (x > 1138.0 && y > 638.0) || (x < 343.0 && y > 625.0) {
+            return false
+        }
+        if x > 645.0 && x < 738.0 && y > 465.0 && y < 567.0 { return false }
+    }
+    if std.f64.abs(198.0 - y) < 21.0 && std.f64.abs(834.0 - x) < 35.0 { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_court_raw(x: f64, y: f64) -> bool {
+    if y < 397.0 || y > 955.0 || x < 148.0 || x > 1392.0 { return false }
+    if y > 685.0 && (x < 252.0 || x > 1290.0) { return false }
+    if y > 834.0 && (x < 389.0 || x > 1165.0) { return false }
+    if std.f64.abs(x - 1046.0) < 29.0 && std.f64.abs(y - 535.0) < 19.0 { return false }
+    true
+}
+
+@inline(always)
+priv fn walk_map_raw(map_id: i32, x: f64, y: f64) -> bool {
+    match map_id {
+        0i32 => walk_library_raw(x, y)
+        1i32 => walk_harbor_raw(x, y)
+        2i32 => walk_alley_raw(x, y)
+        3i32 => walk_court_raw(x, y)
+        _ => false
+    }
+}
+
+@inline(always)
+priv fn walk_map_inside(map_id: i32, x: f64, y: f64) -> bool {
+    inside(x, y) && walk_map_raw(map_id, x, y)
+}
+
+@export("nav_walkable")
+pub fn nav_walkable(map_id: i32, x: f64, y: f64) -> i32 {
+    if walk_map_raw(map_id, x, y) { 1i32 } else { 0i32 }
+}
+
+@inline
+@overflow(wrap)
+priv fn advance_no_slide(map_id: i32, ax: f64, ay: f64, bx: f64, by: f64) -> (f64, f64) {
+    let dx = bx - ax
+    let dy = by - ay
+    let adx = std.f64.abs(dx)
+    let ady = std.f64.abs(dy)
+    let m = if adx > ady { adx } else { ady }
+    let n_f = std.f64.ceil(m)
+    let n = n_f.to_u64()
+    let px = ax
+    let py = ay
+    let i: u64 = 1u64
+    while i <= n {
+        let t = i.to_f64() / n_f
+        let x = ax + dx * t
+        let y = ay + dy * t
+        let horizontal_ok = x == px || walk_map_inside(map_id, x, py)
+        let vertical_ok = y == py || walk_map_inside(map_id, px, y)
+        let nx = if i == n { bx } else { x }
+        let ny = if i == n { by } else { y }
+        if horizontal_ok && vertical_ok && (x == px || y == py || walk_map_inside(map_id, nx, ny)) {
+            px = nx
+            py = ny
+        } else {
+            break
+        }
+        i += 1u64
+    }
+    (px, py)
+}
+
+@inline
+@overflow(wrap)
+priv fn visible(map_id: i32, ax: f64, ay: f64, bx: f64, by: f64) -> bool {
+    let dx = bx - ax
+    let dy = by - ay
+    let adx = std.f64.abs(dx)
+    let ady = std.f64.abs(dy)
+    let m = if adx > ady { adx } else { ady }
+    let n_f = std.f64.ceil(m)
+    let n = n_f.to_u64()
+    if n == 0u64 { return false }
+    let px = ax
+    let py = ay
+    let i: u64 = 1u64
+    while i <= n {
+        let t = i.to_f64() / n_f
+        let x = ax + dx * t
+        let y = ay + dy * t
+        let horizontal_ok = x == px || walk_map_inside(map_id, x, py)
+        let vertical_ok = y == py || walk_map_inside(map_id, px, y)
+        let nx = if i == n { bx } else { x }
+        let ny = if i == n { by } else { y }
+        if horizontal_ok && vertical_ok && (x == px || y == py || walk_map_inside(map_id, nx, ny)) {
+            px = nx
+            py = ny
+        } else {
+            return false
+        }
+        i += 1u64
+    }
+    true
+}
+
+@export("nav_slide")
+@overflow(wrap)
+pub fn nav_slide(mut ws: Workspace, map_id: i32, sx: f64, sy: f64, del_x: f64, del_y: f64) -> i32 {
+    if !walk_map_inside(map_id, sx, sy) || !std.f64.is_finite(del_x) || !std.f64.is_finite(del_y) {
+        ws.out_pts[0] = sx
+        ws.out_pts[1] = sy
+        return 1i32
+    }
+    let bx = sx + del_x
+    let by = sy + del_y
+    let dx = bx - sx
+    let dy = by - sy
+    let adx = std.f64.abs(dx)
+    let ady = std.f64.abs(dy)
+    let m = if adx > ady { adx } else { ady }
+    let n_f = std.f64.ceil(m)
+    let n = n_f.to_u64()
+    let px = sx
+    let py = sy
+    if n > 0u64 {
+        let step_x = dx / n_f
+        let step_y = dy / n_f
+        let i: u64 = 1u64
+        while i <= n {
+            let x = px + step_x
+            let y = py + step_y
+            let horizontal_ok = x == px || walk_map_inside(map_id, x, py)
+            let vertical_ok = y == py || walk_map_inside(map_id, px, y)
+            if horizontal_ok && vertical_ok && (x == px || y == py || walk_map_inside(map_id, x, y)) {
+                px = x
+                py = y
+            } else if horizontal_ok && x != px && (!vertical_ok || adx >= ady) {
+                px = x
+            } else if vertical_ok && y != py {
+                py = y
+            } else {
+                break
+            }
+            i += 1u64
+        }
+    }
+    ws.out_pts[0] = px
+    ws.out_pts[1] = py
+    1i32
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn heap_push(mut ws: Workspace, mut heap_len: u64, id: i32, score: f64) {
+    let i = heap_len
+    heap_len += 1u64
+    while i > 0u64 {
+        let p = (i - 1u64) >> 1u64
+        let p_score = ws.heap_score[p]
+        if p_score <= score { break }
+        ws.heap_id[i] = ws.heap_id[p]
+        ws.heap_score[i] = p_score
+        i = p
+    }
+    ws.heap_id[i] = id
+    ws.heap_score[i] = score
+}
+
+@inline(always)
+@overflow(wrap)
+priv fn heap_pop(mut ws: Workspace, mut heap_len: u64) -> i32 {
+    let root = ws.heap_id[0]
+    heap_len -= 1u64
+    let last_idx = heap_len
+    if last_idx > 0u64 {
+        let tail_id = ws.heap_id[last_idx]
+        let tail_score = ws.heap_score[last_idx]
+        let i: u64 = 0u64
+        while true {
+            let child = (i << 1u64) + 1u64
+            if child >= last_idx { break }
+            let right = child + 1u64
+            let c_score = ws.heap_score[child]
+            if right < last_idx {
+                let r_score = ws.heap_score[right]
+                if r_score < c_score {
+                    child = right
+                    c_score = r_score
+                }
+            }
+            if c_score >= tail_score { break }
+            ws.heap_id[i] = ws.heap_id[child]
+            ws.heap_score[i] = c_score
+            i = child
+        }
+        ws.heap_id[i] = tail_id
+        ws.heap_score[i] = tail_score
+    }
+    root
+}
+
+@overflow(wrap)
+priv fn find_nearest_blocked(
+    map_id: i32,
+    sx: f64,
+    sy: f64,
+    origin_col: i64,
+    origin_row: i64,
+    gx: f64,
+    gy: f64,
+) -> f64 {
+    let c0_raw = std.f64.floor((gx - sx) / STEP + origin_col.to_f64() + 0.5).to_i64()
+    let r0_raw = std.f64.floor((gy - sy) / STEP + origin_row.to_f64() + 0.5).to_i64()
+    let c0 = if c0_raw < 0i64 { 0i64 } else if c0_raw >= COLUMNS_I64 { COLUMNS_I64 - 1i64 } else { c0_raw }
+    let r0 = if r0_raw < 0i64 { 0i64 } else if r0_raw >= ROWS_I64 { ROWS_I64 - 1i64 } else { r0_raw }
+
+    let nearest = std.f64.INFINITY
+    let px0 = sx + ((c0 - origin_col) * STEP_I64).to_f64()
+    let py0 = sy + ((r0 - origin_row) * STEP_I64).to_f64()
+    let d0 = dist(px0, py0, gx, gy)
+    if d0 < nearest && walk_map_inside(map_id, px0, py0) {
+        nearest = d0
+    }
+
+    let k: i64 = 1i64
+    while true {
+        let r_top = r0 - k
+        let r_bot = r0 + k
+        let c_left = c0 - k
+        let c_right = c0 + k
+        if r_top < 0i64 && r_bot >= ROWS_I64 && c_left < 0i64 && c_right >= COLUMNS_I64 {
+            break
+        }
+        if ((k - 2i64) * STEP_I64).to_f64() >= nearest {
+            break
+        }
+
+        let c_min = if c_left < 0i64 { 0i64 } else { c_left }
+        let c_max = if c_right >= COLUMNS_I64 { COLUMNS_I64 - 1i64 } else { c_right }
+        if r_top >= 0i64 {
+            let py = sy + ((r_top - origin_row) * STEP_I64).to_f64()
+            if std.f64.abs(py - gy) < nearest {
+                let c = c_min
+                while c <= c_max {
+                    let px = sx + ((c - origin_col) * STEP_I64).to_f64()
+                    let d = dist(px, py, gx, gy)
+                    if d < nearest && walk_map_inside(map_id, px, py) {
+                        nearest = d
+                    }
+                    c += 1i64
+                }
+            }
+        }
+        if r_bot < ROWS_I64 {
+            let py = sy + ((r_bot - origin_row) * STEP_I64).to_f64()
+            if std.f64.abs(py - gy) < nearest {
+                let c = c_min
+                while c <= c_max {
+                    let px = sx + ((c - origin_col) * STEP_I64).to_f64()
+                    let d = dist(px, py, gx, gy)
+                    if d < nearest && walk_map_inside(map_id, px, py) {
+                        nearest = d
+                    }
+                    c += 1i64
+                }
+            }
+        }
+
+        let r_min = if r_top + 1i64 < 0i64 { 0i64 } else { r_top + 1i64 }
+        let r_max = if r_bot - 1i64 >= ROWS_I64 { ROWS_I64 - 1i64 } else { r_bot - 1i64 }
+        if c_left >= 0i64 {
+            let px = sx + ((c_left - origin_col) * STEP_I64).to_f64()
+            if std.f64.abs(px - gx) < nearest {
+                let r = r_min
+                while r <= r_max {
+                    let py = sy + ((r - origin_row) * STEP_I64).to_f64()
+                    let d = dist(px, py, gx, gy)
+                    if d < nearest && walk_map_inside(map_id, px, py) {
+                        nearest = d
+                    }
+                    r += 1i64
+                }
+            }
+        }
+        if c_right < COLUMNS_I64 {
+            let px = sx + ((c_right - origin_col) * STEP_I64).to_f64()
+            if std.f64.abs(px - gx) < nearest {
+                let r = r_min
+                while r <= r_max {
+                    let py = sy + ((r - origin_row) * STEP_I64).to_f64()
+                    let d = dist(px, py, gx, gy)
+                    if d < nearest && walk_map_inside(map_id, px, py) {
+                        nearest = d
+                    }
+                    r += 1i64
+                }
+            }
+        }
+
+        k += 1i64
+    }
+    nearest
+}
+
+@export("nav_route")
+@overflow(wrap)
+pub fn nav_route(
+    mut ws: Workspace,
+    map_id: i32,
+    sx: f64,
+    sy: f64,
+    gx: f64,
+    gy: f64,
+    radius: f64,
+) -> i32 {
+    if !walk_map_inside(map_id, sx, sy) || !inside(gx, gy) || !std.f64.is_finite(radius) || radius < 0.0 || dist(sx, sy, gx, gy) <= radius {
+        return 0i32
+    }
+
+    let direct = advance_no_slide(map_id, sx, sy, gx, gy)
+    let best_x = direct.0
+    let best_y = direct.1
+    let best_dist = dist(best_x, best_y, gx, gy)
+    if best_dist <= radius {
+        ws.out_pts[0] = best_x
+        ws.out_pts[1] = best_y
+        return 1i32
+    }
+
+    let origin_col = std.f64.floor(sx / STEP).to_i64()
+    let origin_row = std.f64.floor(sy / STEP).to_i64()
+    let origin = (origin_row * COLUMNS_I64 + origin_col).to_u64()
+
+    let blocked = !walk_map_inside(map_id, gx, gy)
+    let nearest = std.f64.INFINITY
+    if blocked {
+        nearest = find_nearest_blocked(map_id, sx, sy, origin_col, origin_row, gx, gy)
+        if radius > 0.0 && nearest > radius + STEP * 2.0 {
+            return 0i32
+        }
+    }
+
+    ws.gen += 1u32
+    if ws.gen >= 0x3fff_ffffu32 {
+        for i in 0u64..SIZE {
+            ws.stamp[i] = 0u32
+        }
+        ws.gen = 1u32
+    }
+    let open_mark = ws.gen << 1u32
+    let closed_mark = open_mark + 1u32
+
+    ws.parent[origin] = -1i32
+    ws.costs[origin] = 0.0
+    ws.stamp[origin] = open_mark
+
+    let heap_len: u64 = 0u64
+    heap_push(mut ws, mut heap_len, origin.to_i32(), 0.0)
+
+    let best_id = origin
+    let thresh_base = if blocked {
+        if radius > nearest { radius } else { nearest }
+    } else {
+        radius
+    }
+    let thresh = thresh_base + STEP * 2.0
+
+    while heap_len > 0u64 {
+        let id = heap_pop(mut ws, mut heap_len).to_u64()
+        if ws.stamp[id] == closed_mark { continue }
+        ws.stamp[id] = closed_mark
+
+        let col = (id % COLUMNS).to_i64()
+        let row = (id / COLUMNS).to_i64()
+        let px = sx + ((col - origin_col) * STEP_I64).to_f64()
+        let py = sy + ((row - origin_row) * STEP_I64).to_f64()
+        let d = dist(px, py, gx, gy)
+
+        if d <= thresh || d < best_dist {
+            let end_pt = advance_no_slide(map_id, px, py, gx, gy)
+            let end_dist = dist(end_pt.0, end_pt.1, gx, gy)
+            if end_dist < best_dist {
+                best_x = end_pt.0
+                best_y = end_pt.1
+                best_dist = end_dist
+                best_id = id
+            }
+            if best_dist <= radius || (radius == 0.0 && blocked && best_dist <= nearest) {
+                break
+            }
+        }
+
+        let base_cost = ws.costs[id]
+        let dy: i64 = -1i64
+        while dy <= 1i64 {
+            let nr = row + dy
+            if nr >= 0i64 && nr < ROWS_I64 {
+                let row_off = nr * COLUMNS_I64
+                let qy = sy + ((nr - origin_row) * STEP_I64).to_f64()
+                let dx: i64 = -1i64
+                while dx <= 1i64 {
+                    let nc = col + dx
+                    if nc >= 0i64 && nc < COLUMNS_I64 {
+                        let next = (row_off + nc).to_u64()
+                        if ws.stamp[next] != closed_mark {
+                            let step_cost = if dx != 0i64 && dy != 0i64 { DIAG_STEP } else { STEP }
+                            let cost = base_cost + step_cost
+                            if !(ws.stamp[next] == open_mark && cost >= ws.costs[next]) {
+                                let qx = sx + ((nc - origin_col) * STEP_I64).to_f64()
+                                if visible(map_id, px, py, qx, qy) {
+                                    ws.parent[next] = id.to_i32()
+                                    ws.costs[next] = cost
+                                    ws.stamp[next] = open_mark
+                                    if heap_len >= HEAP_CAP { return -1i32 }
+                                    heap_push(mut ws, mut heap_len, next.to_i32(), cost + dist(qx, qy, gx, gy))
+                                }
+                            }
+                        }
+                    }
+                    dx += 1i64
+                }
+            }
+            dy += 1i64
+        }
+    }
+
+    if (radius > 0.0 && best_dist > radius) || dist(sx, sy, best_x, best_y) == 0.0 {
+        return 0i32
+    }
+
+    // Reconstruct reverse chain: index 0 is (best_x, best_y), indices 1..rev_len-1 are grid node ids.
+    let rev_len: u64 = 1u64
+    let cur = best_id
+    while cur != origin {
+        let col = (cur % COLUMNS).to_i64()
+        let row = (cur / COLUMNS).to_i64()
+        let px = sx + ((col - origin_col) * STEP_I64).to_f64()
+        let py = sy + ((row - origin_row) * STEP_I64).to_f64()
+        if dist(px, py, best_x, best_y) != 0.0 {
+            ws.rev_id[rev_len] = cur.to_i32()
+            rev_len += 1u64
+        }
+        cur = ws.parent[cur].to_u64()
+    }
+
+    // Line-of-sight smoothing written directly into ws.out_pts.
+    let out_count: u64 = 0u64
+    let last_x = sx
+    let last_y = sy
+    let i = rev_len
+    while i > 0u64 {
+        i -= 1u64
+        let skip = if i > 0u64 {
+            let prev_idx = i - 1u64
+            let target_x = if prev_idx == 0u64 {
+                best_x
+            } else {
+                let nid = ws.rev_id[prev_idx].to_u64()
+                sx + (((nid % COLUMNS).to_i64() - origin_col) * STEP_I64).to_f64()
+            }
+            let target_y = if prev_idx == 0u64 {
+                best_y
+            } else {
+                let nid = ws.rev_id[prev_idx].to_u64()
+                sy + (((nid / COLUMNS).to_i64() - origin_row) * STEP_I64).to_f64()
+            }
+            visible(map_id, last_x, last_y, target_x, target_y)
+        } else {
+            false
+        }
+        if !skip {
+            let cur_x = if i == 0u64 {
+                best_x
+            } else {
+                let nid = ws.rev_id[i].to_u64()
+                sx + (((nid % COLUMNS).to_i64() - origin_col) * STEP_I64).to_f64()
+            }
+            let cur_y = if i == 0u64 {
+                best_y
+            } else {
+                let nid = ws.rev_id[i].to_u64()
+                sy + (((nid / COLUMNS).to_i64() - origin_row) * STEP_I64).to_f64()
+            }
+            last_x = cur_x
+            last_y = cur_y
+            ws.out_pts[out_count * 2u64] = cur_x
+            ws.out_pts[out_count * 2u64 + 1u64] = cur_y
+            out_count += 1u64
+        }
+    }
+    out_count.to_i32()
+}

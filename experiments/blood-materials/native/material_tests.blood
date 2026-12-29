@@ -1,0 +1,15 @@
+namespace material
+
+test "row output cannot exceed its stripe" {
+    let tile: [f32; 65536] = [0.0f32; 65536]
+    let style: [f64; 9] = [1.0,29.0,105.0,128.0,77.0,28.0,253.0,192.0,98.0]
+    let small: [u8; 5] = [0u8; 5]
+    let scratch: [f32; 14] = [0.0f32; 14]
+    assert rows(tile,style,mut small,mut scratch,2,1,2,0) == 1
+    let output: [u8; 12] = [0u8; 12]
+    let bottom: [u8; 6] = [0u8; 6]
+    assert rows(tile,style,mut output,mut scratch,2,0,2,0) == 0
+    assert rows(tile,style,mut bottom,mut scratch,2,1,2,0) == 0
+    for i in 0u64..6u64 { assert output[6+i] == bottom[i] }
+    assert bottom[0] > 0
+}
