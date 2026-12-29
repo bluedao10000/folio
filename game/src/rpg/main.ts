@@ -444,6 +444,11 @@ function listen() {
   const directions=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight','ShiftLeft','ShiftRight']
   window.addEventListener('keydown',e=>{
     if(trip.inCourt||e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey)return
+    // A held key can otherwise activate the button that gains focus after an interaction.
+    if(e.repeat&&e.target instanceof HTMLButtonElement&&['Enter','NumpadEnter','Space'].includes(e.code)){
+      e.preventDefault()
+      return
+    }
     if(paused()){
       if(talk.open && ['KeyE','Space','Enter'].includes(e.code) && !e.repeat && document.activeElement?.tagName!=='A') {
         e.preventDefault(); talk.close()
